@@ -63,7 +63,7 @@ class CarSettings {
         CarSetting('keepScreenOn', tr('Manter a tela ligada no mapa'), s.keepScreenOn.value),
         CarSetting('maxBrightness', tr('Brilho de tela máximo ao navegar'), s.maxBrightnessNav.value),
       ]),
-      (tr('Visão do 3D'), [
+      if (AppSettings.view3dChoice) (tr('Visão do 3D'), [
         CarSetting('view3d=cockpit', tr('Painel do veículo'), s.view3d.value != 'chase'),
         CarSetting('view3d=chase', tr('Veículo na estrada'), s.view3d.value == 'chase'),
       ]),

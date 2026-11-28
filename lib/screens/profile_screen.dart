@@ -451,8 +451,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
               ]),
               const SizedBox(height: 24),
-              _view3dChooser(theme),
-              const SizedBox(height: 24),
+              if (AppSettings.view3dChoice) ...[
+                _view3dChooser(theme),
+                const SizedBox(height: 24),
+              ],
               // Consumo e gastos (opcional).
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

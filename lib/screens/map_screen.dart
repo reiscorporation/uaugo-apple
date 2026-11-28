@@ -6536,7 +6536,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             if (landscape && (_show3dButton || _show3d)) ...[
               _button3d(),
               const SizedBox(width: 10),
-              if (_show3d) ...[
+              if (_show3d && AppSettings.view3dChoice) ...[
                 _buttonView3d(),
                 const SizedBox(width: 10),
               ],
@@ -6619,7 +6619,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               _button3d(),
               const SizedBox(height: 12),
               // Visão do 3D (28/11): painel ou veículo na estrada.
-              if (_show3d) ...[
+              if (_show3d && AppSettings.view3dChoice) ...[
                 _buttonView3d(),
                 const SizedBox(height: 12),
               ],

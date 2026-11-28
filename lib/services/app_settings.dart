@@ -318,6 +318,10 @@ class AppSettings {
   /// 'chase' = o próprio veículo na estrada, câmera atrás (videogame).
   final view3d = ValueNotifier<String>('cockpit');
 
+  /// 28/11: "veículo na estrada" desligado por enquanto (o Ricardo não
+  /// gostou do resultado). true = volta o botão, a escolha e a visão.
+  static const view3dChoice = false;
+
   /// RAM do aparelho em MB (0 = não sabe).
   int deviceMemMb = 0;
 
@@ -419,7 +423,7 @@ class AppSettings {
     lightModeChoice.value =
         p.containsKey('lightMode') ? p.getBool('lightMode') : null;
     carPlaceNames.value = p.getBool('carPlaceNames') ?? true;
-    view3d.value = p.getString('view3d') == 'chase' ? 'chase' : 'cockpit';
+    view3d.value = view3dChoice && p.getString('view3d') == 'chase' ? 'chase' : 'cockpit';
     try {
       deviceMemMb = await const MethodChannel('uaugo/device')
               .invokeMethod<int>('totalMemMb') ??
@@ -548,7 +552,7 @@ class AppSettings {
 
   /// Visão do 3D: 'cockpit' (painel) ou 'chase' (veículo na estrada).
   Future<void> setView3d(String v) async {
-    view3d.value = v == 'chase' ? 'chase' : 'cockpit';
+    view3d.value = view3dChoice && v == 'chase' ? 'chase' : 'cockpit';
     (await SharedPreferences.getInstance()).setString('view3d', view3d.value);
   }
 
