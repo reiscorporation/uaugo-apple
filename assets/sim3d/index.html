@@ -261,6 +261,11 @@ function resample(p, step) {
 const STEP = 2;      // amostra a cada 2 m (rotas longas cabem na memória)
 const LANE = 1.75;   // mão direita: o carro anda 1,75 m à direita do eixo
 let C = [], P = [], CUM = [0], TOTAL = 0;
+// RC: eixo da estrada desenhada. É o eixo da rota (C) com o MESMO ajuste
+// lateral do tapete (CORR): perto de uma rodovia do mapa o tapete encaixa na
+// pista dela e a estrada genérica acompanha; antes (28/11) a estrada ficava
+// no traçado do Google e o tapete, ainda deslocado, saía da pista.
+let RC = [];
 let RAW_CUM = [], RAW_S = []; // distância no traçado original -> no caminho suavizado
 let MAN = [], ARROWS = [], DEST = '', OFF = []; // OFF: lado do eixo em que o carro anda, ponto a ponto
 const GC = 40; let GRID = new Map(); // grade de 40 m do caminho (achar alertas na rota)
@@ -278,7 +283,7 @@ function at(arr, s) {
   const hl = len(arr[k][0], arr[k][1], arr[j][0], arr[j][1]) || 1;
   return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, dx: (arr[j][0] - arr[k][0]) / hl, dy: (arr[j][1] - arr[k][1]) / hl };
 }
-const posAt = s => at(P, s), centerAt = s => at(C, s);
+const posAt = s => at(P, s), centerAt = s => at(RC.length === C.length ? RC : C, s);
 const yawOf = p => Math.atan2(-p.dx, p.dy); // objeto com a frente (-Z) no sentido da rota
 
 // metros do app (no traçado original) -> metros no caminho suavizado
@@ -306,6 +311,7 @@ function setRouteData(d) {
   }
   if (raw.length < 2) return false;
   C = resample(roundCorners(raw), STEP);
+  RC = C;
   const CC = [0]; // distância ao longo do eixo (antes da troca de faixa)
   for (let i = 1; i < C.length; i++) CC.push(CC[i - 1] + len(C[i - 1][0], C[i - 1][1], C[i][0], C[i][1]));
   const nearC = (x, y, from, maxN, maxD, give) => {
@@ -523,7 +529,7 @@ function buildChunk(n) {
   const s0 = n * CHUNK, s1 = Math.min(TOTAL, s0 + CHUNK + STEP);
   if (s0 >= TOTAL) return null;
   const i0 = idxAt(s0), i1 = Math.min(C.length - 1, idxAt(s1) + 1);
-  const pts = C.slice(i0, i1 + 1);
+  const pts = (RC.length === C.length ? RC : C).slice(i0, i1 + 1);
   if (pts.length < 2) return null;
   const o = pts[0], walk = new Flat(o[0], o[1]), road = new Flat(o[0], o[1]), mark = new Flat(o[0], o[1]);
   const kWalk = col(pal.walk), kRoad = col(pal.road), kWhite = col(pal.white), kYellow = col(pal.yellow);
@@ -579,7 +585,7 @@ function exitRoad(m, s0, s1, walk, road, mark, kWalk, kRoad, kWhite) {
   const far = -m.side; // lado de quem segue na principal
   const a = Math.max(s0, m.s - 520), b = Math.min(s1, m.s);
   if (a < b) {
-    const seg = C.slice(idxAt(a), Math.min(C.length - 1, idxAt(b) + 1) + 1);
+    const seg = (RC.length === C.length ? RC : C).slice(idxAt(a), Math.min(C.length - 1, idxAt(b) + 1) + 1);
     walk.strip(seg, 2.6, LV.walk, kWalk, far * (ROAD_HW + 3.6));
     road.strip(seg, 1.85, LV.road, kRoad, far * (ROAD_HW + 1.75));
     mark.strip(seg, 0.1, LV.mark, kWhite, far * (ROAD_HW + 3.25));
@@ -609,7 +615,76 @@ function exitRoad(m, s0, s1, walk, road, mark, kWalk, kRoad, kWhite) {
    para a faixa certa (a da saída, uns 800 m antes dela). */
 const LW = 3.5; // largura de uma faixa (m)
 let OSM_GROUP = null, OSM_SEGS = new Map(), COVER = null, CORR = null, ROADS_RAW = null;
-const roadHW = r => r.cls === 4 ? 2.0 : r.ow ? r.n * LW / 2 : r.n * 3.3 / 2;
+const roadHW = r => r.hw || (r.cls === 4 ? 2.0 : r.ow ? r.n * LW / 2 : r.n * 3.3 / 2);
+// Ruas do mapa (as mesmas do minimapa, 28/11): meia largura por classe do
+// OpenStreetMap (1 rodovia/expressa, 2 primária, 3 secundária, 4 terciária
+// e alças, 5 residencial). Sem número de faixas: mão dupla, uma para cada lado.
+const STREET_HW = [0, 7, 5.5, 4.5, 3.8, 3.0];
+// Só as ruas perto da rota entram no 3D (as que dá para ver da pista).
+const STREET_NEAR = 160;
+function streetsForMap(vias) {
+  if (!MINI_STREETS.length || !C.length) return [];
+  // grade das vias rápidas: rua que é a mesma via (já vem com as faixas) sai
+  const vg = new Map();
+  for (const r of vias) for (let i = 0; i + 1 < r.pts.length; i++) {
+    const a = r.pts[i], b = r.pts[i + 1], l = len(a[0], a[1], b[0], b[1]);
+    if (l < 0.1) continue;
+    const sg = { ax: a[0], ay: a[1], dx: (b[0] - a[0]) / l, dy: (b[1] - a[1]) / l, l, hw: roadHW(r) };
+    for (let d = 0; d <= l + 25; d += 20) {
+      const u = Math.min(l, d), k = segKey(a[0] + sg.dx * u, a[1] + sg.dy * u);
+      const arr = vg.get(k) || []; if (!arr.includes(sg)) arr.push(sg); vg.set(k, arr);
+    }
+  }
+  const onVia = (x, y, dx, dy) => {
+    const gx = Math.floor(x / 25), gy = Math.floor(y / 25);
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      for (const sg of vg.get((gx + ox) + ',' + (gy + oy)) || []) {
+        if (Math.abs(dx * sg.dx + dy * sg.dy) < 0.8) continue;
+        const px = x - sg.ax, py = y - sg.ay, t = px * sg.dx + py * sg.dy;
+        if (t < -3 || t > sg.l + 3) continue;
+        if (Math.abs(px * sg.dy - py * sg.dx) < sg.hw + 6) return true;
+      }
+    }
+    return false;
+  };
+  const nearRoute = (x, y) => {
+    const gx = Math.floor(x / GC), gy = Math.floor(y / GC), n = Math.ceil(STREET_NEAR / GC);
+    for (let ox = -n; ox <= n; ox++) for (let oy = -n; oy <= n; oy++) if (GRID.has((gx + ox) + ',' + (gy + oy))) return true;
+    return false;
+  };
+  // a rua por onde a rota passa é desenhada pelo próprio traçado da rota
+  // (o do mapa 2D); do mapa entram as outras (transversais, vizinhas)
+  const alongRoute = (x, y, dx, dy) => {
+    const gx = Math.floor(x / GC), gy = Math.floor(y / GC);
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      for (const k of GRID.get((gx + ox) + ',' + (gy + oy)) || []) {
+        const c = C[k]; if (len(x, y, c[0], c[1]) > 16) continue;
+        const a = C[Math.max(0, k - 2)], b = C[Math.min(C.length - 1, k + 2)], l = len(a[0], a[1], b[0], b[1]) || 1;
+        if (Math.abs(dx * (b[0] - a[0]) / l + dy * (b[1] - a[1]) / l) > 0.8) return true;
+      }
+    }
+    return false;
+  };
+  const out = [];
+  for (const st of MINI_STREETS) {
+    if (st.pts.length < 2 || !st.pts.some(q => nearRoute(q[0], q[1]))) continue;
+    const pts = resample(st.pts, 4);
+    let run = [];
+    const flush = () => {
+      if (run.length >= 2) out.push({ cls: st.cls <= 2 ? st.cls : 3, n: 2, ow: false, pts: run, hw: STREET_HW[st.cls] || 3, st: st.cls });
+      run = [];
+    };
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1], l = len(a[0], a[1], b[0], b[1]) || 1;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l;
+      if ((vias.length && onVia(mx, my, dx, dy)) || alongRoute(mx, my, dx, dy)) { flush(); continue; }
+      if (!run.length) run.push(a);
+      run.push(b);
+    }
+    flush();
+  }
+  return out;
+}
 function segKey(x, y) { return Math.floor(x / 25) + ',' + Math.floor(y / 25); }
 function setRoadsData(list) {
   OSM_SEGS = new Map();
@@ -623,8 +698,12 @@ function setRoadsData(list) {
     }
     if (pts.length >= 2) roads.push({ cls: w[0], n: Math.max(1, w[1]), ow: !!w[2], pts });
   }
-  MINI_ROADS = roads;
-  if (!roads.length) { COVER = null; CORR = null; return; }
+  MINI_ROADS = roads.slice();
+  // 28/11: a estrada do 3D é construída com as ruas do mapa (as do minimapa)
+  // além das vias rápidas; a rua genérica da rota só fica onde o mapa não
+  // tem rua.
+  roads.push(...streetsForMap(MINI_ROADS));
+  if (!roads.length) { COVER = null; CORR = null; RC = C; clearChunks(); return; }
   // desenho
   const o = roads[0].pts[0];
   const shoulder = new Flat(o[0], o[1]), road = new Flat(o[0], o[1]), mark = new Flat(o[0], o[1]);
@@ -640,7 +719,7 @@ function setRoadsData(list) {
     mark.strip(line, 0.1, LV.mark + H, kWhite, -(hw - 0.2));
     // divisões de faixa tracejadas (3 m pintado, 9 m não) — eixo amarelo na mão dupla
     const offs = [], colr = [];
-    if (r.cls !== 4) {
+    if (r.cls !== 4 && !(r.st >= 4)) {
       if (r.ow) for (let k = 1; k < r.n; k++) { offs.push(-hw + k * LW); colr.push(kWhite); }
       else { offs.push(0); colr.push(kYellow); }
     }
@@ -648,7 +727,9 @@ function setRoadsData(list) {
     offs.forEach((off, j) => {
       for (let i = 0; i + dashLen < line.length; i += dashEvery) mark.strip(line.slice(i, i + dashLen + 1), 0.08, LV.mark + H, colr[j], off);
     });
-    // grade de segmentos (para achar a via embaixo da rota)
+    // grade de segmentos (para achar a via embaixo da rota); as ruas do
+    // mapa não entram: o tapete segue o traçado da rota nelas
+    if (r.st) continue;
     for (let i = 0; i + 1 < r.pts.length; i++) {
       const a = r.pts[i], b = r.pts[i + 1], l = len(a[0], a[1], b[0], b[1]);
       if (l < 0.1) continue;
@@ -744,6 +825,19 @@ function computeLanes() {
   };
   fade(0, C.length, 1);
   fade(C.length - 1, -1, -1);
+  // 28/11: o encaixe muda no máximo 1 m a cada 5 m andados (como uma troca
+  // de faixa): onde a via do mapa e o traçado da rota se cruzam o tapete
+  // fazia um "S" de um lado para o outro da pista.
+  const maxD = 0.2 * STEP;
+  for (let i = 1; i < C.length; i++) CORR[i] = Math.max(CORR[i - 1] - maxD, Math.min(CORR[i - 1] + maxD, CORR[i]));
+  for (let i = C.length - 2; i >= 0; i--) CORR[i] = Math.max(CORR[i + 1] - maxD, Math.min(CORR[i + 1] + maxD, CORR[i]));
+  RC = C.map((p, i) => {
+    const k = CORR[i];
+    if (!k) return p;
+    const a = C[Math.max(0, i - 2)], b = C[Math.min(C.length - 1, i + 2)];
+    const l = len(a[0], a[1], b[0], b[1]) || 1, dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l;
+    return [p[0] + dy * k, p[1] - dx * k];
+  });
 }
 // posição do carro/tapete já na faixa certa
 function lanePosAt(s) {
@@ -1740,6 +1834,7 @@ function setStreetsData(list) {
   }
   MINI_STREETS = out;
   miniAt = 0;
+  if (hasRoute) setRoadsData(ROADS_RAW || []);
 }
 const STREET_W = [0, 3.2, 2.8, 2.4, 2.0, 1.4];
 const mini = document.getElementById('mini'), mg = mini.getContext('2d');
@@ -1827,7 +1922,7 @@ window.sim3d = {
     placeAlerts();
     placeRiders();
     if (!hasRoute) return;
-    COVER = null; CORR = null;
+    COVER = null; CORR = null; RC = C;
     if (ROADS_RAW) setRoadsData(ROADS_RAW); // origem nova: desenha as vias de novo
     if (STREETS_RAW) setStreetsData(STREETS_RAW);
     // Trecho de uma rota longa: o fim não é o destino (17/11).
