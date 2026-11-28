@@ -10,6 +10,7 @@
 //   navegação, trânsito, histórico, lombadas/chuva, bateria).
 // ============================================================================
 
+import 'dart:convert' show base64Encode, jsonEncode;
 import 'dart:async';
 import 'dart:io' show HttpClient, Platform;
 import 'dart:math';
@@ -99,6 +100,7 @@ import '../l10n/i18n.dart';
 import '../widgets/toll_confirm_sheet.dart';
 import '../services/media_service.dart';
 import '../widgets/sim3d_view.dart';
+import '../widgets/vehicle_sprite.dart';
 import '../services/directions_service.dart';
 import '../services/route_engine_service.dart';
 import '../services/minimized_trip.dart';
@@ -740,9 +742,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// Abre "Meu veículo" e atualiza o ícone no mapa.
-  Future<void> _editBike() async {
+  Future<void> _editBike({bool view3d = false}) async {
     final b = await Navigator.of(context).push<BikeProfile>(
-        MaterialPageRoute(builder: (_) => const ProfileScreen()));
+        MaterialPageRoute(builder: (_) => ProfileScreen(showView3d: view3d)));
     if (b == null) return;
     setState(() => _myBike = b);
     _svc.updateBike(_code, widget.uid, b);
@@ -6534,6 +6536,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             if (landscape && (_show3dButton || _show3d)) ...[
               _button3d(),
               const SizedBox(width: 10),
+              if (_show3d) ...[
+                _buttonView3d(),
+                const SizedBox(width: 10),
+              ],
             ],
             // Radar móvel à esquerda, alerta amarelo ao lado do SOS (13/11).
             SizedBox(
@@ -6612,6 +6618,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             if ((_show3dButton || _show3d) && !(landscape && _sim == null)) ...[
               _button3d(),
               const SizedBox(height: 12),
+              // Visão do 3D (28/11): painel ou veículo na estrada.
+              if (_show3d) ...[
+                _buttonView3d(),
+                const SizedBox(height: 12),
+              ],
             ],
             ValueListenableBuilder<bool>(
               valueListenable: _voice.alertsOn,
@@ -7954,7 +7965,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _sim3d.dark(_darkMap);
     // Primeira pessoa (23/11): guidão na moto, capô no carro, cabine no
     // caminhão/ônibus, conforme "Meu veículo".
-    _sim3d.vehicle(_cockpitKind(_myBike.style));
+    // 28/11: ou o veículo na estrada, câmera atrás (escolha em "Meu veículo").
+    _sim3d.vehicle(_cockpitKind(_myBike.style),
+        view: AppSettings.instance.view3d.value,
+        model: _vehicle3d(_myBike.style),
+        color: _myBike.color);
+    _feedMeSprite3d();
     if (pr != null) {
       final me = _me;
       _sim3d.update(max(0.0, pr.along - base), _speedMs, _isOff3d(pr, me),
@@ -8890,6 +8906,36 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           onPressed: _toggle3dMap,
           child: _show3d ? const Icon(Icons.map) : const _Label3d(),
         ),
+      );
+
+  /// O mesmo veículo do mapa 2D (imagens de trás e de ¾, na cor do piloto)
+  /// para a visão "veículo na estrada" do 3D. Tipo sem imagem: desenho 3D.
+  void _feedMeSprite3d() {
+    final key = '${_myBike.style.name}|${_myBike.color}';
+    if (key == _meSprite3dKey) return;
+    _meSprite3dKey = key;
+    () async {
+      final r = await vehicleSpritePng(_myBike.style, _myBike.color, 0);
+      final q = await vehicleSpritePng(_myBike.style, _myBike.color, 1);
+      if (!mounted || key != _meSprite3dKey) return;
+      _sim3d.meSprite(r == null || q == null
+          ? null
+          : jsonEncode({
+              'r': 'data:image/png;base64,${base64Encode(r)}',
+              'q': 'data:image/png;base64,${base64Encode(q)}',
+            }));
+    }();
+  }
+
+  String _meSprite3dKey = '';
+
+  /// Visão do 3D (28/11): abre "Meu veículo" já na escolha entre o painel e
+  /// o veículo na estrada (jeito de videogame).
+  Widget _buttonView3d() => _sideFab(
+        heroTag: 'view3d',
+        tooltip: tr('Visão do 3D'),
+        onPressed: () => _editBike(view3d: true),
+        child: const Icon(Icons.videogame_asset),
       );
 
   /// Ícone de música: o do app que está tocando (abre/fecha os controles)

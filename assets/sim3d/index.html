@@ -1173,6 +1173,144 @@ function vehicle(kind, col) {
   g.userData.h = h;
   return g;
 }
+
+/* ---------- visão "veículo na estrada" (28/11, jeito de videogame) ----------
+   Câmera atrás e acima do próprio veículo, na cor do piloto: a moto leva o
+   piloto de capacete e inclina nas curvas; carro e pesados com lanterna
+   acesa. Escolha em "Meu veículo" (sim3d.setVehicle(kind, {view:'chase'})). */
+let VIEW = 'cockpit', MY_MODEL = 'moto', MY_COL = 0xff9800, ME = null;
+let meYaw = 0, mePrevYaw = 0, meLean = 0, chaseInit = false, meWheel = 0;
+const chaseCam = new THREE.Vector3(), chaseLook = new THREE.Vector3();
+// [distância atrás, altura] da câmera por tamanho do veículo
+const CHASE = { moto: [5.6, 2.3], trike: [6, 2.4], car: [8, 3], pickup: [9, 3.3], van: [11, 4.2], bus: [16, 5.6], truck: [17, 5.8] };
+const lamb = c => new THREE.MeshLambertMaterial({ color: c });
+function shade(col, k) {
+  const r = Math.min(255, ((col >> 16) & 255) * k), g = Math.min(255, ((col >> 8) & 255) * k), b = Math.min(255, (col & 255) * k);
+  return (r << 16) | (g << 8) | b;
+}
+function motoWithRider(col) {
+  const g = new THREE.Group(), paint = lamb(col), deep = lamb(shade(col, 0.6));
+  const chrome = lamb(0x9aa3ad), jacket = lamb(0x2b2f36), black = MAT.dark;
+  const box = (w, h, l, x, y, z, m, rx) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); b.position.set(x, y, z); if (rx) b.rotation.x = rx; g.add(b); return b; };
+  const wheels = [];
+  for (const z of [-0.78, 0.78]) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 18), black); t.rotation.z = Math.PI / 2; t.position.set(0, 0.34, z); g.add(t);
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.22, 12), chrome); r.rotation.z = Math.PI / 2; r.position.set(0, 0.34, z); g.add(r);
+    wheels.push(t);
+  }
+  box(0.42, 0.36, 0.55, 0, 0.55, 0.0, chrome);             // motor
+  box(0.5, 0.34, 0.72, 0, 0.92, -0.18, paint);             // tanque
+  box(0.52, 0.3, 0.5, 0, 0.82, -0.6, deep, -0.5);          // carenagem
+  box(0.4, 0.12, 0.62, 0, 0.98, 0.36, black);              // banco
+  box(0.36, 0.2, 0.45, 0, 0.95, 0.78, paint, 0.15);        // rabeta
+  box(0.32, 0.36, 0.04, 0, 1.22, -0.78, MAT.glass, -0.45); // para-brisa
+  for (const x of [-0.13, 0.13]) box(0.06, 0.62, 0.06, x, 0.62, -0.68, chrome, 0.35); // garfo
+  box(0.8, 0.05, 0.05, 0, 1.16, -0.52, black);             // guidão
+  box(0.12, 0.08, 0.6, 0.2, 0.42, 0.55, chrome);           // escapamento
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), flash(0xfff6c8)); head.position.set(0, 1.0, -0.86); g.add(head);
+  box(0.22, 0.07, 0.04, 0, 1.03, 1.02, flash(0xff1a1a));    // lanterna
+  // piloto
+  box(0.44, 0.62, 0.3, 0, 1.42, 0.18, jacket, -0.45);      // tronco
+  for (const x of [-0.27, 0.27]) {
+    box(0.11, 0.11, 0.58, x, 1.34, -0.2, jacket, 0.35);    // braços até o guidão
+    box(0.15, 0.15, 0.55, x * 0.75, 0.88, 0.22, jacket, -0.2); // coxas
+    box(0.13, 0.45, 0.14, x * 0.85, 0.6, -0.02, black);    // canelas/botas
+  }
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), paint); helmet.position.set(0, 1.86, -0.04); g.add(helmet);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.12), MAT.glass); visor.position.set(0, 1.86, -0.19); g.add(visor);
+  g.userData.wheels = wheels;
+  return g;
+}
+// O mesmo veículo do mapa 2D (28/11): imagens de trás (r) e de ¾ de trás (q),
+// já na cor do piloto, mandadas pelo app. A imagem sempre olha para a câmera
+// (que fica atrás); nas curvas troca para a de ¾ e a moto inclina.
+const ME_W = { moto: 0.95, trike: 1.4, car: 1.85, pickup: 1.95, van: 2.3, bus: 2.55, truck: 2.5 };
+let ME_TEX = null, meSpr = null, meSide = 0;
+function loadTex(url) {
+  return new Promise(ok => new THREE.TextureLoader().load(url, t => ok(t), undefined, () => ok(null)));
+}
+async function setMeSprite(d) {
+  if (!d || !d.r || !d.q) { ME_TEX = null; buildMe(); return; }
+  const [r, q, ql] = await Promise.all([loadTex(d.r), loadTex(d.q), loadTex(d.q)]);
+  if (!r || !q || !ql) { ME_TEX = null; buildMe(); return; }
+  // ¾ espelhada: curva para a esquerda
+  ql.wrapS = THREE.RepeatWrapping; ql.repeat.x = -1; ql.offset.x = 1;
+  for (const t of [r, q, ql]) { t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }
+  ME_TEX = { r, q, ql };
+  buildMe();
+}
+function spriteMe() {
+  const g = new THREE.Group();
+  const m = new THREE.SpriteMaterial({ map: ME_TEX.r, transparent: true, alphaTest: 0.05 });
+  const sp = new THREE.Sprite(m);
+  const w = ME_W[MY_MODEL] || 1.85, img = ME_TEX.r.image;
+  const h = w * (img && img.width ? img.height / img.width : 1);
+  sp.scale.set(w, h, 1);
+  sp.center.set(0.5, 0); // apoiada no chão
+  g.add(sp);
+  meSpr = sp; meSide = 0;
+  return g;
+}
+function buildMe() {
+  if (ME) { scene.remove(ME); ME = null; }
+  meSpr = null;
+  if (VIEW !== 'chase') return;
+  ME = ME_TEX ? spriteMe() : MY_MODEL === 'moto' ? motoWithRider(MY_COL) : vehicle(MY_MODEL, MY_COL);
+  if (!meSpr && MY_MODEL !== 'moto') {
+    // lanternas acesas na traseira (+Z) e faróis na frente (-Z)
+    const bb = new THREE.Box3().setFromObject(ME), w = bb.max.x - bb.min.x;
+    for (const x of [-w * 0.36, w * 0.36]) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(w * 0.18, 0.14, 0.05), flash(0xff1a1a)); t.position.set(x, 0.85, bb.max.z + 0.02); ME.add(t);
+      const f = new THREE.Mesh(new THREE.BoxGeometry(w * 0.16, 0.12, 0.05), flash(0xfff6c8)); f.position.set(x, 0.75, bb.min.z - 0.02); ME.add(f);
+    }
+  }
+  ME.rotation.order = 'YXZ';
+  scene.add(ME);
+  chaseInit = false;
+}
+// p: onde o veículo está; ahead: ponto logo à frente (direção); back: onde a
+// câmera fica; far: para onde ela olha (pontos 2D da cena).
+function chase(dt, p, ahead, back, far) {
+  if (VIEW !== 'chase' || !ME) return;
+  const hgt = (CHASE[MY_MODEL] || CHASE.car)[1] + 1.6 * lift;
+  const yaw = Math.atan2(-(ahead.x - p.x), ahead.y - p.y);
+  if (!chaseInit) { meYaw = mePrevYaw = yaw; meLean = 0; }
+  meYaw += Math.atan2(Math.sin(yaw - meYaw), Math.cos(yaw - meYaw)) * Math.min(1, dt * 8);
+  ME.position.copy(toV(p.x, 0, p.y));
+  ME.rotation.y = meYaw;
+  const w = dt > 0 ? Math.atan2(Math.sin(meYaw - mePrevYaw), Math.cos(meYaw - mePrevYaw)) / dt : 0;
+  if (meSpr) {
+    // curva: vista de ¾ (com folga para não ficar trocando)
+    const side = meSide === 0 ? (w > 0.12 ? -1 : w < -0.12 ? 1 : 0)
+      : (Math.abs(w) < 0.06 ? 0 : meSide);
+    if (side !== meSide) {
+      meSide = side;
+      meSpr.material.map = side === 0 ? ME_TEX.r : side > 0 ? ME_TEX.q : ME_TEX.ql;
+      meSpr.material.needsUpdate = true;
+    }
+    if (MY_MODEL === 'moto') {
+      const want = Math.max(-0.5, Math.min(0.5, Math.atan(v * w / 9.8)));
+      meLean += (want - meLean) * Math.min(1, dt * 4);
+      meSpr.material.rotation = meLean;
+    }
+  } else if (MY_MODEL === 'moto') {
+    // inclinação real da curva: tan(a) = v·ω / g
+    const want = Math.max(-0.6, Math.min(0.6, Math.atan(v * w / 9.8)));
+    meLean += (want - meLean) * Math.min(1, dt * 4);
+    ME.rotation.z = meLean;
+    meWheel -= v * dt / 0.34;
+    for (const t of ME.userData.wheels || []) t.rotation.x = meWheel;
+  }
+  mePrevYaw = meYaw;
+  const cam = toV(back.x, hgt, back.y), lk = toV(far.x, 1.0, far.y);
+  if (!chaseInit) { chaseCam.copy(cam); chaseLook.copy(lk); chaseInit = true; }
+  // A câmera fica presa atrás (o ponto atrás já segue a estrada; suavizar
+  // a posição deixava o veículo lá na frente na simulação 5x/20x). Só a
+  // altura e o olhar são suaves.
+  else { chaseCam.set(cam.x, chaseCam.y + (cam.y - chaseCam.y) * Math.min(1, dt * 3), cam.z); chaseLook.lerp(lk, 1 - Math.exp(-dt * 8)); }
+  camera.position.copy(chaseCam);
+  camera.lookAt(chaseLook);
+}
 function buildRider(r) {
   const col = r.c & 0xffffff, g = vehicle(r.v, col);
   const t = tag(r.n, '#' + col.toString(16).padStart(6, '0'), RIDER_ICON[r.v] || RIDER_ICON.moto);
@@ -1694,7 +1832,7 @@ window.sim3d = {
     if (STREETS_RAW) setStreetsData(STREETS_RAW);
     // Trecho de uma rota longa: o fim não é o destino (17/11).
     if (!(typeof d === 'string' ? d.indexOf('"partial":true') >= 0 : d && d.partial)) buildDest();
-    lookInit = false;
+    lookInit = false; chaseInit = false;
   },
   update(d) {
     if (typeof d === 'string') d = JSON.parse(d);
@@ -1807,12 +1945,21 @@ window.sim3d = {
   // Visão em primeira pessoa (23/11): 'moto' (guidão), 'car' (capô),
   // 'truck' e 'bus' (painel alto da cabine). Outro tipo novo: inclua o
   // desenho em COCKPIT.
-  setVehicle(kind) {
+  // 28/11: o 2º parâmetro escolhe a visão: {view: 'cockpit' | 'chase',
+  // model: desenho do veículo na pista (moto, car, truck...), color}.
+  setMeSprite(d) { setMeSprite(typeof d === 'string' ? JSON.parse(d) : d); },
+  setVehicle(kind, o) {
+    o = o || {};
     const el = document.getElementById('cockpit');
     const svg = COCKPIT[kind] || COCKPIT.car;
     el.innerHTML = svg;
-    el.hidden = false;
+    VIEW = o.view === 'chase' ? 'chase' : 'cockpit';
+    el.hidden = VIEW === 'chase';
     document.body.dataset.vehicle = COCKPIT[kind] ? kind : 'car';
+    document.body.dataset.view = VIEW;
+    MY_MODEL = o.model || (kind === 'moto' ? 'moto' : kind === 'bus' ? 'bus' : kind === 'truck' ? 'truck' : 'car');
+    if (o.color != null) MY_COL = o.color & 0xffffff;
+    buildMe();
   },
   setLang(l) {
     LANG = l === 'en' || l === 'es' ? l : 'pt';
@@ -1897,6 +2044,12 @@ function frame(now) {
     const want = toV(freePos.x + freeDir.x * 22, 0.85, freePos.y + freeDir.y * 22);
     if (!lookInit) { look.copy(want); lookInit = true; } else look.lerp(want, 1 - Math.exp(-dt * 5));
     camera.lookAt(look);
+    if (VIEW === 'chase') {
+      const bk = (CHASE[MY_MODEL] || CHASE.car)[0];
+      chase(dt, freePos, { x: freePos.x + freeDir.x * 3, y: freePos.y + freeDir.y * 3 },
+        { x: freePos.x - freeDir.x * bk, y: freePos.y - freeDir.y * bk },
+        { x: freePos.x + freeDir.x * 16, y: freePos.y + freeDir.y * 16 });
+    }
     updateCarpet(s + 1.5);
     carpetMat.uniforms.dim.value += (0.35 - carpetMat.uniforms.dim.value) * Math.min(1, dt * 3);
     updateMarkers(s, time);
@@ -1929,6 +2082,17 @@ function frame(now) {
     const behind = (look.x - camera.position.x) * (want.x - camera.position.x) + (look.z - camera.position.z) * (want.z - camera.position.z) < 0;
     if (!lookInit || behind) { look.copy(want); lookInit = true; } else look.lerp(want, 1 - Math.exp(-dt * 5));
     camera.lookAt(look);
+    if (VIEW === 'chase') {
+      const bk = (CHASE[MY_MODEL] || CHASE.car)[0];
+      const a3 = lanePosAt(s + 3);
+      let bp;
+      if (s >= bk) bp = lanePosAt(s - bk);
+      else { // começo da rota: não há estrada atrás, a câmera recua em linha reta
+        const dx = a3.x - p.x, dy = a3.y - p.y, l = Math.hypot(dx, dy) || 1;
+        bp = { x: p.x - dx / l * bk, y: p.y - dy / l * bk };
+      }
+      chase(dt, p, a3, bp, lanePosAt(s + 16 + 20 * lift));
+    }
     updateCarpet(s + 1.5);
     carpetMat.uniforms.dim.value += ((offRoute ? 0.25 : 1) - carpetMat.uniforms.dim.value) * Math.min(1, dt * 3);
     updateMarkers(s, time);

@@ -149,3 +149,12 @@ Uint8List recolorPixels(Uint8List rgba, Uint8List mask, int color) {
     _ => (v, p, q),
   };
 }
+
+/// O mesmo veículo em PNG (28/11): vai para a visão "veículo na estrada" do
+/// 3D, para o piloto se ver igual ao mapa 2D. null se o tipo não tem imagem.
+Future<Uint8List?> vehicleSpritePng(BikeStyle style, int color, int view) async {
+  final img = await vehicleSprite(style, color, view);
+  if (img == null) return null;
+  final b = await img.toByteData(format: ui.ImageByteFormat.png);
+  return b?.buffer.asUint8List();
+}

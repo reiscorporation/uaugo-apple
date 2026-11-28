@@ -314,6 +314,10 @@ class AppSettings {
   /// Nomes de lugares (museu, escola, comércio) no mapa do carro (12/11).
   final carPlaceNames = ValueNotifier<bool>(true);
 
+  /// Visão do 3D (28/11): 'cockpit' = painel (guidão/capô, primeira pessoa);
+  /// 'chase' = o próprio veículo na estrada, câmera atrás (videogame).
+  final view3d = ValueNotifier<String>('cockpit');
+
   /// RAM do aparelho em MB (0 = não sabe).
   int deviceMemMb = 0;
 
@@ -415,6 +419,7 @@ class AppSettings {
     lightModeChoice.value =
         p.containsKey('lightMode') ? p.getBool('lightMode') : null;
     carPlaceNames.value = p.getBool('carPlaceNames') ?? true;
+    view3d.value = p.getString('view3d') == 'chase' ? 'chase' : 'cockpit';
     try {
       deviceMemMb = await const MethodChannel('uaugo/device')
               .invokeMethod<int>('totalMemMb') ??
@@ -539,6 +544,12 @@ class AppSettings {
       await p.setString('emergencyName', c.$1);
       await p.setString('emergencyPhone', c.$2);
     }
+  }
+
+  /// Visão do 3D: 'cockpit' (painel) ou 'chase' (veículo na estrada).
+  Future<void> setView3d(String v) async {
+    view3d.value = v == 'chase' ? 'chase' : 'cockpit';
+    (await SharedPreferences.getInstance()).setString('view3d', view3d.value);
   }
 
   /// Mostrar ou não os nomes de lugares no mapa do Android Auto.

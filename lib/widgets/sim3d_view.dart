@@ -109,13 +109,27 @@ class Sim3DController {
 
   /// Visão em primeira pessoa conforme o veículo (23/11): 'moto', 'car',
   /// 'truck' ou 'bus' (guidão, capô ou cabine na base da tela).
-  void vehicle(String kind) {
-    if (kind == _vehicle) return;
-    _vehicle = kind;
-    _run('sim3d.setVehicle("$kind")'); // celular e tela do carro
+  /// [view]: 'cockpit' (painel) ou 'chase' (o veículo [model], na cor
+  /// [color], andando na pista com a câmera atrás — 28/11).
+  void vehicle(String kind, {String view = 'cockpit', String? model, int? color}) {
+    final args = '"$kind", ${jsonEncode({'view': view, if (model != null) 'model': model, if (color != null) 'color': color})}';
+    if (args == _vehicle) return;
+    _vehicle = args;
+    _run('sim3d.setVehicle($args)'); // celular e tela do carro
   }
 
   String? _vehicle;
+
+  /// Imagens do próprio veículo (as do mapa 2D) para a visão "veículo na
+  /// estrada": {r: de trás, q: ¾ de trás} em data URL PNG; null = desenho 3D.
+  void meSprite(String? json) {
+    final js = 'sim3d.setMeSprite(${json ?? 'null'})';
+    if (js == _meSpriteJs) return;
+    _meSpriteJs = js;
+    _run(js);
+  }
+
+  String? _meSpriteJs;
 
   void dark(bool on) {
     if (on == _dark) return;
@@ -187,7 +201,8 @@ class Sim3DController {
     final car = CarService.instance;
     car.sim3d('sim3d.setLang("${I18n.code}")');
     car.sim3d('sim3d.setDark($_dark)');
-    if (_vehicle != null) car.sim3d('sim3d.setVehicle("$_vehicle")');
+    if (_meSpriteJs != null) car.sim3d(_meSpriteJs!);
+    if (_vehicle != null) car.sim3d('sim3d.setVehicle($_vehicle)');
     if (_routeJson != null) car.sim3d('sim3d.setRoute($_routeJson)');
     if (_roadsJson != null) car.sim3d('sim3d.setRoads($_roadsJson)');
     if (_streetsJson != null) car.sim3d('sim3d.setStreets($_streetsJson)');
@@ -202,8 +217,9 @@ class Sim3DController {
     // Idioma antes da rota e dos alertas (placas viram textura).
     _run('sim3d.setLang("${I18n.code}")');
     _run('sim3d.setDark($_dark)');
+    if (_meSpriteJs != null) _web?.runJavaScript(_meSpriteJs!).catchError((_) {});
     if (_vehicle != null) {
-      _web?.runJavaScript('sim3d.setVehicle("$_vehicle")').catchError((_) {});
+      _web?.runJavaScript('sim3d.setVehicle($_vehicle)').catchError((_) {});
     }
     if (_routeJson != null) _run('sim3d.setRoute($_routeJson)');
     if (_alertsJson != null) _run('sim3d.setAlerts($_alertsJson)');

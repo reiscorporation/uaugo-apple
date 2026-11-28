@@ -23,7 +23,10 @@ import '../widgets/money_input.dart';
 
 /// "Meu veículo": foto, marca, modelo, tipo, eixos/reboque e cor do marcador.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.showView3d = false});
+
+  /// Aberta pelo botão do 3D: já rola até "Visão no 3D".
+  final bool showView3d;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -56,6 +59,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _kwhPriceCtrl = TextEditingController();
   final _rangeCtrl = TextEditingController();
 
+  final _view3dKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -81,6 +86,98 @@ class _ProfileScreenState extends State<ProfileScreen> {
     for (final c in [_modelCtrl, _plateCtrl, _kmlCtrl, _priceCtrl, _kmkwhCtrl, _kwhPriceCtrl, _rangeCtrl]) {
       c.addListener(_changed);
     }
+    if (widget.showView3d) WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToView3d());
+  }
+
+  /// Rola até "Visão no 3D" (a lista só monta o que está perto da tela:
+  /// desce aos poucos até o item existir).
+  Future<void> _scrollToView3d() async {
+    for (var i = 0; i < 20 && mounted; i++) {
+      final c = _view3dKey.currentContext;
+      if (c != null) {
+        await Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 350), alignment: 0.05);
+        return;
+      }
+      if (!_scroll.hasClients) return;
+      final pos = _scroll.position;
+      if (pos.pixels >= pos.maxScrollExtent) return;
+      _scroll.jumpTo((pos.pixels + 500).clamp(0, pos.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// "Visão no 3D" (28/11): painel (primeira pessoa) ou o veículo na estrada
+  /// com a câmera atrás, como num videogame. Vale no celular e no Android Auto.
+  Widget _view3dChooser(ThemeData theme) {
+    final moto = _bike.style.isMoto;
+    Widget card(String value, IconData icon, String title, String text) {
+      return ValueListenableBuilder<String>(
+        valueListenable: AppSettings.instance.view3d,
+        builder: (_, cur, __) {
+          final on = cur == value;
+          return Expanded(
+            child: Semantics(
+              button: true,
+              selected: on,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => AppSettings.instance.setView3d(value),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 150),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    color: on ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHighest,
+                    border: Border.all(
+                        color: on ? theme.colorScheme.primary : Colors.transparent, width: 3),
+                  ),
+                  child: Column(children: [
+                    Icon(icon, size: 44, color: on ? theme.colorScheme.primary : null),
+                    const SizedBox(height: 8),
+                    Text(title,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(text, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                    if (on) ...[
+                      const SizedBox(height: 6),
+                      Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    return Column(key: _view3dKey, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('Visão no 3D'), style: theme.textTheme.titleSmall),
+      const SizedBox(height: 4),
+      Text(tr('Como você quer se ver na estrada durante a navegação 3D.'),
+          style: theme.textTheme.bodySmall),
+      const SizedBox(height: 10),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        card('cockpit', Icons.sports_motorsports,
+            moto ? tr('Painel da moto') : tr('Painel do veículo'),
+            moto ? tr('Você vê o guidão, como quem pilota') : tr('Você vê o capô, como quem dirige')),
+        const SizedBox(width: 12),
+        card('chase', Icons.videogame_asset,
+            moto ? tr('Moto na estrada') : tr('Veículo na estrada'),
+            moto
+                ? tr('Câmera atrás: sua moto igual à do mapa, na cor escolhida, inclinando nas curvas')
+                : tr('Câmera atrás: seu veículo igual ao do mapa, andando na pista, na cor escolhida')),
+      ]),
+    ]);
   }
 
   /// Escolhe uma foto (câmera ou galeria), já reduzida para 600 px.
@@ -195,7 +292,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           title: Text(tr('Meu veículo'))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(20), children: [
+          : ListView(controller: _scroll, padding: const EdgeInsets.all(20), children: [
               Center(
                 child: Container(
                   width: 150,
@@ -353,6 +450,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
               ]),
+              const SizedBox(height: 24),
+              _view3dChooser(theme),
               const SizedBox(height: 24),
               // Consumo e gastos (opcional).
               SwitchListTile(

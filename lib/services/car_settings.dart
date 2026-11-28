@@ -63,6 +63,10 @@ class CarSettings {
         CarSetting('keepScreenOn', tr('Manter a tela ligada no mapa'), s.keepScreenOn.value),
         CarSetting('maxBrightness', tr('Brilho de tela máximo ao navegar'), s.maxBrightnessNav.value),
       ]),
+      (tr('Visão do 3D'), [
+        CarSetting('view3d=cockpit', tr('Painel do veículo'), s.view3d.value != 'chase'),
+        CarSetting('view3d=chase', tr('Veículo na estrada'), s.view3d.value == 'chase'),
+      ]),
       (tr('Mapa noturno'), [
         for (final m in MapTheme.values)
           CarSetting('mapTheme=${m.name}', m.label, s.mapTheme.value == m),
@@ -89,6 +93,10 @@ class CarSettings {
     if (key.startsWith('mapTheme=')) {
       final m = MapTheme.values.where((m) => m.name == key.substring(9)).firstOrNull;
       if (m != null) await s.setMapTheme(m);
+      return;
+    }
+    if (key.startsWith('view3d=')) {
+      await s.setView3d(key.substring(7));
       return;
     }
     if (key.startsWith('battery=')) {
