@@ -589,7 +589,7 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
             list.setNoItemsMessage(when {
                 CarState.searching -> tx("Searching…", "Buscando…")
                 query.isNotEmpty() -> tx("Nothing found", "Nada encontrado")
-                else -> tx("Type or say the place", "Digite ou fale o lugar")
+                else -> tx("Type a place or coordinates (lat, lng)", "Digite um lugar ou coordenadas (lat, lng)", "Escribe un lugar o coordenadas (lat, lng)")
             })
         }
         for ((id, name, addr) in res.take(6)) {
@@ -633,7 +633,7 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
             }
         })
             .setHeaderAction(Action.BACK)
-            .setSearchHint(tx("Where to?", "Para onde?"))
+            .setSearchHint(tx("Place or coordinates", "Lugar ou coordenadas", "Lugar o coordenadas"))
             .setShowKeyboardByDefault(true)
             .setItemList(list.build())
             .setLoading(false)
@@ -662,7 +662,7 @@ class DestinationsScreen(ctx: CarContext) : Screen(ctx) {
         val list = ItemList.Builder()
         // Destino novo: busca pelo nome (teclado ou voz do carro).
         list.addItem(Row.Builder()
-            .setTitle(tx("Search a new place", "Buscar outro destino"))
+            .setTitle(tx("Search a place or coordinates", "Buscar destino ou coordenadas", "Buscar destino o coordenadas"))
             .setOnClickListener { screenManager.push(SearchPlaceScreen(carContext)) }
             .build())
         // Navegando: paradas no caminho (o destino continua o mesmo, 12/11).

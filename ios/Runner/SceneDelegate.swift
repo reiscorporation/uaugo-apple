@@ -107,7 +107,8 @@ final class CarBridgeIOS {
 /// cartão do próprio CarPlay e botões de alerta e radar.
 /// Só aparece no carro depois que a Apple liberar o recurso de navegação
 /// (com.apple.developer.carplay-maps) para o UauGo.
-class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPMapTemplateDelegate {
+class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPMapTemplateDelegate,
+  CPSearchTemplateDelegate {
   private var ic: CPInterfaceController?
   private var carWindow: CPWindow?
   private let mapVC = CarPlayMapViewController()
@@ -180,6 +181,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   /// Tipos de parada (os mesmos do Android Auto, STOP_KINDS).
   private func showSearch() {
+    searchingDestination = false
     CarBridgeIOS.shared.action("findvoice:auto")
     let kinds: [(String, String)] = [
       ("fuel", tx("⛽ Gas station", "⛽ Posto", "⛽ Gasolinera")),
@@ -199,9 +201,54 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       }
       return it
     }
+    // Destino novo pelo nome ou por coordenadas (latitude, longitude), 28/11.
+    let dest = CPListItem(text: tx("🔎 Search a place or coordinates", "🔎 Buscar destino ou coordenadas",
+                                   "🔎 Buscar destino o coordenadas"), detailText: nil)
+    dest.handler = { [weak self] _, done in
+      CarBridgeIOS.shared.action("hazard:voicecancel")
+      self?.showDestinationSearch()
+      done()
+    }
     let list = CPListTemplate(title: tx("Stop on the way", "Parada no caminho", "Parada en el camino"),
-                              sections: [CPListSection(items: items)])
+                              sections: [CPListSection(items: [dest]), CPListSection(items: items)])
     ic?.pushTemplate(list, animated: true, completion: nil)
+  }
+
+  /// Busca de destino no teclado do CarPlay: o app (Dart) procura, igual à
+  /// busca do Android Auto ("search:" → "place:").
+  private var searchingDestination = false
+
+  private func showDestinationSearch() {
+    let t = CPSearchTemplate()
+    t.delegate = self
+    ic?.pushTemplate(t, animated: true, completion: nil)
+  }
+
+  func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String,
+                      completionHandler: @escaping ([CPListItem]) -> Void) {
+    let t = searchText.trimmingCharacters(in: .whitespaces)
+    guard t.count >= 3 else { return completionHandler([]) }
+    let it = CPListItem(text: tx("Search: \(t)", "Buscar: \(t)", "Buscar: \(t)"),
+                        detailText: tx("Place or coordinates (lat, lng)", "Lugar ou coordenadas (lat, lng)",
+                                       "Lugar o coordenadas (lat, lng)"))
+    it.userInfo = t
+    completionHandler([it])
+  }
+
+  func searchTemplate(_ searchTemplate: CPSearchTemplate, selectedResult item: CPListItem,
+                      completionHandler: @escaping () -> Void) {
+    if let t = item.userInfo as? String { runDestinationSearch(t) }
+    completionHandler()
+  }
+
+  func searchTemplateSearchButtonPressed(_ searchTemplate: CPSearchTemplate) {
+    // O texto digitado não vem aqui: a pessoa escolhe o item "Buscar: ...".
+  }
+
+  private func runDestinationSearch(_ text: String) {
+    searchingDestination = true
+    showSearching(tx("Where to?", "Para onde?", "¿Adónde?"))
+    CarBridgeIOS.shared.action("search:\(text)")
   }
 
   private func showSearching(_ title: String) {
@@ -214,11 +261,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   /// Resultados da busca: tocar inclui como próxima parada.
   func showResults(_ res: [(id: String, name: String, info: String)]) {
     guard let list = resultsList else { return }
-    let adding = tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
+    let dest = searchingDestination
+    let adding = dest ? tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…")
+      : tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
     var items: [CPListItem] = res.map { r in
       let it = CPListItem(text: r.name, detailText: r.info.isEmpty ? nil : r.info)
       it.handler = { [weak self] _, done in
-        CarBridgeIOS.shared.action("stopat:\(r.id)|\(r.name)")
+        CarBridgeIOS.shared.action(dest ? "place:\(r.id)|\(r.name)" : "stopat:\(r.id)|\(r.name)")
         self?.toast(adding)
         self?.backToMap()
         done()
@@ -226,7 +275,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       return it
     }
     if items.isEmpty {
-      items = [CPListItem(text: tx("Nothing found ahead", "Nada encontrado à frente",
+      items = [CPListItem(text: dest ? tx("Nothing found", "Nada encontrado", "Nada encontrado") : tx("Nothing found ahead", "Nada encontrado à frente",
                                    "Nada encontrado adelante"), detailText: nil)]
     }
     list.updateSections([CPListSection(items: items)])
@@ -234,6 +283,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   func backToMap() {
     resultsList = nil
+    searchingDestination = false
     ic?.popToRootTemplate(animated: true, completion: nil)
   }
 

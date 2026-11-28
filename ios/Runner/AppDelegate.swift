@@ -24,5 +24,9 @@ import UIKit
     if let reg = engineBridge.pluginRegistry.registrar(forPlugin: "UauGoVoice") {
       VoiceBridgeIOS.shared.attach(reg.messenger())
     }
+    // Siri: "Navegar com o UauGo", "Procurar posto no UauGo"... (UauGoIntents.swift)
+    if let reg = engineBridge.pluginRegistry.registrar(forPlugin: "UauGoSiri") {
+      SiriBridgeIOS.shared.attach(reg.messenger())
+    }
   }
 }

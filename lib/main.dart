@@ -38,6 +38,7 @@ import 'services/expedition_service.dart';
 import 'services/analytics_service.dart';
 import 'l10n/i18n.dart';
 import 'services/usage_service.dart';
+import 'services/siri_service.dart';
 
 /// Paleta da marca: azul-marinho (confiança, segurança, tecnologia) como base,
 /// laranja só no que chama ação (iniciar, alertas, a marca) e verde-água para
@@ -171,6 +172,7 @@ Future<void> main() async {
   };
   await NotificationService.init();
   await SharedPlaceService.instance.init();
+  SiriService.init(); // iPhone: "navegar até X com o UauGo" etc.
   CarService.instance.init(); // modo carro (Android Auto)
   // Tempo de uso por piloto (prêmios no futuro, 16/11).
   UsageService.instance.start();

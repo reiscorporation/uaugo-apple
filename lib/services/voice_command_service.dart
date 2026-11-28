@@ -84,6 +84,9 @@ class VoiceCommandService {
   /// Comandos reconhecidos (o MapScreen escuta).
   Stream<VoiceCommand> get commands => _commands.stream;
 
+  /// Comando vindo de fora (Siri): o mapa trata como se tivesse ouvido.
+  void inject(VoiceCommand cmd) => _commands.add(cmd);
+
   StreamSubscription? _results;
   bool _listening = false;
 

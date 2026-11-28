@@ -85,4 +85,13 @@ const es6 = <String, String>{
   'Permita o Microfone e o Reconhecimento de Fala para o UauGo em Ajustes do iPhone.': 'Permite el Micrófono y el Reconocimiento de voz para UauGo en Ajustes del iPhone.',
   'Permita o microfone para o UauGo nas configurações do celular.': 'Permite el micrófono para UauGo en la configuración del celular.',
   'Ouve pelo comunicador Bluetooth: alerta falado, pesquisa por voz e comandos "UauGo". O app espera o comunicador conectar antes de ouvir. Enquanto ouve, a música no comunicador fica com qualidade de ligação. Sem comunicador conectado, usa o microfone do celular.': 'Escucha por el intercomunicador Bluetooth: alerta hablada, búsqueda por voz y comandos "UauGo". La app espera a que el intercomunicador se conecte antes de escuchar. Mientras escucha, la música en el intercomunicador tiene calidad de llamada. Sin intercomunicador conectado, usa el micrófono del celular.',
+  'Para marcar alertas, abra o mapa ou a navegação no UauGo.': 'Para marcar alertas, abre el mapa o la navegación en UauGo.',
+  'Coordenada {0}': 'Coordenada {0}',
+  'Não reconheci a coordenada. Veja os exemplos.': 'No reconocí la coordenada. Mira los ejemplos.',
+  'Digitar coordenadas': 'Escribir coordenadas',
+  'Latitude, longitude': 'Latitud, longitud',
+  'Exemplos:': 'Ejemplos:',
+  'Ir para o ponto': 'Ir al punto',
+  'Ir para a coordenada': 'Ir a la coordenada',
+  'Para quem só tem o ponto (latitude e longitude)': 'Para quien solo tiene el punto (latitud y longitud)',
 };

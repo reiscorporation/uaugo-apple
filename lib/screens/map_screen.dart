@@ -2349,8 +2349,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           _lastVoiceReport = null;
           _voice.reply(tr('Alerta de {0} cancelado.', [mine.type.spoken]));
         }
-      case GoToCommand(:final saved):
-        await _voiceGoTo(saved: saved);
+      case GoToCommand(:final saved, :final text):
+        if (text != null) {
+          await _goToSpoken(text);
+        } else {
+          await _voiceGoTo(saved: saved);
+        }
       case FindCommand():
         await _voiceFind(cmd);
       case WakeCommand():

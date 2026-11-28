@@ -10,6 +10,8 @@
 //   teste em test/shared_place_test.dart.
 // ============================================================================
 
+import 'coordinates.dart';
+
 /// Código de clube num link do convite ("uaugo://clube?c=CODIGO" ou
 /// "https://helpaitechcomboio.web.app/clube?c=CODIGO"); null se não for.
 String? clubCodeFromLink(String raw) {
@@ -92,7 +94,13 @@ SharedPlace? _textOrCoords(String? s, {String? label}) {
   if (s == null) return null;
   final t = s.trim();
   if (t.isEmpty) return null;
-  return _parseCoords(t, label: label) ?? SharedPlace(query: t, label: label);
+  return _parseCoords(t, label: label) ?? _anyCoords(t, label) ?? SharedPlace(query: t, label: label);
+}
+
+/// Coordenada em outros formatos (graus/minutos, vírgula decimal, S/W...).
+SharedPlace? _anyCoords(String s, String? label) {
+  final c = parseCoordinates(s);
+  return c == null ? null : SharedPlace(lat: c.lat, lng: c.lng, label: label);
 }
 
 String _decode(String s) {
@@ -214,6 +222,8 @@ SharedPlace? parseSharedPlace(String raw) {
   // Endereço escrito (ex.: copiado de uma mensagem).
   final coords = _parseCoords(text);
   if (coords != null) return coords;
+  final other = _anyCoords(text, null);
+  if (other != null) return other;
   if (text.length < 5 || text.length > 200) return null;
   return SharedPlace(
       query: text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).join(', '));

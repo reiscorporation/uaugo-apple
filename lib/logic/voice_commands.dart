@@ -133,7 +133,10 @@ class CancelCommand extends VoiceCommand {
 class GoToCommand extends VoiceCommand {
   /// Local salvo pedido ("casa", "trabalho"); null = ouvir o destino.
   final String? saved;
-  const GoToCommand({this.saved});
+
+  /// Destino já dito (pedido pela Siri): não precisa ouvir de novo.
+  final String? text;
+  const GoToCommand({this.saved, this.text});
 }
 
 /// "UauGo, procurar posto": achar um lugar desse tipo no caminho (ou perto).

@@ -13,6 +13,7 @@ import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../logic/coordinates.dart';
 import '../logic/itinerary.dart' show formatDistance;
 import '../services/places_service.dart';
 import '../services/voice_command_service.dart';
@@ -123,6 +124,11 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
 
   /// Consulta as sugestões ao Google.
   Future<void> _search(String text) async {
+    // Coordenada digitada: não consulta o Google (o item aparece no topo).
+    if (parseCoordinates(text) != null) {
+      setState(() => _results = []);
+      return;
+    }
     final key = text.trim().toLowerCase();
     final cached = _cache[key];
     if (cached != null) {
@@ -161,6 +167,76 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
     RecentPlacesService.instance
         .add(RecentPlace(d.name, d.address, d.lat, d.lng));
     Navigator.pop(context, PickedPlace(d.name, d.address, d.lat, d.lng));
+  }
+
+  /// Coordenada (digitada ou colada): vira o lugar, com o nome da rua quando
+  /// o celular souber.
+  Future<void> _chooseCoords(double lat, double lng) async {
+    setState(() => _loading = true);
+    final coords = formatCoordinates(lat, lng);
+    var name = tr('Coordenada {0}', [coords]);
+    try {
+      final pm = (await placemarkFromCoordinates(lat, lng)).firstOrNull;
+      final where = [pm?.street, pm?.subAdministrativeArea ?? pm?.locality]
+          .where((x) => x != null && x.trim().isNotEmpty)
+          .join(', ');
+      if (where.isNotEmpty) name = where;
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _loading = false);
+    RecentPlacesService.instance.add(RecentPlace(name, coords, lat, lng));
+    Navigator.pop(context, PickedPlace(name, coords, lat, lng));
+  }
+
+  /// "Digitar coordenadas": para quem só tem o ponto (sítio, trilha...).
+  Future<void> _typeCoords() async {
+    final ctrl = TextEditingController();
+    String? error;
+    final picked = await showDialog<({double lat, double lng})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          void ok() {
+            final c = parseCoordinates(ctrl.text);
+            if (c == null) {
+              setD(() => error = tr('Não reconheci a coordenada. Veja os exemplos.'));
+              return;
+            }
+            Navigator.pop(ctx, c);
+          }
+
+          return AlertDialog(
+            title: Text(tr('Digitar coordenadas')),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => ok(),
+                decoration: InputDecoration(
+                  labelText: tr('Latitude, longitude'),
+                  hintText: '-21.17750, -47.81030',
+                  errorText: error,
+                  errorMaxLines: 2,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text('${tr('Exemplos:')}\n-21.17750, -47.81030\n'
+                  '21°10\'39"S 47°48\'37"W\nS 21° 10.65\' W 47° 48.62\'',
+                  style: Theme.of(ctx).textTheme.bodySmall),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancelar'))),
+              FilledButton(onPressed: ok, child: Text(tr('Ir para o ponto'))),
+            ],
+          );
+        },
+      ),
+    );
+    ctrl.dispose();
+    if (picked == null || !mounted) return;
+    await _chooseCoords(picked.lat, picked.lng);
   }
 
   /// Usa a localização atual do GPS como o lugar.
@@ -227,10 +303,24 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
             : null,
       ),
       body: ListView(children: [
+        // Coordenada digitada/colada na busca: um toque e vai para o ponto.
+        if (parseCoordinates(_ctrl.text) case final c?)
+          ListTile(
+            leading: const Icon(Icons.gps_fixed),
+            title: Text(tr('Ir para a coordenada')),
+            subtitle: Text(formatCoordinates(c.lat, c.lng)),
+            onTap: _loading ? null : () => _chooseCoords(c.lat, c.lng),
+          ),
         ListTile(
           leading: const Icon(Icons.my_location),
           title: Text(tr('Usar minha localização atual')),
           onTap: _loading ? null : _useMyLocation,
+        ),
+        ListTile(
+          leading: const Icon(Icons.pin_drop_outlined),
+          title: Text(tr('Digitar coordenadas')),
+          subtitle: Text(tr('Para quem só tem o ponto (latitude e longitude)')),
+          onTap: _loading ? null : _typeCoords,
         ),
         if (!PlacesService.available)
           ListTile(
@@ -289,7 +379,8 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
                   ].join(' · ')),
             onTap: _loading ? null : () => _choose(r),
           ),
-        if (_results.isEmpty && _ctrl.text.trim().length >= 3 && !_loading)
+        if (_results.isEmpty && _ctrl.text.trim().length >= 3 && !_loading &&
+            parseCoordinates(_ctrl.text) == null)
           Padding(
             padding: const EdgeInsets.all(24),
             child: Column(children: [

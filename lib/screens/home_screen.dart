@@ -170,6 +170,9 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     final raw = SharedPlaceService.instance.take()!;
+    // "Navegue até X" pedido ao Gemini/Assistente (UauGo como app de
+    // navegação): escolhe sozinho o melhor resultado, como o destino falado.
+    final assistant = raw.toLowerCase().startsWith('google.navigation:');
     // Só no app de testes (debug, por cabo): "uaugo-teste lat,lng lat,lng
     // Nome" abre a prévia com a saída e o destino (bateria de simulações).
     if (kDebugMode && raw.startsWith('uaugo-teste ')) {
@@ -203,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (byVoice) CarService.instance.toast(tr('Destino não encontrado. Tente dizer o endereço de outro jeito'));
       return;
     }
-    await _whereTo(shared: place, byVoice: byVoice);
+    await _whereTo(shared: place, byVoice: byVoice || assistant);
   }
 
   /// Rotas salvas no site da comunidade: escolher uma abre a prévia saindo

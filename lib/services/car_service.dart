@@ -11,6 +11,7 @@
 // Quem usa: MapScreen.
 // ============================================================================
 
+import '../logic/coordinates.dart';
 import 'dart:typed_data';
 import 'dart:async';
 
@@ -256,6 +257,15 @@ class CarService {
 
   /// Procura [text] perto da posição atual e manda até 6 lugares ao carro.
   Future<void> _searchFromCar(String text) async {
+    // Coordenada (latitude, longitude): um item só, que vai direto ao ponto.
+    final c = parseCoordinates(text);
+    if (c != null) {
+      final coords = formatCoordinates(c.lat, c.lng);
+      await _ch.invokeMethod('searchResults', [
+        {'id': 'coord:${c.lat},${c.lng}', 'n': '📍 $coords', 's': tr('Ir para a coordenada')},
+      ]).catchError((_) => null);
+      return;
+    }
     Position? me;
     try {
       me = await Geolocator.getLastKnownPosition();
@@ -286,6 +296,13 @@ class CarService {
   Future<void> _placeFromCar(String arg) async {
     final i = arg.indexOf('|');
     final id = i < 0 ? arg : arg.substring(0, i);
+    if (id.startsWith('coord:')) {
+      final c = parseCoordinates(id.substring(6));
+      if (c == null) return;
+      final a = 'navigate:geo:${c.lat},${c.lng}?q=${c.lat},${c.lng}';
+      _actions.hasListener ? _actions.add(a) : _handleWithoutMap(a);
+      return;
+    }
     final s = _found[id];
     if (s == null) return;
     final d = await _places.details(s);

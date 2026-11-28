@@ -1,0 +1,12 @@
+/* Frases de Siri (UauGoIntents.swift). */
+"Navigate with ${applicationName}" = "Navegar con ${applicationName}";
+"Start a route in ${applicationName}" = "Abrir ruta en ${applicationName}";
+"Go home with ${applicationName}" = "Ir a casa con ${applicationName}";
+"Take me home with ${applicationName}" = "Llévame a casa con ${applicationName}";
+"Go to work with ${applicationName}" = "Ir al trabajo con ${applicationName}";
+"Search for ${kind} in ${applicationName}" = "Buscar ${kind} en ${applicationName}";
+"Find ${kind} in ${applicationName}" = "Encontrar ${kind} en ${applicationName}";
+"Report ${kind} in ${applicationName}" = "Marcar ${kind} en ${applicationName}";
+"Mark ${kind} in ${applicationName}" = "Avisar ${kind} en ${applicationName}";
+"How far to go in ${applicationName}" = "Cuánto falta en ${applicationName}";
+"How much longer in ${applicationName}" = "Cuánto tiempo falta en ${applicationName}";
