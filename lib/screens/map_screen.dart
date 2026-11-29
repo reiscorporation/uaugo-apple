@@ -3927,6 +3927,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.restaurant_outlined),
+            title: Text(tr('Restaurantes')),
+            subtitle: Text(tr('Perto da parada, com aberto ou fechado')),
+            onTap: () {
+              Navigator.pop(ctx);
+              _openNaRota(s.lat, s.lng, s.name, 3);
+            },
+          ),
+          ListTile(
             leading: Icon(Icons.navigation),
             title: Text(tr('Navegar até aqui (Google Maps)')),
             onTap: () {

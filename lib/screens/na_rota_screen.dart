@@ -1,5 +1,5 @@
 // ============================================================================
-// na_rota_screen.dart — "Na rota": turismo, hospedagem e postos perto de um
+// na_rota_screen.dart — "Na rota": turismo, hospedagem, postos e restaurantes perto de um
 // ponto (parada, destino ou onde o piloto está)
 //
 // O que faz: Três abas. Turismo: atrações no raio que o piloto escolhe (10 a 200 km), toque abre os
@@ -7,6 +7,10 @@
 //   escolhida, mais barato primeiro (página de hotéis do Google, que junta
 //   Booking, Decolar, Hoteis.com...). Postos: famosos entre motociclistas
 //   primeiro, com o preço da ANP quando acha.
+// 30/11: Hospedagem passa a ser a lista da comunidade (hotéis, pousadas e
+//   campings do OpenStreetMap) com o preço do Google quando acha o mesmo
+//   hotel, mais atalho para o Airbnb; nova aba Restaurantes (mesma base, com
+//   aberto/fechado pelo horário do mapa).
 // Quem usa: MapScreen (opções da parada) e PlanScreen (roteiro).
 // Mapa integrado (16/11), como na definição de rota: mapa em cima com os
 //   lugares da aba aberta e a lista embaixo; tocar num lugar leva o mapa
@@ -25,11 +29,14 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/i18n.dart';
 import '../logic/costs.dart';
 import '../logic/na_rota.dart';
+import '../logic/open_status.dart';
+import '../logic/osm_hours.dart';
 import '../models/expedition.dart';
 import '../services/na_rota_service.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../widgets/emoji_marker.dart';
+import '../widgets/open_status_text.dart';
 import '../widgets/safe_sheet.dart';
 
 /// Inclui um lugar como parada (nome, posição, tipo).
@@ -41,7 +48,7 @@ class NaRotaScreen extends StatefulWidget {
   /// Nome do ponto (ex.: nome da parada), para o título.
   final String lugar;
 
-  /// Aba inicial: 0 turismo, 1 hospedagem, 2 postos.
+  /// Aba inicial: 0 turismo, 1 hospedagem, 2 postos, 3 restaurantes.
   final int aba;
 
   /// Noite da hospedagem (pernoite planejado); sem ela, hoje.
@@ -71,7 +78,7 @@ class NaRotaScreen extends StatefulWidget {
 class _NaRotaScreenState extends State<NaRotaScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(
-      length: 3, vsync: this, initialIndex: widget.aba.clamp(0, 2))
+      length: 4, vsync: this, initialIndex: widget.aba.clamp(0, 3))
     ..addListener(() {
       if (!_tabs.indexIsChanging && mounted) setState(() {});
     });
@@ -107,7 +114,15 @@ class _NaRotaScreenState extends State<NaRotaScreen>
   late Future<List<Atracao>> _atracoes;
   late Future<List<PostoRota>> _postos;
   late Future<List<PrecoAnp>> _precosCidade;
-  Future<List<Hotel>>? _hoteis;
+  Future<List<LugarPerto>>? _hosp;
+  late Future<List<LugarPerto>> _restaurantes;
+
+  /// Hospedagem: false = mais perto, true = mais barato primeiro.
+  bool _barato = false;
+
+  /// Restaurantes: raio (km) e só os abertos agora.
+  int _raioRest = 10;
+  bool _soAbertos = false;
   late DateTime _noite;
   String? _cidade;
 
@@ -135,13 +150,10 @@ class _NaRotaScreenState extends State<NaRotaScreen>
       if (mounted) setState(() => _cidade = c);
     });
     _buscaHoteis();
+    _buscaRestaurantes();
   }
 
-  void _buscaHoteis() => _hoteis = _svc.hoteis(widget.lat, widget.lng, _noite)
-    ..catchError((Object e) {
-      debugPrint('Hotéis: erro $e');
-      return const <Hotel>[];
-    });
+  void _buscaHoteis() => _hosp = _svc.hospedagens(widget.lat, widget.lng, _noite);
 
   String _km(double m) =>
       m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0).replaceAll('.', ',')} km';
@@ -171,12 +183,13 @@ class _NaRotaScreenState extends State<NaRotaScreen>
     await add(nome, lat, lng, t);
   }
 
-  /// A lista da aba [aba] (0 turismo, 1 hospedagem, 2 postos) que está
+  /// A lista da aba [aba] (0 turismo, 1 hospedagem, 2 postos, 3 restaurantes) que está
   /// carregando agora (troca quando muda o raio, a noite...).
   Future<List<Object>>? _futureDaAba(int aba) => switch (aba) {
         0 => _atracoes,
-        1 => _hoteis,
-        _ => _postos,
+        1 => _hosp,
+        2 => _postos,
+        _ => _restaurantes,
       };
 
   /// Mantém o mapa com os lugares da aba aberta (chamado no build: percebe
@@ -192,7 +205,7 @@ class _NaRotaScreenState extends State<NaRotaScreen>
   }
 
   Future<void> _carregaMarcas(int aba, Future<List<Object>>? f) async {
-    // Sem catchError aqui: a lista é de Atracao/Hotel/PostoRota e devolver
+    // Sem catchError aqui: a lista é de Atracao/LugarPerto/PostoRota e devolver
     // List<Object> dentro dela quebra em tempo de execução.
     List<Object> l = const [];
     if (f != null) {
@@ -204,7 +217,8 @@ class _NaRotaScreenState extends State<NaRotaScreen>
     final cor = switch (aba) {
       0 => const Color(0xFF7B1FA2),
       1 => const Color(0xFF1565C0),
-      _ => const Color(0xFFE65100),
+      2 => const Color(0xFFE65100),
+      _ => const Color(0xFFC62828),
     };
     final centro = Marker(
       markerId: const MarkerId('centro'),
@@ -270,10 +284,14 @@ class _NaRotaScreenState extends State<NaRotaScreen>
   (String, double, double, String, String, VoidCallback) _infoDe(Object o) => switch (o) {
         Atracao a => (a.nome, a.lat, a.lng, a.emoji, [tr(a.tipoNome), _km(a.distM)].join(' · '),
             () => _detalhesTurismo(a)),
-        Hotel h => (h.nome, h.lat, h.lng, '🛏️', [
+        LugarPerto h when h.hospedagem => (h.nome, h.lat, h.lng, h.emoji, [
             if (h.preco != null) formatMoney(h.preco!.toDouble()).replaceAll(',00', ''),
             _km(h.distM),
           ].join(' · '), () => _opcoesHotel(h)),
+        LugarPerto r => (r.nome, r.lat, r.lng, '🍽️', [
+            if (r.descricao != null) r.descricao!,
+            _km(r.distM),
+          ].join(' · '), () => _opcoesRestaurante(r)),
         PostoRota p => (p.nome, p.lat, p.lng, p.famoso ? '🏍️' : '⛽', [
             if (p.preco?.gasolina != null) 'G ${_preco(p.preco!.gasolina!)}',
             _km(p.distM),
@@ -399,17 +417,20 @@ class _NaRotaScreenState extends State<NaRotaScreen>
                       color: Colors.grey, borderRadius: BorderRadius.circular(3)),
                 ),
               ),
-              TabBar(controller: _tabs, tabs: [
+              // 4 abas: rolável para o nome caber inteiro (letra grande do
+              // celular cortava "Hospedagem", "Restaurantes").
+              TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.center, tabs: [
                 Tab(icon: const Icon(Icons.photo_camera_outlined), text: tr('Turismo')),
                 Tab(icon: const Icon(Icons.hotel_outlined), text: tr('Hospedagem')),
                 Tab(icon: const Icon(Icons.local_gas_station_outlined), text: tr('Postos')),
+                Tab(icon: const Icon(Icons.restaurant_outlined), text: tr('Restaurantes')),
               ]),
             ]),
           ),
         ),
         Expanded(
           child: TabBarView(
-              controller: _tabs, children: [_turismo(), _hospedagem(), _postosTab()]),
+              controller: _tabs, children: [_turismo(), _hospedagem(), _postosTab(), _restaurantesTab()]),
         ),
       ]);
       }),
@@ -621,14 +642,46 @@ class _NaRotaScreenState extends State<NaRotaScreen>
 
   // ------------------------------ Hospedagem ------------------------------
 
+  String _dia(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+
+  /// Ordenar a hospedagem: mais perto ou mais barato.
+  Widget _ordemHosp() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+        child: Row(children: [
+          Text(tr('Ordenar'), style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(width: 8),
+          for (final (v, nome) in [(false, tr('Mais perto')), (true, tr('Mais barato'))])
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text(nome),
+                selected: _barato == v,
+                onSelected: (_) => setState(() => _barato = v),
+              ),
+            ),
+        ]),
+      );
+
+  /// Atalho para casas e apartamentos (Airbnb), na cidade e na noite escolhidas.
+  Widget _airbnb() => Card(
+        margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+        child: ListTile(
+          leading: const CircleAvatar(child: Text('🏠')),
+          title: Text(tr('Casas e apartamentos no Airbnb')),
+          subtitle: Text(tr('Na noite escolhida')),
+          trailing: const Icon(Icons.open_in_new),
+          onTap: () => _abre(airbnbUri(_cidade ?? widget.lugar, _noite)),
+        ),
+      );
+
   Widget _hospedagem() {
-    String dia(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: Row(children: [
           Expanded(
-            child: Text(tr('Noite de {0} para {1}', [dia(_noite), dia(_noite.add(const Duration(days: 1)))]),
+            child: Text(tr('Noite de {0} para {1}', [_dia(_noite), _dia(_noite.add(const Duration(days: 1)))]),
                 style: Theme.of(context).textTheme.labelLarge),
           ),
           TextButton.icon(
@@ -652,57 +705,74 @@ class _NaRotaScreenState extends State<NaRotaScreen>
         ]),
       ),
       Expanded(
-        child: FutureBuilder<List<Hotel>>(
-          future: _hoteis,
+        child: FutureBuilder<List<LugarPerto>>(
+          future: _hosp,
           builder: (_, s) {
             if (s.connectionState != ConnectionState.done) return _carregando();
             if (s.hasError || (s.data ?? const []).isEmpty) {
-              // A lista vem da página de hotéis do Google, que muda de formato.
-              // Enquanto a fonte própria (API de afiliado) não entra, abre a
-              // mesma busca no navegador, com a cidade e a noite escolhidas.
-              return _vazio(Icons.hotel_outlined,
-                  tr('A lista de hotéis não carregou agora. Veja os hotéis da cidade no Google, com a data escolhida.'),
-                  acao: FilledButton.icon(
-                    icon: const Icon(Icons.open_in_new),
-                    label: Text(tr('Ver hotéis no Google')),
-                    onPressed: () => _abre(googleHoteisUri(_cidade ?? widget.lugar, _noite)),
-                  ),
-                  retry: () => setState(_buscaHoteis));
+              return ListView(children: [
+                _airbnb(),
+                _vazio(Icons.hotel_outlined,
+                    tr('A lista de hotéis não carregou agora. Veja os hotéis da cidade no Google, com a data escolhida.'),
+                    acao: FilledButton.icon(
+                      icon: const Icon(Icons.open_in_new),
+                      label: Text(tr('Ver hotéis no Google')),
+                      onPressed: () => _abre(googleHoteisUri(_cidade ?? widget.lugar, _noite)),
+                    ),
+                    retry: () => setState(_buscaHoteis)),
+              ]);
             }
-            final l = s.data!;
+            final l = ordenaHospedagens(s.data!, barato: _barato);
+            final menor = l.where((h) => h.preco != null).fold<int?>(
+                null, (m, h) => m == null || h.preco! < m ? h.preco : m);
             return ListView.separated(
-              itemCount: l.length + 1,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemCount: l.length + 2,
+              separatorBuilder: (_, i) => i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
               itemBuilder: (_, i) {
-                if (i == l.length) {
+                if (i == 0) {
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    _ordemHosp(),
+                    _airbnb(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: Text(tr('{0} hospedagens por perto', [l.length]),
+                          style: Theme.of(context).textTheme.labelLarge),
+                    ),
+                  ]);
+                }
+                if (i == l.length + 1) {
                   return Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text(tr('Preços de uma noite, com taxas, das agências (Booking, Decolar, Hoteis.com e outras) reunidas pelo Google. Toque para comparar as ofertas.'),
+                    child: Text(
+                        tr('Hotéis, pousadas e campings do mapa (OpenStreetMap), os mesmos da comunidade UauGo. Preço de uma noite, com taxas, quando o hotel aparece nas agências (Booking, Decolar, Hoteis.com e outras) reunidas pelo Google.'),
                         style: Theme.of(context).textTheme.bodySmall),
                   );
                 }
-                final h = l[i];
-                final barato = i == 0 && h.preco != null;
+                final h = l[i - 1];
+                final barato = h.preco != null && h.preco == menor;
                 return ListTile(
                   leading: CircleAvatar(
                     backgroundColor: barato ? Colors.green.shade100 : null,
-                    child: Text(barato ? '💰' : '🛏️'),
+                    child: Text(barato ? '💰' : h.emoji),
                   ),
                   title: Text(h.nome),
                   subtitle: Text([
+                    tr(h.tipoNome),
                     if (h.estrelas != null) h.estrelas!,
                     if (h.nota != null) '★ ${h.nota!.toStringAsFixed(1).replaceAll('.', ',')}'
                         '${h.avaliacoes != null ? ' (${h.avaliacoes})' : ''}',
                     _km(h.distM),
                   ].join(' · ')),
-                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(h.preco != null ? formatMoney(h.preco!.toDouble()).replaceAll(',00', '') : '—',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: barato ? Colors.green.shade700 : null)),
-                    Text(tr('/noite'), style: Theme.of(context).textTheme.bodySmall),
-                  ]),
+                  trailing: h.preco == null
+                      ? const Icon(Icons.chevron_right)
+                      : Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          Text(formatMoney(h.preco!.toDouble()).replaceAll(',00', ''),
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: barato ? Colors.green.shade700 : null)),
+                          Text(tr('/noite'), style: Theme.of(context).textTheme.bodySmall),
+                        ]),
                   onTap: () {
                     _verNoMapa(1, item: h);
                     _opcoesHotel(h);
@@ -716,48 +786,212 @@ class _NaRotaScreenState extends State<NaRotaScreen>
     ]);
   }
 
-  void _opcoesHotel(Hotel h) => showSafeSheet(
+  void _opcoesHotel(LugarPerto h) => showSafeSheet(
         context: context,
         builder: (ctx) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ListTile(
               title: Text(h.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text([if (h.endereco != null) h.endereco!, _km(h.distM)].join(' · ')),
+              subtitle: Text([tr(h.tipoNome), if (h.endereco != null) h.endereco!, _km(h.distM)].join(' · ')),
             ),
             ListTile(
               leading: const Icon(Icons.compare_arrows),
-              title: Text(tr('Comparar ofertas e reservar')),
+              title: Text(tr('Comparar preços e reservar')),
               subtitle: Text(tr('Booking, Decolar, Hoteis.com e outras')),
               onTap: () {
                 Navigator.pop(ctx);
-                _abre(_svc.ofertasHotel(h, _cidade, _noite));
-              },
-            ),
-            if (widget.onAddStop != null)
-              ListTile(
-                leading: const Icon(Icons.add_location_alt),
-                title: Text(tr('Adicionar como parada')),
-                onTap: () => _adicionar(h.nome, h.lat, h.lng, StopType.overnight),
-              ),
-            ListTile(
-              leading: const Icon(Icons.navigation_outlined),
-              title: Text(tr('Navegar')),
-              onTap: () {
-                Navigator.pop(ctx);
-                _navegar(h.lat, h.lng);
+                _abre(googleHoteisUri('${h.nome}, ${h.cidade ?? _cidade ?? widget.lugar}', _noite));
               },
             ),
             ListTile(
-              leading: const Icon(Icons.place_outlined),
-              title: Text(tr('Ver no mapa')),
+              leading: const Icon(Icons.star_outline),
+              title: Text(tr('Avaliações e fotos no Google')),
               onTap: () {
                 Navigator.pop(ctx);
-                _verNoMapa(1, item: h);
+                _abre(avaliacoesGoogleUri(h.nome, h.cidade ?? _cidade));
               },
             ),
+            ..._opcoesComuns(ctx, h, 1, StopType.overnight),
           ]),
         ),
       );
+
+  /// Site, "Adicionar como parada", "Navegar" e "Ver no mapa" (hospedagem e
+  /// restaurante).
+  List<Widget> _opcoesComuns(BuildContext ctx, LugarPerto l, int aba, StopType tipo) => [
+        if (l.site != null)
+          ListTile(
+            leading: const Icon(Icons.public),
+            title: Text(tr('Site')),
+            onTap: () {
+              Navigator.pop(ctx);
+              _abre(Uri.parse(l.site!.startsWith('http') ? l.site! : 'https://${l.site}'));
+            },
+          ),
+        if (widget.onAddStop != null)
+          ListTile(
+            leading: const Icon(Icons.add_location_alt),
+            title: Text(tr('Adicionar como parada')),
+            onTap: () => _adicionar(l.nome, l.lat, l.lng, tipo),
+          ),
+        ListTile(
+          leading: const Icon(Icons.navigation_outlined),
+          title: Text(tr('Navegar')),
+          onTap: () {
+            Navigator.pop(ctx);
+            _navegar(l.lat, l.lng);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.place_outlined),
+          title: Text(tr('Ver no mapa')),
+          onTap: () {
+            Navigator.pop(ctx);
+            _verNoMapa(aba, item: l);
+          },
+        ),
+      ];
+
+  // ----------------------------- Restaurantes -----------------------------
+
+  /// Raios da aba Restaurantes (km); a base da comunidade vai até 50 km.
+  static const _raiosRest = [5, 10, 25, 50];
+
+  void _buscaRestaurantes() => _restaurantes =
+      _svc.perto(widget.lat, widget.lng, 'restaurante', km: _raioRest.toDouble());
+
+  Widget _filtrosRest() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+        child: Row(children: [
+          Text(tr('Raio'), style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(width: 8),
+          for (final km in _raiosRest)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text('$km km'),
+                selected: km == _raioRest,
+                onSelected: (_) {
+                  if (km == _raioRest) return;
+                  setState(() {
+                    _raioRest = km;
+                    _buscaRestaurantes();
+                  });
+                },
+              ),
+            ),
+          const SizedBox(width: 4),
+          FilterChip(
+            label: Text(tr('Abertos agora')),
+            selected: _soAbertos,
+            onSelected: (v) => setState(() => _soAbertos = v),
+          ),
+        ]),
+      );
+
+  Widget _restaurantesTab() => FutureBuilder<List<LugarPerto>>(
+        future: _restaurantes,
+        builder: (_, s) {
+          if (s.connectionState != ConnectionState.done) {
+            return Column(children: [_filtrosRest(), Expanded(child: _carregando())]);
+          }
+          final agora = DateTime.now();
+          final todos = s.data ?? const <LugarPerto>[];
+          final st = {
+            for (final r in todos)
+              r: r.horario == null ? OpenStatus.unknown : osmOpenStatus(r.horario!, now: agora)
+          };
+          // "Abertos agora": só os que o mapa diz que estão abertos.
+          final l = [for (final r in todos) if (!_soAbertos || st[r]!.open == true) r].take(150).toList();
+          if (l.isEmpty) {
+            return Column(children: [
+              _filtrosRest(),
+              Expanded(
+                child: _vazio(
+                    Icons.restaurant_outlined,
+                    s.hasError
+                        ? tr('A lista de restaurantes não carregou agora.')
+                        : _soAbertos
+                            ? tr('Nenhum restaurante com horário de aberto agora num raio de {0} km.', [_raioRest])
+                            : tr('Nenhum restaurante no mapa num raio de {0} km.', [_raioRest]),
+                    acao: FilledButton.icon(
+                      icon: const Icon(Icons.open_in_new),
+                      label: Text(tr('Ver restaurantes no Google')),
+                      onPressed: () => _abre(avaliacoesGoogleUri(tr('restaurantes'), _cidade ?? widget.lugar)),
+                    ),
+                    retry: s.hasError ? () => setState(_buscaRestaurantes) : null),
+              ),
+            ]);
+          }
+          return ListView.separated(
+            itemCount: l.length + 2,
+            separatorBuilder: (_, i) => i == 0 ? const SizedBox.shrink() : const Divider(height: 1),
+            itemBuilder: (_, i) {
+              if (i == 0) {
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _filtrosRest(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Text(tr('{0} restaurantes num raio de {1} km', [l.length, _raioRest]),
+                        style: Theme.of(context).textTheme.labelLarge),
+                  ),
+                ]);
+              }
+              if (i == l.length + 1) {
+                return Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                      tr('Restaurantes do mapa (OpenStreetMap), os mesmos da comunidade UauGo. Aberto/fechado pelo horário cadastrado no mapa; nem todos têm.'),
+                      style: Theme.of(context).textTheme.bodySmall),
+                );
+              }
+              final r = l[i - 1];
+              return ListTile(
+                leading: const CircleAvatar(child: Text('🍽️')),
+                title: Text(r.nome),
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text([_km(r.distM), if (r.descricao != null) r.descricao!, if (r.cidade != null) r.cidade!].join(' · '),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
+                  OpenStatusText(st[r]!),
+                ]),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  _verNoMapa(3, item: r);
+                  _opcoesRestaurante(r);
+                },
+              );
+            },
+          );
+        },
+      );
+
+  void _opcoesRestaurante(LugarPerto r) {
+    final st = r.horario == null ? OpenStatus.unknown : osmOpenStatus(r.horario!);
+    showSafeSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            title: Text('🍽️ ${r.nome}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text([if (r.descricao != null) r.descricao!, _km(r.distM), if (r.cidade != null) r.cidade!].join(' · ')),
+              OpenStatusText(st),
+            ]),
+          ),
+          ListTile(
+            leading: const Icon(Icons.star_outline),
+            title: Text(tr('Avaliações, cardápio e fotos no Google')),
+            onTap: () {
+              Navigator.pop(ctx);
+              _abre(avaliacoesGoogleUri(r.nome, r.cidade ?? _cidade));
+            },
+          ),
+          ..._opcoesComuns(ctx, r, 3, StopType.food),
+        ]),
+      ),
+    );
+  }
 
   // -------------------------------- Postos --------------------------------
 

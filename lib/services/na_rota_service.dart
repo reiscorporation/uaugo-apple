@@ -1,5 +1,5 @@
 // ============================================================================
-// na_rota_service.dart — Turismo, hospedagem e postos perto de uma parada
+// na_rota_service.dart — Turismo, restaurantes, hospedagem e postos perto de uma parada
 //
 // O que faz: Baixa (uma vez por versão) os arquivos do estado com atrações e
 //   postos (public/turismo/UF.json.gz) e preços da ANP
@@ -44,6 +44,7 @@ class NaRotaService {
   final Map<String, List<Hotel>> _hoteis = {};
   final Map<String, DetalheAtracao> _detalhes = {};
   final Map<String, String?> _cidades = {};
+  final Map<String, List<LugarPerto>> _perto = {};
   Map<String, dynamic>? _metaTur, _metaAnp;
 
   Future<void> _meta() async {
@@ -229,6 +230,62 @@ class NaRotaService {
     list.sort((a, b) => (a.preco ?? 1 << 30).compareTo(b.preco ?? 1 << 30));
     return _hoteis[key] = list;
   }
+
+  /// Restaurantes ([cat] "restaurante") ou hospedagens ("hospedagem") a até
+  /// [km] (máx. 50) do ponto, da mais perto para a mais longe: a mesma base
+  /// do planejador da comunidade (OpenStreetMap separado toda semana na VPS).
+  /// Lança erro se não conseguiu (sem internet ou servidor fora).
+  Future<List<LugarPerto>> perto(double lat, double lng, String cat, {double km = 30}) async {
+    final key = '$cat|${lat.toStringAsFixed(3)}|${lng.toStringAsFixed(3)}|$km';
+    final c = _perto[key];
+    if (c != null) return c;
+    final uri = Uri.https('uaugo.com.br', '/api/viagem/perto', {
+      'lat': lat.toStringAsFixed(5),
+      'lng': lng.toStringAsFixed(5),
+      'raio': '${km.round()}',
+      'cat': cat,
+    });
+    final res = await http.get(uri, headers: {'User-Agent': _ua}).timeout(const Duration(seconds: 40));
+    if (res.statusCode != 200) throw HttpException('perto $cat: HTTP ${res.statusCode}');
+    final j = jsonDecode(utf8.decode(res.bodyBytes));
+    if (j is! List) throw const FormatException('perto: resposta inesperada');
+    final out = <LugarPerto>[];
+    for (final e in j) {
+      final l = e is Map<String, dynamic> ? LugarPerto.fromJson(e) : null;
+      if (l == null) continue;
+      out.add(l..distM = distM(lat, lng, l.lat, l.lng));
+    }
+    out.sort((a, b) => a.distM.compareTo(b.distM));
+    return _perto[key] = out;
+  }
+
+  /// Hospedagens do mapa (comunidade) junto com os preços da página de
+  /// hotéis do Google na noite [noite]. Se uma das fontes falhar, mostra a
+  /// outra; erro só se as duas falharem.
+  Future<List<LugarPerto>> hospedagens(double lat, double lng, DateTime noite) async {
+    Object? erro;
+    final r = await Future.wait([
+      perto(lat, lng, 'hospedagem').catchError((Object e) {
+        debugPrint('Hospedagem (mapa): $e');
+        erro = e;
+        return <LugarPerto>[];
+      }),
+      hoteis(lat, lng, noite).then<List<Object>>((l) => l).catchError((Object e) {
+        debugPrint('Hospedagem (Google): $e');
+        return <Object>[];
+      }),
+    ]);
+    final mapa = [for (final l in r[0] as List<LugarPerto>) _copia(l)];
+    final google = (r[1] as List).cast<Hotel>();
+    if (mapa.isEmpty && google.isEmpty && erro != null) throw erro!;
+    return juntaHospedagens(mapa, google);
+  }
+
+  /// Cópia (o preço da noite não pode grudar na lista guardada em cache).
+  static LugarPerto _copia(LugarPerto l) => LugarPerto(l.id, l.tipo, l.nome, l.lat, l.lng,
+      cidade: l.cidade, site: l.site, horario: l.horario, descricao: l.descricao,
+      endereco: l.endereco, estrelas: l.estrelas)
+    ..distM = l.distM;
 
   /// Página de ofertas do hotel (todas as agências), na mesma noite.
   Uri ofertasHotel(Hotel h, String? cidade, DateTime noite) =>

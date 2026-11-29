@@ -641,6 +641,8 @@ class _PlanScreenState extends State<PlanScreen> {
           btn('🏨', tr('Hospedagem'), 1),
           const SizedBox(width: 8),
           btn('⛽', tr('Postos'), 2),
+          const SizedBox(width: 8),
+          btn('🍽️', tr('Restaurantes'), 3),
         ]),
         RouteWeatherCard(
           line: [for (final p in route) (p.latitude, p.longitude)],
@@ -1467,7 +1469,11 @@ class _StopEditorState extends State<_StopEditor> {
                     lat: widget.stop.lat,
                     lng: widget.stop.lng,
                     lugar: widget.stop.name,
-                    aba: widget.stop.type == StopType.overnight ? 1 : 0,
+                    aba: switch (widget.stop.type) {
+                      StopType.overnight => 1,
+                      StopType.food => 3,
+                      _ => 0,
+                    },
                     onAddStop: widget.onAddStop,
                     rota: widget.rota,
                   ),

@@ -318,3 +318,137 @@ Uri googleHoteisUri(String lugar, DateTime noite) {
   return Uri.https('www.google.com', '/travel/search',
       {'q': q, 'hl': 'pt-BR', 'gl': 'br', 'curr': 'BRL'});
 }
+
+// ---------------------------------------------------------------------------
+// Restaurantes e hospedagens (30/11): a mesma base da comunidade
+// (uaugo.com.br/api/viagem/perto, OpenStreetMap separado toda semana na VPS).
+// ---------------------------------------------------------------------------
+
+/// Restaurante ou hospedagem perto do ponto (base da comunidade). Hospedagem
+/// ganha preço/nota quando o mesmo hotel aparece na página do Google.
+class LugarPerto {
+  final String id, tipo, nome;
+  final double lat, lng;
+  final String? cidade, site, horario, descricao, endereco;
+  String? estrelas;
+  int? preco;
+  double? nota;
+  int? avaliacoes;
+  double distM = 0;
+
+  LugarPerto(this.id, this.tipo, this.nome, this.lat, this.lng,
+      {this.cidade, this.site, this.horario, this.descricao, this.endereco,
+      this.estrelas, this.preco, this.nota, this.avaliacoes});
+
+  /// Item da API da comunidade, ou null se faltar o essencial.
+  static LugarPerto? fromJson(Map<String, dynamic> j) {
+    final lat = (j['lat'] as num?)?.toDouble(), lng = (j['lng'] as num?)?.toDouble();
+    final nome = (j['nome'] as String? ?? '').trim();
+    if (lat == null || lng == null || nome.isEmpty) return null;
+    final est = j['estrelas'] as String?;
+    return LugarPerto('${j['id'] ?? '$lat,$lng'}', j['tipo'] as String? ?? '', nome, lat, lng,
+        cidade: j['cidade'] as String?,
+        site: j['site'] as String?,
+        horario: j['horario'] as String?,
+        // "Cozinha: pizza, brazilian" -> "pizza, brazilian"
+        descricao: (j['descricao'] as String?)?.replaceFirst('Cozinha: ', ''),
+        estrelas: est != null && int.tryParse(est) != null ? '★' * int.parse(est).clamp(1, 5) : null);
+  }
+
+  /// Hotel que só o Google trouxe (não está no mapa).
+  factory LugarPerto.doGoogle(Hotel h) => LugarPerto(
+      'g${h.nome}', 'hotel', h.nome, h.lat, h.lng,
+      endereco: h.endereco, estrelas: h.estrelas, preco: h.preco, nota: h.nota,
+      avaliacoes: h.avaliacoes)
+    ..distM = h.distM;
+
+  bool get hospedagem => tipo != 'restaurant';
+
+  /// Nome do tipo para mostrar.
+  String get tipoNome => const {
+        'hotel': 'Hotel',
+        'motel': 'Motel',
+        'guest_house': 'Pousada',
+        'hostel': 'Hostel',
+        'chalet': 'Chalé',
+        'camp_site': 'Camping',
+        'caravan_site': 'Área de motorhome',
+        'apartment': 'Apartamento',
+        'restaurant': 'Restaurante',
+      }[tipo] ??
+      (hospedagem ? 'Hospedagem' : 'Restaurante');
+
+  String get emoji => const {
+        'motel': '🛏️',
+        'guest_house': '🏡',
+        'hostel': '🛌',
+        'chalet': '🛖',
+        'camp_site': '⛺',
+        'caravan_site': '🚐',
+        'apartment': '🏢',
+        'restaurant': '🍽️',
+      }[tipo] ??
+      '🏨';
+}
+
+/// Palavras que não diferenciam hotéis ("Hotel São Paulo" = "São Paulo").
+const _genericosHotel = {'HOTEL', 'HOTEIS', 'POUSADA', 'HOSTEL', 'MOTEL', 'RESORT', 'INN', 'FLAT', 'CHALE', 'CHALES'};
+
+Set<String> _palavrasHotel(String nome) =>
+    _palavrasNome(nome).where((w) => !_genericosHotel.contains(w)).toSet();
+
+/// Mesmo hotel no mapa e no Google: nomes equivalentes a até 600 m.
+bool mesmoHotel(LugarPerto a, Hotel b) {
+  if (distM(a.lat, a.lng, b.lat, b.lng) > 600) return false;
+  final pa = _palavrasHotel(a.nome), pb = _palavrasHotel(b.nome);
+  if (pa.isEmpty || pb.isEmpty) return false;
+  final (menor, maior) = pa.length <= pb.length ? (pa, pb) : (pb, pa);
+  return maior.containsAll(menor);
+}
+
+/// Junta as hospedagens do mapa (lista da comunidade) com os hotéis da
+/// página do Google: o do mapa ganha preço/nota; o que só o Google tem entra
+/// também. [distM] de todos já deve estar calculada.
+List<LugarPerto> juntaHospedagens(List<LugarPerto> mapa, List<Hotel> google) {
+  final out = [...mapa];
+  for (final h in google) {
+    final igual = out.where((o) => mesmoHotel(o, h)).firstOrNull;
+    if (igual == null) {
+      out.add(LugarPerto.doGoogle(h));
+      continue;
+    }
+    igual
+      ..preco ??= h.preco
+      ..nota ??= h.nota
+      ..avaliacoes ??= h.avaliacoes
+      ..estrelas ??= h.estrelas;
+  }
+  return out;
+}
+
+/// Ordem da hospedagem: mais perto, ou mais barato (os com preço primeiro,
+/// do menor; os sem preço depois, por distância).
+List<LugarPerto> ordenaHospedagens(List<LugarPerto> l, {required bool barato}) {
+  final out = [...l];
+  out.sort((x, y) {
+    if (barato && (x.preco != null) != (y.preco != null)) return x.preco != null ? -1 : 1;
+    if (barato && x.preco != null && x.preco != y.preco) return x.preco!.compareTo(y.preco!);
+    return x.distM.compareTo(y.distM);
+  });
+  return out;
+}
+
+/// Busca de casas e apartamentos no Airbnb na cidade, na noite escolhida.
+Uri airbnbUri(String lugar, DateTime noite) {
+  String d(DateTime x) =>
+      '${x.year}-${x.month.toString().padLeft(2, '0')}-${x.day.toString().padLeft(2, '0')}';
+  return Uri.https('www.airbnb.com.br', '/s/${lugar.replaceAll('/', ' ')}/homes', {
+    'checkin': d(noite),
+    'checkout': d(noite.add(const Duration(days: 1))),
+    'adults': '1',
+  });
+}
+
+/// Avaliações e fotos do lugar no Google Maps (só o link: as notas ficam lá).
+Uri avaliacoesGoogleUri(String nome, String? cidade) => Uri.https('www.google.com', '/maps/search/',
+    {'api': '1', 'query': '$nome ${cidade ?? ''}'.trim()});
