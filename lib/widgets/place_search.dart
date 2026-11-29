@@ -18,6 +18,7 @@ import '../logic/itinerary.dart' show formatDistance;
 import '../logic/open_status.dart';
 import 'open_status_text.dart';
 import '../services/places_service.dart';
+import '../services/osm_hours_service.dart';
 import '../services/voice_command_service.dart';
 import '../services/recent_places_service.dart';
 import '../services/saved_places_service.dart';
@@ -156,7 +157,8 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
 
   /// Pede o horário dos estabelecimentos da lista (chega logo depois dela).
   Future<void> _loadOpen(List<PlaceSuggestion> list) async {
-    final m = await _places.openStatus(list);
+    final m = await OsmHoursService.instance
+        .statusFor(list, lat: widget.near?.latitude, lng: widget.near?.longitude);
     if (!mounted || m.isEmpty) return;
     setState(() => _open.addAll(m));
   }

@@ -216,6 +216,8 @@
 <script>
 'use strict';
 const send = m => { try { Sim3D.postMessage(m); } catch (_) {} };
+// 1º sinal: o script começou (o app refaz a página que nem começa, 29/11)
+send('start');
 // erros e um resumo a cada 10 s vão para o log do app (adb logcat, "Sim3D")
 addEventListener('error', e => send('log:erro ' + e.message + ' @' + e.lineno));
 

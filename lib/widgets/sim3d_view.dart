@@ -254,6 +254,13 @@ class _Sim3DViewState extends State<Sim3DView> with WidgetsBindingObserver {
   /// Última mensagem da página (ela manda 'beat' a cada 2 s).
   DateTime _lastMsg = DateTime.now();
   bool _resumed = true;
+
+  /// Quando a página atual foi criada e quantas vezes seguidas não carregou.
+  DateTime _createdAt = DateTime.now();
+  int _tries = 0;
+
+  /// A página nova já mandou alguma mensagem (o script começou a rodar).
+  bool _started = false;
   Timer? _watch;
 
   @override
@@ -267,6 +274,17 @@ class _Sim3DViewState extends State<Sim3DView> with WidgetsBindingObserver {
     // reenvia rota, vias e alertas quando ela fica pronta (08/11).
     _watch = Timer.periodic(const Duration(seconds: 3), (_) {
       if (!mounted || !_resumed) return;
+      // 29/11 (Galaxy A14): às vezes a página nova nem começa (o script não
+      // roda) e o 3D ficava ~30 s sem aparecer, com o mapa por baixo. Sem o
+      // 1º sinal da página em 12 s, tenta de novo UMA vez (com o celular sem
+      // memória, refazer várias vezes derrubava o app por falta de memória).
+      // Página que começou e só está lenta (celular simples) não é refeita.
+      if (!_started && _tries < 1 &&
+          DateTime.now().difference(_createdAt) > const Duration(seconds: 12)) {
+        _tries++;
+        _recreate('não começou em 12 s');
+        return;
+      }
       if (DateTime.now().difference(_lastMsg) > const Duration(seconds: 9)) {
         _recreate('parou de responder');
       }
@@ -342,6 +360,8 @@ class _Sim3DViewState extends State<Sim3DView> with WidgetsBindingObserver {
     _createdSide = side0;
     _createdDpr = dpr0;
     _lastMsg = DateTime.now().add(const Duration(seconds: 20)); // carregando
+    _createdAt = DateTime.now();
+    _started = false;
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       // Transparente até a estrada aparecer: enquanto a página carrega
@@ -350,9 +370,11 @@ class _Sim3DViewState extends State<Sim3DView> with WidgetsBindingObserver {
       ..setBackgroundColor(const Color(0x00000000))
       ..addJavaScriptChannel('Sim3D', onMessageReceived: (m) {
         _lastMsg = DateTime.now();
+        _started = true;
         if (m.message == 'beat') return;
         if (m.message == 'ready') {
           debugPrint('3D página pronta');
+          _tries = 0;
           widget.controller._onReady();
         }
         if (m.message == 'map') widget.onBackToMap();

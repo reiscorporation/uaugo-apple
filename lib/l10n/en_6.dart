@@ -125,4 +125,5 @@ const en6 = <String, String>{
   'fechado agora': 'closed now',
   'fechado agora, abre {0}': 'closed now, opens {0}',
   'barato': 'cheap',
+  'Abrindo o 3D…': 'Opening 3D…',
 };

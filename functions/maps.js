@@ -14,7 +14,6 @@
  *                 trânsito só na rota (Routes API); { } quando não há o dado.
  * - places:     { action: "autocomplete", input, sessionToken, lat?, lng? }
  *               { action: "details", placeId, sessionToken }
- *               { action: "open", ids }  ->  { open: { id: { open, next } } }
  *               { action: "find", category, cheap?, openNow?, lat, lng,
  *                 polyline?, text? }  ->  lugares de um tipo perto ou NO
  *                 CAMINHO; category "text" = o que o piloto falou ("pizzaria")
@@ -261,31 +260,6 @@ async function places(req) {
     });
     const j = await res.json();
     return { suggestions: j.suggestions || [] };
-  }
-
-  // "Aberto agora / Fechado" das sugestões que são estabelecimentos (28/11):
-  // a sugestão do Google não traz o horário. Sem token de sessão (não
-  // encerra a busca do usuário). Até 6 por vez.
-  if (action === "open") {
-    const ids = Array.isArray(req.data?.ids) ? req.data.ids : [];
-    const ok = ids.filter((x) => typeof x === "string" && /^[\w-]{10,300}$/.test(x)).slice(0, 6);
-    const out = {};
-    await Promise.all(ok.map(async (id) => {
-      try {
-        const res = await fetch(`https://places.googleapis.com/v1/places/${id}`, {
-          headers: {
-            "X-Goog-Api-Key": key(),
-            "X-Goog-FieldMask": "currentOpeningHours.openNow," +
-              "currentOpeningHours.nextOpenTime,currentOpeningHours.nextCloseTime",
-          },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (!res.ok) return;
-        const j = await res.json();
-        out[id] = { open: j.currentOpeningHours?.openNow ?? null, next: nextTime(j.currentOpeningHours) };
-      } catch (_) { /* sem horário: não mostra */ }
-    }));
-    return { open: out };
   }
 
   if (action === "details") {

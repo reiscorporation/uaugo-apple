@@ -125,4 +125,5 @@ const es6 = <String, String>{
   'fechado agora': 'cerrado ahora',
   'fechado agora, abre {0}': 'cerrado ahora, abre {0}',
   'barato': 'barato',
+  'Abrindo o 3D…': 'Abriendo el 3D…',
 };

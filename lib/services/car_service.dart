@@ -32,6 +32,7 @@ import '../l10n/i18n.dart';
 import 'app_settings.dart';
 import 'car_settings.dart';
 import 'places_service.dart';
+import 'osm_hours_service.dart';
 import 'recent_places_service.dart';
 import 'saved_places_service.dart';
 import 'shared_place_service.dart';
@@ -288,7 +289,9 @@ class CarService {
     final top = res.take(6).toList();
     var open = <String, OpenStatus>{};
     try {
-      open = await _places.openStatus(top).timeout(const Duration(seconds: 6));
+      open = await OsmHoursService.instance
+          .statusFor(top, lat: me?.latitude, lng: me?.longitude)
+          .timeout(const Duration(seconds: 8));
     } catch (_) {}
     await _ch.invokeMethod('searchResults', [
       for (final s in top)

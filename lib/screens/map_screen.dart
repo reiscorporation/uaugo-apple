@@ -6024,6 +6024,34 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             ),
             ),
           ),
+        // 29/11: enquanto a página do 3D carrega (até ~20 s num celular
+        // simples) o mapa fica visível por baixo; o aviso diz que o 3D vem.
+        if (_show3d && _mount3d && !_sim3d.shown.value)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Align(
+                alignment: const Alignment(0, -0.3),
+                child: Material(
+                  color: const Color(0xE60F1B2D),
+                  borderRadius: BorderRadius.circular(24),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.5, color: Color(0xFFFF7A1A))),
+                      const SizedBox(width: 10),
+                      Text(tr('Abrindo o 3D…'),
+                          style: const TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.w600)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
 
         // Botões e faixas ficam acima da barra de navegação do Android
         // (no Samsung o app vai até a borda da tela).
@@ -7472,21 +7500,29 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Timer? _onlineTimer;
   Timer? _routeTrafficTimer;
 
+  bool _onlineBusy = false;
   Future<void> _checkOnline() async {
+    if (_onlineBusy) return;
+    _onlineBusy = true;
     var ok = false;
     // Pedido de verdade (resposta 204 vazia): só o nome (DNS) o celular
     // responde do próprio cache mesmo sem internet.
-    final c = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    // 29/11: internet lenta (Wi-Fi fraco ou 4G na estrada, ~2,5 s por ida e
+    // volta) passava dos 4 s com o HTTPS (várias idas e voltas) e o app dizia
+    // "Sem internet" e tirava o 3D sem motivo. Agora HTTP simples (uma ida e
+    // volta) e até 9 s para responder.
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 9);
     try {
       final req = await c
-          .headUrl(Uri.parse('https://clients3.google.com/generate_204'))
-          .timeout(const Duration(seconds: 4));
-      final res = await req.close().timeout(const Duration(seconds: 4));
+          .headUrl(Uri.parse('http://clients3.google.com/generate_204'))
+          .timeout(const Duration(seconds: 9));
+      final res = await req.close().timeout(const Duration(seconds: 9));
       ok = res.statusCode == 204 || res.statusCode == 200;
       await res.drain<void>();
     } catch (_) {
     } finally {
       c.close(force: true);
+      _onlineBusy = false;
     }
     if (!mounted) return;
     _offlineChecks = ok ? 0 : _offlineChecks + 1;
@@ -7792,9 +7828,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool get _mount3d =>
       _canShow3d &&
       !(CarService.instance.connected.value && AppSettings.instance.lightMode) &&
-      (_show3d ||
+      (_show3d || _recent3d() ||
           (_mode3d == _Mode3d.exits &&
               (!AppSettings.instance.lightMode || _exitSoon())));
+
+  /// 29/11: voltou ao mapa há menos de 1 min: a página do 3D continua
+  /// montada (escondida e parada). Tocar de novo no 3D aparece na hora; antes
+  /// cada toque criava uma página nova (8 a 30 s no Galaxy A14) e várias
+  /// seguidas acabavam a memória do app.
+  DateTime _last3dOn = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _recent3d() {
+    if (_show3d) _last3dOn = DateTime.now();
+    return DateTime.now().difference(_last3dOn) < const Duration(minutes: 1);
+  }
 
   /// Celular com pouca memória: monta o 3D só perto das saídas — 1,5 km ou
   /// 90 s antes (o que for maior) e até 2 min depois de ter aparecido.
@@ -7819,6 +7865,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _set3d(bool on) {
     if (on == _show3d) return;
     final wasMounted = _mount3d;
+    if (!on) _last3dOn = DateTime.now(); // continua montada por 1 min
     setState(() {
       _show3d = on;
       _follow = true;

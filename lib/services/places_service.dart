@@ -17,7 +17,6 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../logic/address_abbrev.dart';
 import '../logic/find_places.dart';
-import '../logic/open_status.dart';
 import '../l10n/i18n.dart';
 
 /// Sugestão da busca (ainda sem coordenadas).
@@ -236,40 +235,6 @@ class PlacesService {
     } catch (_) {
       return (places: const <FoundPlace>[], limit: false);
     }
-  }
-
-  /// "Aberto agora / Fechado" já consultados (vale 15 min, para todas as
-  /// telas: digitar de novo não repete a consulta).
-  static final _openCache = <String, (DateTime, OpenStatus)>{};
-
-  /// Horário de agora das sugestões que são estabelecimentos (a sugestão do
-  /// Google não traz). Só os que ainda não estão guardados; falha = vazio.
-  Future<Map<String, OpenStatus>> openStatus(List<PlaceSuggestion> list) async {
-    final now = DateTime.now();
-    final out = <String, OpenStatus>{};
-    final ask = <String>[];
-    for (final s in list) {
-      if (!s.isEstablishment) continue;
-      final c = _openCache[s.placeId];
-      if (c != null && now.difference(c.$1).inMinutes < 15) {
-        out[s.placeId] = c.$2;
-      } else if (ask.length < 6) {
-        ask.add(s.placeId);
-      }
-    }
-    if (ask.isEmpty) return out;
-    try {
-      final d = await _call({'action': 'open', 'ids': ask});
-      final m = d['open'];
-      for (final id in ask) {
-        final st = OpenStatus.fromJson(m is Map ? m[id] : null);
-        _openCache[id] = (now, st);
-        out[id] = st;
-      }
-    } catch (e) {
-      debugPrint('Horário dos lugares falhou: $e');
-    }
-    return out;
   }
 
   /// IA (Gemini, pelo servidor, functions/ai.js): entende um pedido falado
