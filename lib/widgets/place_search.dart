@@ -15,6 +15,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../logic/coordinates.dart';
 import '../logic/itinerary.dart' show formatDistance;
+import '../logic/open_status.dart';
+import 'open_status_text.dart';
 import '../services/places_service.dart';
 import '../services/voice_command_service.dart';
 import '../services/recent_places_service.dart';
@@ -133,6 +135,7 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
     final cached = _cache[key];
     if (cached != null) {
       setState(() => _results = cached);
+      _loadOpen(cached);
       return;
     }
     final seq = ++_seq;
@@ -145,6 +148,17 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
       _results = r;
       _loading = false;
     });
+    _loadOpen(r);
+  }
+
+  /// "Aberto agora / Fechado" dos estabelecimentos da lista (28/11).
+  final _open = <String, OpenStatus>{};
+
+  /// Pede o horário dos estabelecimentos da lista (chega logo depois dela).
+  Future<void> _loadOpen(List<PlaceSuggestion> list) async {
+    final m = await _places.openStatus(list);
+    if (!mounted || m.isEmpty) return;
+    setState(() => _open.addAll(m));
   }
 
   /// Escolheu um destino recente: fecha sem consultar o Google.
@@ -371,12 +385,21 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
           ListTile(
             leading: Icon(Icons.place_outlined),
             title: Text(r.title),
-            subtitle: r.subtitle.isEmpty && r.meters == null
+            subtitle: r.subtitle.isEmpty && r.meters == null &&
+                    !(_open[r.placeId]?.known ?? false)
                 ? null
-                : Text([
-                    if (r.meters != null) formatDistance(r.meters!),
-                    if (r.subtitle.isNotEmpty) r.subtitle,
-                  ].join(' · ')),
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (r.subtitle.isNotEmpty || r.meters != null)
+                        Text([
+                          if (r.meters != null) formatDistance(r.meters!),
+                          if (r.subtitle.isNotEmpty) r.subtitle,
+                        ].join(' · ')),
+                      if (_open[r.placeId]?.known ?? false)
+                        OpenStatusText(_open[r.placeId]!),
+                    ]),
             onTap: _loading ? null : () => _choose(r),
           ),
         if (_results.isEmpty && _ctrl.text.trim().length >= 3 && !_loading &&

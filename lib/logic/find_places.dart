@@ -14,6 +14,7 @@
 
 import '../models/expedition.dart' show StopType;
 import '../l10n/i18n.dart';
+import 'open_status.dart';
 
 /// O que dá para procurar.
 enum FindCategory {
@@ -123,6 +124,12 @@ class FoundPlace {
   final String? price;
   final bool? open;
 
+  /// Quando fecha (aberto) ou abre (fechado), como o Google informa.
+  final DateTime? next;
+
+  /// "Aberto agora · fecha às 22:00" (open_status.dart).
+  OpenStatus get status => OpenStatus(open, next);
+
   /// Distância até o lugar (m): pela rota, se houver; senão em linha reta.
   final double meters;
 
@@ -136,6 +143,7 @@ class FoundPlace {
     required this.lng,
     this.price,
     this.open,
+    this.next,
     required this.meters,
     this.onRoute = false,
   });
@@ -147,6 +155,7 @@ class FoundPlace {
         lng: lng,
         price: price,
         open: open,
+        next: next,
         meters: m,
         onRoute: onRoute,
       );

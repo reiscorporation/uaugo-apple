@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../logic/address_abbrev.dart';
 import '../logic/find_places.dart';
+import '../logic/open_status.dart';
 import '../l10n/i18n.dart';
 
 /// Sugestão da busca (ainda sem coordenadas).
@@ -27,7 +28,14 @@ class PlaceSuggestion {
 
   /// Distância até a posição do piloto (null = o Google não informou).
   final int? meters;
-  const PlaceSuggestion(this.placeId, this.title, this.subtitle, [this.meters]);
+
+  /// Tipos do Google ("restaurant", "establishment", "route"...).
+  final List<String> types;
+  const PlaceSuggestion(this.placeId, this.title, this.subtitle,
+      [this.meters, this.types = const []]);
+
+  /// É um estabelecimento (tem horário)? Rua, cidade e endereço não.
+  bool get isEstablishment => types.contains('establishment');
 }
 
 /// Mais perto primeiro; sem distância, no fim (mantendo a ordem do Google).
@@ -169,6 +177,7 @@ class PlacesService {
                 (p['structuredFormat']?['secondaryText']?['text'] ?? '')
                     as String,
                 (p['distanceMeters'] as num?)?.toInt(),
+                [for (final t in (p['types'] as List?) ?? const []) '$t'],
               ))
           .toList();
       lastErrorCode = null;
@@ -214,6 +223,9 @@ class PlacesService {
               lng: (p['lng'] as num).toDouble(),
               price: p['price'] as String?,
               open: p['open'] as bool?,
+              next: p['next'] is String
+                  ? DateTime.tryParse(p['next'] as String)?.toLocal()
+                  : null,
               meters: 0,
             ),
         ],
@@ -224,6 +236,40 @@ class PlacesService {
     } catch (_) {
       return (places: const <FoundPlace>[], limit: false);
     }
+  }
+
+  /// "Aberto agora / Fechado" já consultados (vale 15 min, para todas as
+  /// telas: digitar de novo não repete a consulta).
+  static final _openCache = <String, (DateTime, OpenStatus)>{};
+
+  /// Horário de agora das sugestões que são estabelecimentos (a sugestão do
+  /// Google não traz). Só os que ainda não estão guardados; falha = vazio.
+  Future<Map<String, OpenStatus>> openStatus(List<PlaceSuggestion> list) async {
+    final now = DateTime.now();
+    final out = <String, OpenStatus>{};
+    final ask = <String>[];
+    for (final s in list) {
+      if (!s.isEstablishment) continue;
+      final c = _openCache[s.placeId];
+      if (c != null && now.difference(c.$1).inMinutes < 15) {
+        out[s.placeId] = c.$2;
+      } else if (ask.length < 6) {
+        ask.add(s.placeId);
+      }
+    }
+    if (ask.isEmpty) return out;
+    try {
+      final d = await _call({'action': 'open', 'ids': ask});
+      final m = d['open'];
+      for (final id in ask) {
+        final st = OpenStatus.fromJson(m is Map ? m[id] : null);
+        _openCache[id] = (now, st);
+        out[id] = st;
+      }
+    } catch (e) {
+      debugPrint('Horário dos lugares falhou: $e');
+    }
+    return out;
   }
 
   /// IA (Gemini, pelo servidor, functions/ai.js): entende um pedido falado

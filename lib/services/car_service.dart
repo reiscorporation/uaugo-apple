@@ -12,6 +12,7 @@
 // ============================================================================
 
 import '../logic/coordinates.dart';
+import '../logic/open_status.dart';
 import 'dart:typed_data';
 import 'dart:async';
 
@@ -283,8 +284,22 @@ class CarService {
     _found
       ..clear()
       ..addEntries(res.map((s) => MapEntry(s.placeId, s)));
+    // Aberto agora / Fechado dos estabelecimentos (28/11), igual ao celular.
+    final top = res.take(6).toList();
+    var open = <String, OpenStatus>{};
+    try {
+      open = await _places.openStatus(top).timeout(const Duration(seconds: 6));
+    } catch (_) {}
     await _ch.invokeMethod('searchResults', [
-      for (final s in res.take(6)) {'id': s.placeId, 'n': s.title, 's': s.subtitle},
+      for (final s in top)
+        {
+          'id': s.placeId,
+          'n': s.title,
+          's': [
+            if (open[s.placeId]?.known ?? false) openLabel(open[s.placeId]!),
+            if (s.subtitle.isNotEmpty) s.subtitle,
+          ].join(' · '),
+        },
     ]).catchError((_) => null);
     if (res.isEmpty && _places.lastFailed) {
       toast(tr('Não foi possível buscar agora (código: {0})', [_places.lastErrorCode ?? '?']));

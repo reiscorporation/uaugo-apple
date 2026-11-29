@@ -14,6 +14,7 @@
  *                 trânsito só na rota (Routes API); { } quando não há o dado.
  * - places:     { action: "autocomplete", input, sessionToken, lat?, lng? }
  *               { action: "details", placeId, sessionToken }
+ *               { action: "open", ids }  ->  { open: { id: { open, next } } }
  *               { action: "find", category, cheap?, openNow?, lat, lng,
  *                 polyline?, text? }  ->  lugares de um tipo perto ou NO
  *                 CAMINHO; category "text" = o que o piloto falou ("pizzaria")
@@ -262,6 +263,31 @@ async function places(req) {
     return { suggestions: j.suggestions || [] };
   }
 
+  // "Aberto agora / Fechado" das sugestões que são estabelecimentos (28/11):
+  // a sugestão do Google não traz o horário. Sem token de sessão (não
+  // encerra a busca do usuário). Até 6 por vez.
+  if (action === "open") {
+    const ids = Array.isArray(req.data?.ids) ? req.data.ids : [];
+    const ok = ids.filter((x) => typeof x === "string" && /^[\w-]{10,300}$/.test(x)).slice(0, 6);
+    const out = {};
+    await Promise.all(ok.map(async (id) => {
+      try {
+        const res = await fetch(`https://places.googleapis.com/v1/places/${id}`, {
+          headers: {
+            "X-Goog-Api-Key": key(),
+            "X-Goog-FieldMask": "currentOpeningHours.openNow," +
+              "currentOpeningHours.nextOpenTime,currentOpeningHours.nextCloseTime",
+          },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return;
+        const j = await res.json();
+        out[id] = { open: j.currentOpeningHours?.openNow ?? null, next: nextTime(j.currentOpeningHours) };
+      } catch (_) { /* sem horário: não mostra */ }
+    }));
+    return { open: out };
+  }
+
   if (action === "details") {
     if (typeof placeId !== "string" || !/^[\w-]{10,300}$/.test(placeId)) {
       throw new HttpsError("invalid-argument", "Lugar inválido.");
@@ -283,6 +309,12 @@ async function places(req) {
   }
 
   throw new HttpsError("invalid-argument", "Ação inválida.");
+}
+
+/** Próxima troca: quando fecha (aberto) ou abre (fechado); null = não há. */
+function nextTime(h) {
+  if (!h || typeof h.openNow !== "boolean") return null;
+  return (h.openNow ? h.nextCloseTime : h.nextOpenTime) || null;
 }
 
 /**
@@ -328,7 +360,8 @@ async function find(uid, d) {
         "X-Goog-Api-Key": key(),
         "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress," +
           "places.location,places.priceLevel,places.rating," +
-          "places.currentOpeningHours.openNow",
+          "places.currentOpeningHours.openNow," +
+          "places.currentOpeningHours.nextOpenTime,places.currentOpeningHours.nextCloseTime",
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10000),
@@ -352,6 +385,7 @@ async function find(uid, d) {
       price: p.priceLevel || null,
       rating: p.rating || null,
       open: p.currentOpeningHours?.openNow ?? null,
+      next: nextTime(p.currentOpeningHours),
     })),
     along,
   };

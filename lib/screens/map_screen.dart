@@ -32,6 +32,8 @@ import '../logic/alert_intent.dart';
 import '../logic/voice_commands.dart';
 import '../logic/group_requests.dart';
 import '../logic/find_places.dart';
+import '../logic/open_status.dart';
+import '../widgets/open_status_text.dart';
 import '../logic/costs.dart' show formatMoney, totalOf, tripEnergy;
 import '../logic/tolls.dart';
 import '../logic/rodizio.dart';
@@ -6925,10 +6927,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Fala a opção atual e pergunta se inclui como parada.
   void _offerFound() {
     final f = _found[_foundIdx];
+    final open = openSpoken(f.status);
     _voice.reply(tr('{0}, a {1}{2}. {3}', [
       f.name,
       spokenDistance(f.meters),
-      f.onRoute ? tr(', no caminho') : '',
+      '${f.onRoute ? tr(', no caminho') : ''}${open.isEmpty ? '' : ', $open'}',
       _isExpedition
           ? tr('No comboio, combine a parada com o líder.')
           : tr('Adicionar como parada? Diga sim ou não.'),
@@ -7050,6 +7053,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           info: [
             formatDistance(f.meters.round()),
             if (f.onRoute) tr('no caminho'),
+            if (f.status.known) openLabel(f.status),
             if (f.address.isNotEmpty) f.address,
           ].join(' · '),
         ),
@@ -7419,12 +7423,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 contentPadding: EdgeInsets.zero,
                 title: Text(_found[i].name,
                     maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text([
-                  formatDistance(_found[i].meters.round()),
-                  if (_found[i].onRoute) tr('no caminho'),
-                  if (_found[i].price == 'PRICE_LEVEL_INEXPENSIVE') 'barato',
-                  if (_found[i].open == true) 'aberto',
-                ].join(' · ')),
+                subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text([
+                        formatDistance(_found[i].meters.round()),
+                        if (_found[i].onRoute) tr('no caminho'),
+                        if (_found[i].price == 'PRICE_LEVEL_INEXPENSIVE') tr('barato'),
+                      ].join(' · ')),
+                      if (_found[i].status.known) OpenStatusText(_found[i].status),
+                    ]),
                 trailing: _isExpedition
                     ? null
                     : FilledButton.tonal(
