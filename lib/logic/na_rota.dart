@@ -260,58 +260,8 @@ PrecoAnp? casaPreco(PostoRota p, String? cidade, List<PrecoAnp> anp) {
   return bestScore >= 2 ? best : null;
 }
 
-/// Hotel lido da página do Google (preço de uma noite).
-class Hotel {
-  final String nome;
-  final double lat, lng;
-  final int? preco;
-  final String? estrelas;
-  final double? nota;
-  final int? avaliacoes;
-  final String? endereco;
-  double distM = 0;
-
-  Hotel(this.nome, this.lat, this.lng,
-      {this.preco, this.estrelas, this.nota, this.avaliacoes, this.endereco});
-}
-
-/// Lê os hotéis da página de hotéis do Google (versão de celular). Cada hotel
-/// vem num bloco de dados com nome, posição, endereço, estrelas e preço.
-/// Se o Google mudar o formato, devolve lista vazia (o app avisa).
-List<Hotel> parseHoteisGoogle(String html) {
-  final out = <Hotel>[];
-  final starts = RegExp(r'"179305178":\[null,"((?:[^"\\]|\\.)+)",\[\[(-?\d+\.\d+),(-?\d+\.\d+)\]')
-      .allMatches(html)
-      .toList();
-  final vistos = <String>{};
-  for (var i = 0; i < starts.length; i++) {
-    final m = starts[i];
-    final end = i + 1 < starts.length ? starts[i + 1].start : math.min(html.length, m.start + 60000);
-    final seg = html.substring(m.start, math.min(end, m.start + 60000));
-    final nome = _unescape(m.group(1)!);
-    if (!vistos.add(nome)) continue;
-    final preco = RegExp(r'\["R\$\s?[\d.]+",null,(\d+)').firstMatch(seg);
-    final estrelas = RegExp(r'\["((?:Hotel|Pousada|Hostel|Resort|Motel)[^"]{0,25})",\d\]').firstMatch(seg);
-    final nota = RegExp(r'\[(\d\.\d+),(\d+)\]').firstMatch(seg);
-    final end1 = RegExp(r'\]\],\[\[\["((?:[^"\\]|\\.)+)"\]\]\]').firstMatch(seg);
-    final n = nota == null ? null : double.tryParse(nota.group(1)!);
-    out.add(Hotel(nome, double.parse(m.group(2)!), double.parse(m.group(3)!),
-        preco: preco == null ? null : int.tryParse(preco.group(1)!),
-        estrelas: estrelas?.group(1),
-        nota: n != null && n > 0 && n <= 5 ? n : null,
-        avaliacoes: n != null && n > 0 && n <= 5 ? int.tryParse(nota!.group(2)!) : null,
-        endereco: end1 == null ? null : _unescape(end1.group(1)!)));
-  }
-  return out;
-}
-
-String _unescape(String s) => s
-    .replaceAllMapped(RegExp(r'\\u([0-9a-fA-F]{4})'),
-        (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)))
-    .replaceAll(r'\"', '"')
-    .replaceAll(r'\\', r'\');
-
-/// Endereço de busca de hotéis do Google numa cidade, para uma noite.
+/// Endereço de busca de hotéis do Google numa cidade, para uma noite (só o
+/// link, aberto no navegador; o app não lê a página).
 Uri googleHoteisUri(String lugar, DateTime noite) {
   String d(DateTime x) => '${x.day}/${x.month}';
   final q = 'hotéis em $lugar ${d(noite)} a ${d(noite.add(const Duration(days: 1)))}';
@@ -324,8 +274,10 @@ Uri googleHoteisUri(String lugar, DateTime noite) {
 // (uaugo.com.br/api/viagem/perto, OpenStreetMap separado toda semana na VPS).
 // ---------------------------------------------------------------------------
 
-/// Restaurante ou hospedagem perto do ponto (base da comunidade). Hospedagem
-/// ganha preço/nota quando o mesmo hotel aparece na página do Google.
+/// Restaurante ou hospedagem perto do ponto (base da comunidade). Preço e
+/// nota ficam vazios por enquanto (01/12: tirada a leitura da página de
+/// hotéis do Google, proibida pelos termos); servem para uma fonte futura
+/// de preços (afiliado Booking).
 class LugarPerto {
   final String id, tipo, nome;
   final double lat, lng;
@@ -355,13 +307,6 @@ class LugarPerto {
         estrelas: est != null && int.tryParse(est) != null ? '★' * int.parse(est).clamp(1, 5) : null);
   }
 
-  /// Hotel que só o Google trouxe (não está no mapa).
-  factory LugarPerto.doGoogle(Hotel h) => LugarPerto(
-      'g${h.nome}', 'hotel', h.nome, h.lat, h.lng,
-      endereco: h.endereco, estrelas: h.estrelas, preco: h.preco, nota: h.nota,
-      avaliacoes: h.avaliacoes)
-    ..distM = h.distM;
-
   bool get hospedagem => tipo != 'restaurant';
 
   /// Nome do tipo para mostrar.
@@ -389,41 +334,6 @@ class LugarPerto {
         'restaurant': '🍽️',
       }[tipo] ??
       '🏨';
-}
-
-/// Palavras que não diferenciam hotéis ("Hotel São Paulo" = "São Paulo").
-const _genericosHotel = {'HOTEL', 'HOTEIS', 'POUSADA', 'HOSTEL', 'MOTEL', 'RESORT', 'INN', 'FLAT', 'CHALE', 'CHALES'};
-
-Set<String> _palavrasHotel(String nome) =>
-    _palavrasNome(nome).where((w) => !_genericosHotel.contains(w)).toSet();
-
-/// Mesmo hotel no mapa e no Google: nomes equivalentes a até 600 m.
-bool mesmoHotel(LugarPerto a, Hotel b) {
-  if (distM(a.lat, a.lng, b.lat, b.lng) > 600) return false;
-  final pa = _palavrasHotel(a.nome), pb = _palavrasHotel(b.nome);
-  if (pa.isEmpty || pb.isEmpty) return false;
-  final (menor, maior) = pa.length <= pb.length ? (pa, pb) : (pb, pa);
-  return maior.containsAll(menor);
-}
-
-/// Junta as hospedagens do mapa (lista da comunidade) com os hotéis da
-/// página do Google: o do mapa ganha preço/nota; o que só o Google tem entra
-/// também. [distM] de todos já deve estar calculada.
-List<LugarPerto> juntaHospedagens(List<LugarPerto> mapa, List<Hotel> google) {
-  final out = [...mapa];
-  for (final h in google) {
-    final igual = out.where((o) => mesmoHotel(o, h)).firstOrNull;
-    if (igual == null) {
-      out.add(LugarPerto.doGoogle(h));
-      continue;
-    }
-    igual
-      ..preco ??= h.preco
-      ..nota ??= h.nota
-      ..avaliacoes ??= h.avaliacoes
-      ..estrelas ??= h.estrelas;
-  }
-  return out;
 }
 
 /// Ordem da hospedagem: mais perto, ou mais barato (os com preço primeiro,

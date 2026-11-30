@@ -1,28 +1,7 @@
-import 'dart:io';
-
 import 'package:comboio/logic/na_rota.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('hotéis do Google: nome, posição, preço e estrelas', () {
-    final html = File('test/fixtures/google_hoteis.txt').readAsStringSync();
-    final h = parseHoteisGoogle(html);
-    expect(h.length, greaterThanOrEqualTo(10));
-    expect(h.where((x) => x.preco != null).length, greaterThanOrEqualTo(8));
-    for (final x in h) {
-      expect(x.lat, inInclusiveRange(-22.0, -20.5));
-      expect(x.lng, inInclusiveRange(-48.5, -47.0));
-      expect(x.nome, isNotEmpty);
-      if (x.preco != null) expect(x.preco, inInclusiveRange(40, 5000));
-      if (x.nota != null) expect(x.nota, inInclusiveRange(1.0, 5.0));
-    }
-    expect(h.any((x) => x.estrelas?.contains('estrela') ?? false), isTrue);
-  });
-
-  test('formato desconhecido: lista vazia, sem erro', () {
-    expect(parseHoteisGoogle('<html>captcha</html>'), isEmpty);
-  });
-
   test('preço da ANP casa com o posto do mapa pela rua e cidade', () {
     final anp = [
       PrecoAnp('POSTO GRAAL TROPICAL', 'RODOVIA ANHANGUERA', 'KM 296', 'ZONA RURAL', 'CRAVINHOS', 'PETROBRAS',

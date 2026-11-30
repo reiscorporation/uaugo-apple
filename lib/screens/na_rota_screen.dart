@@ -117,9 +117,6 @@ class _NaRotaScreenState extends State<NaRotaScreen>
   Future<List<LugarPerto>>? _hosp;
   late Future<List<LugarPerto>> _restaurantes;
 
-  /// Hospedagem: false = mais perto, true = mais barato primeiro.
-  bool _barato = false;
-
   /// Restaurantes: raio (km) e só os abertos agora.
   int _raioRest = 10;
   bool _soAbertos = false;
@@ -153,7 +150,7 @@ class _NaRotaScreenState extends State<NaRotaScreen>
     _buscaRestaurantes();
   }
 
-  void _buscaHoteis() => _hosp = _svc.hospedagens(widget.lat, widget.lng, _noite);
+  void _buscaHoteis() => _hosp = _svc.hospedagens(widget.lat, widget.lng);
 
   String _km(double m) =>
       m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0).replaceAll('.', ',')} km';
@@ -644,25 +641,6 @@ class _NaRotaScreenState extends State<NaRotaScreen>
 
   String _dia(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 
-  /// Ordenar a hospedagem: mais perto ou mais barato.
-  Widget _ordemHosp() => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
-        child: Row(children: [
-          Text(tr('Ordenar'), style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(width: 8),
-          for (final (v, nome) in [(false, tr('Mais perto')), (true, tr('Mais barato'))])
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: ChoiceChip(
-                label: Text(nome),
-                selected: _barato == v,
-                onSelected: (_) => setState(() => _barato = v),
-              ),
-            ),
-        ]),
-      );
-
   /// Atalho para casas e apartamentos (Airbnb), na cidade e na noite escolhidas.
   Widget _airbnb() => Card(
         margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
@@ -722,7 +700,7 @@ class _NaRotaScreenState extends State<NaRotaScreen>
                     retry: () => setState(_buscaHoteis)),
               ]);
             }
-            final l = ordenaHospedagens(s.data!, barato: _barato);
+            final l = ordenaHospedagens(s.data!, barato: false);
             final menor = l.where((h) => h.preco != null).fold<int?>(
                 null, (m, h) => m == null || h.preco! < m ? h.preco : m);
             return ListView.separated(
@@ -731,7 +709,6 @@ class _NaRotaScreenState extends State<NaRotaScreen>
               itemBuilder: (_, i) {
                 if (i == 0) {
                   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    _ordemHosp(),
                     _airbnb(),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -744,7 +721,7 @@ class _NaRotaScreenState extends State<NaRotaScreen>
                   return Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(
-                        tr('Hotéis, pousadas e campings do mapa (OpenStreetMap), os mesmos da comunidade UauGo. Preço de uma noite, com taxas, quando o hotel aparece nas agências (Booking, Decolar, Hoteis.com e outras) reunidas pelo Google.'),
+                        tr('Hotéis, pousadas e campings do mapa (OpenStreetMap), os mesmos da comunidade UauGo. Para ver o preço da noite, toque no hotel e em "Comparar preços e reservar".'),
                         style: Theme.of(context).textTheme.bodySmall),
                   );
                 }

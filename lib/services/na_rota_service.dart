@@ -35,13 +35,10 @@ class NaRotaService {
   static final instance = NaRotaService._();
 
   static const _ua = 'UauGo/1.2 (app de viagens de moto; helpaitech.com.br)';
-  static const _uaCelular = 'Mozilla/5.0 (Linux; Android 14; SM-A145M) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
 
   final Map<String, ({List<Atracao> a, List<PostoRota> f})> _turismo = {};
   final Map<String, List<PrecoAnp>> _anp = {};
   final Map<String, String> _semana = {};
-  final Map<String, List<Hotel>> _hoteis = {};
   final Map<String, DetalheAtracao> _detalhes = {};
   final Map<String, String?> _cidades = {};
   final Map<String, List<LugarPerto>> _perto = {};
@@ -201,36 +198,6 @@ class NaRotaService {
     return _cidades[k] = r;
   }
 
-  /// Hotéis perto do ponto para a noite [noite], mais barato primeiro. Lê a
-  /// página de hotéis do Google (que junta Booking, Decolar, Hoteis.com...).
-  /// Lança erro se não conseguiu ler (sem internet ou formato novo).
-  Future<List<Hotel>> hoteis(double lat, double lng, DateTime noite) async {
-    final lugar = await cidadeDe(lat, lng) ?? '$lat,$lng';
-    final key = '$lugar|${noite.year}-${noite.month}-${noite.day}';
-    final cached = _hoteis[key];
-    if (cached != null) return cached;
-    final uri = googleHoteisUri(lugar, noite);
-    debugPrint('Hotéis: buscando $uri');
-    final res = await http.get(uri, headers: {
-      'User-Agent': _uaCelular,
-      'Accept-Language': 'pt-BR,pt;q=0.9',
-    }).timeout(const Duration(seconds: 25));
-    final html = utf8.decode(res.bodyBytes, allowMalformed: true);
-    final list = res.statusCode == 200 ? await compute(parseHoteisGoogle, html) : const <Hotel>[];
-    if (list.isEmpty) {
-      // No log: o que o Google devolveu (para ajustar a leitura da página).
-      final title = RegExp(r'<title>([^<]*)').firstMatch(html)?.group(1);
-      debugPrint('Hotéis: falhou HTTP ${res.statusCode}, ${html.length} bytes, '
-          'título "$title", url ${res.request?.url}');
-      throw FormatException('sem hotéis na página (HTTP ${res.statusCode})');
-    }
-    for (final h in list) {
-      h.distM = distM(lat, lng, h.lat, h.lng);
-    }
-    list.sort((a, b) => (a.preco ?? 1 << 30).compareTo(b.preco ?? 1 << 30));
-    return _hoteis[key] = list;
-  }
-
   /// Restaurantes ([cat] "restaurante") ou hospedagens ("hospedagem") a até
   /// [km] (máx. 50) do ponto, da mais perto para a mais longe: a mesma base
   /// do planejador da comunidade (OpenStreetMap separado toda semana na VPS).
@@ -259,37 +226,18 @@ class NaRotaService {
     return _perto[key] = out;
   }
 
-  /// Hospedagens do mapa (comunidade) junto com os preços da página de
-  /// hotéis do Google na noite [noite]. Se uma das fontes falhar, mostra a
-  /// outra; erro só se as duas falharem.
-  Future<List<LugarPerto>> hospedagens(double lat, double lng, DateTime noite) async {
-    Object? erro;
-    final r = await Future.wait([
-      perto(lat, lng, 'hospedagem').catchError((Object e) {
-        debugPrint('Hospedagem (mapa): $e');
-        erro = e;
-        return <LugarPerto>[];
-      }),
-      hoteis(lat, lng, noite).then<List<Object>>((l) => l).catchError((Object e) {
-        debugPrint('Hospedagem (Google): $e');
-        return <Object>[];
-      }),
-    ]);
-    final mapa = [for (final l in r[0] as List<LugarPerto>) _copia(l)];
-    final google = (r[1] as List).cast<Hotel>();
-    if (mapa.isEmpty && google.isEmpty && erro != null) throw erro!;
-    return juntaHospedagens(mapa, google);
-  }
+  /// Hospedagens perto do ponto (hotéis, pousadas e campings do mapa): a
+  /// mesma lista da comunidade. 01/12: não lê mais a página de hotéis do
+  /// Google (scraping é proibido pelos termos do Google); o preço fica no
+  /// botão "Comparar preços e reservar", que só abre o link.
+  Future<List<LugarPerto>> hospedagens(double lat, double lng) async =>
+      [for (final l in await perto(lat, lng, 'hospedagem')) _copia(l)];
 
-  /// Cópia (o preço da noite não pode grudar na lista guardada em cache).
+  /// Cópia (a lista guardada em cache não muda quando a tela mexe no item).
   static LugarPerto _copia(LugarPerto l) => LugarPerto(l.id, l.tipo, l.nome, l.lat, l.lng,
       cidade: l.cidade, site: l.site, horario: l.horario, descricao: l.descricao,
       endereco: l.endereco, estrelas: l.estrelas)
     ..distM = l.distM;
-
-  /// Página de ofertas do hotel (todas as agências), na mesma noite.
-  Uri ofertasHotel(Hotel h, String? cidade, DateTime noite) =>
-      googleHoteisUri('${h.nome}${cidade != null ? ', $cidade' : ''}', noite);
 
   /// Resumo, foto e link da atração (Wikipédia; sem artigo, só a foto).
   Future<DetalheAtracao> detalhes(Atracao a) async {
