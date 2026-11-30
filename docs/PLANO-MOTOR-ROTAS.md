@@ -58,3 +58,20 @@ Decisão do Ricardo (24/10/2026): criar o motor próprio, com cuidado para traç
 - Mapa: `https://download.geofabrik.de/south-america/brazil-latest.osm.pbf` em `E:\UauGo-motor\dados`.
 - Docker: `ghcr.io/valhalla/valhalla-scripted:latest`, porta 8002, `server_threads=4`
   (com 16 tarefas estourou a memória de 8 GB do Docker). Leva ~6 h neste PC.
+
+## Plano para o motor ficar bom (30/11/2026)
+Objetivo do Ricardo: **melhor rota** (sem modo cênico) e **desviar de verdade das áreas de risco**. Quando estiver
+bom, o motor vira o padrão (rota, tempo e voz), o que também tira o app das regras do Google que hoje pesam
+(voz lendo o texto do Google, rota do Google sobre as nossas ruas no 3D).
+
+| Etapa | O que | Situação |
+|---|---|---|
+| 1 | **Régua**: ~140 viagens fixas (estrada, longas, cidades sorteadas com semente fixa, trechos que cruzam áreas de risco), nota 0–10 e "aprovada" por viagem. `python E:/UauGo-motor/regua.py <rótulo>` → `E:/UauGo-motor/regua/` | em andamento |
+| 2 | **Rotas boas**: velocidades reais por tipo de via (tirar o × 0,82), penalidade de conversões e ruas pequenas na cidade, corrigir os casos feios (classificação de via no OSM), mapa semanal | pendente |
+| 3 | **Risco como custo**: na montagem semanal, ruas dentro das áreas de risco ganham velocidade artificial baixa (desvia quando há alternativa razoável, sem limite de 300 áreas); críticas continuam proibidas; 3 alternativas e escolher a mais segura; depois risco dia × noite | pendente |
+| 4 | **Pedágio**: evitar as nossas praças (`exclude_locations`), não a rodovia inteira | pendente |
+| 5 | **Teste e troca**: UauGo2 no Galaxy → testadores (Google de reserva) → Play quando ≥ 90% aprovadas, nenhuma rota por área de risco evitável e tempo ±10% | pendente |
+
+Aprovada = km até +5% (ou +2 km), tempo ±10% e não cruza mais áreas de risco que a alternativa mais segura do Google.
+Termos do Google: resultados do Google na régua ficam no máximo 30 dias (cache e relatórios .md apagados sozinhos);
+o `.json` guarda só números do motor. Uso interno. O antigo `E:/UauGo-motor/google_cache.json` (02/11) vence em 02/12.
