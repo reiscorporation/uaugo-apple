@@ -714,6 +714,15 @@ class CarMapView(private val context: Context) {
             }
             return
         }
+        // 01/12: o motorista arrastou o mapa: a câmera fica onde ele deixou e
+        // o veículo vira o marcador do mapa (o desenhado fica no centro).
+        if (panning) {
+            shownPos = pos
+            me?.position = pos
+            me?.isVisible = true
+            meView?.visibility = android.view.View.GONE
+            return
+        }
         me?.isVisible = false
         placeMeView()
         val now = android.os.SystemClock.uptimeMillis()
@@ -732,6 +741,52 @@ class CarMapView(private val context: Context) {
     }
 
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Mapa arrastado pelo motorista (01/12): não segue o veículo até
+     *  [recenter] (botão) ou 5 s sem mexer (pedido do Ricardo). */
+    var panning = false
+        private set
+    /** Avisado quando [panning] muda (a barra do Android Auto troca o botão). */
+    var onPanChanged: (() -> Unit)? = null
+    private val autoRecenter = Runnable { recenter() }
+
+    /** Arrastar com o dedo (SurfaceCallback.onScroll), em pixels. */
+    fun pan(dx: Float, dy: Float) {
+        val g = map ?: return
+        if (view3d != null) return
+        ticker.removeCallbacks(glide)
+        runCatching { g.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)) }
+        ticker.removeCallbacks(autoRecenter)
+        ticker.postDelayed(autoRecenter, 5000)
+        if (!panning) {
+            panning = true
+            update()
+            onPanChanged?.invoke()
+        }
+    }
+
+    /** Pinça: aproxima/afasta (vale também seguindo o veículo). */
+    fun scale(factor: Float) {
+        if (factor <= 0f || view3d != null) return
+        val step = (Math.log(factor.toDouble()) / Math.log(2.0)).toFloat()
+        CarState.zoomOffset = (CarState.zoomOffset + step).coerceIn(-4f, 3f)
+        if (panning) {
+            map?.let { g -> runCatching { g.moveCamera(CameraUpdateFactory.zoomBy(step)) } }
+            ticker.removeCallbacks(autoRecenter)
+            ticker.postDelayed(autoRecenter, 5000)
+        } else update()
+    }
+
+    /** Volta a seguir o veículo. */
+    fun recenter() {
+        ticker.removeCallbacks(autoRecenter)
+        if (!panning) return
+        panning = false
+        lastCamAt = 0L // sem deslize: vai direto ao veículo
+        update()
+        onPanChanged?.invoke()
+    }
+
     private var shownPos: LatLng? = null
     private var shownBearing = 0f
     private var shownZoom = 15f

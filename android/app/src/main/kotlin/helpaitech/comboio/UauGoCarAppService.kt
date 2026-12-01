@@ -118,6 +118,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         CarState.northUp = ctx.getSharedPreferences("car", android.content.Context.MODE_PRIVATE)
             .getBoolean("northUp", false)
         carMap.onMode = { setMode3d(it) }
+        carMap.onPanChanged = { invalidate() }
         // Pergunta do celular (ex.: "Continuar a rota?") na tela do carro.
         CarState.askSink = { q -> showAsk(q) }
         CarState.closeAskSink = {
@@ -379,6 +380,15 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         val mapStrip = ActionStrip.Builder()
             .apply {
                 if (!touch) addAction(view3d)
+                // 01/12: arrastar o mapa (Action.PAN libera o gesto) e voltar
+                // ao veículo. Só no mapa (no 3D não há o que arrastar).
+                if (touch && CarState.mode3d != 2) {
+                    if (carMap.panning) addAction(Action.Builder()
+                        .setIcon(icon(R.drawable.car_recenter))
+                        .setOnClickListener { carMap.recenter() }
+                        .build())
+                    addAction(Action.PAN)
+                }
                 if (CarState.mode3d != 2) {
                     if (!touch) addAction(compass)
                     addAction(zoom(R.drawable.car_zoom_in, 1f))
@@ -390,6 +400,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             }
             .build()
         val b = NavigationTemplate.Builder().setActionStrip(strip).setMapActionStrip(mapStrip)
+        if (touch) b.setPanModeListener { /* o gesto chega em onScroll */ }
         // A manobra, a chegada e os avisos são desenhados no mapa (CarOverlay),
         // com o visual do celular; o Android Auto mostra só os botões.
         return b.build()
@@ -412,6 +423,15 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             renderer.visible = visibleArea
             renderer.draw()
         }
+    }
+
+    // 01/12: arrastar e pinça no mapa do carro (antes o mapa não se mexia).
+    override fun onScroll(distanceX: Float, distanceY: Float) {
+        if (carMap.running) carMap.pan(distanceX, distanceY)
+    }
+
+    override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) {
+        if (carMap.running) carMap.scale(scaleFactor)
     }
 
     private fun openAlerts() = screenManager.push(AlertListScreen(carContext))
