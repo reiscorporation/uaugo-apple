@@ -156,4 +156,5 @@ const es6 = <String, String>{
   'Restaurante': 'Restaurante',
   'Hotéis, pousadas e campings do mapa (OpenStreetMap), os mesmos da comunidade UauGo. Para ver o preço da noite, toque no hotel e em "Comparar preços e reservar".': 'Hoteles, posadas y campings del mapa (OpenStreetMap), los mismos de la comunidad UauGo. Para ver el precio de la noche, toca el hotel y "Comparar precios y reservar".',
   'Encontrei: {0}': 'Encontré: {0}',
+  'OK': 'OK',
 };

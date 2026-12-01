@@ -7339,6 +7339,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         .then((id) {
       _myStoppedAlert = id;
       if (!mounted) return;
+      // 01/12: no carro o aviso também aparece (antes só no celular), com o
+      // mesmo "Não avisar"; some sozinho junto com o do celular (8 s).
+      final car = CarService.instance;
+      if (car.connected.value) {
+        car.ask('UauGo', tr('Você está parado: quem vem atrás vê "veículo parado".'),
+            yes: 'stopped:ok', no: 'stopped:remove', yesLabel: tr('OK'), noLabel: tr('Não avisar'));
+        Future.delayed(const Duration(seconds: 8), () {
+          if (_myStoppedAlert == id) car.closeAsk();
+        });
+      }
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(tr('Você está parado: quem vem atrás vê "veículo parado".')),
         duration: const Duration(seconds: 8),
@@ -8505,6 +8515,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           _hazards = [for (final e in _hazards) if (e.id != id) e];
         });
         _sendHazardsToCar();
+        CarService.instance.toast(tr('Alerta removido'));
+      // Aviso "Você está parado" no carro (01/12).
+      case 'stopped:ok':
+        break;
+      case 'stopped:remove':
+        final id = _myStoppedAlert;
+        if (id == null || id == 'pendente' || id == 'removido') return;
+        _hazardSvc.removeMine(id);
+        _myStoppedAlert = 'removido'; // não marca de novo nesta parada
         CarService.instance.toast(tr('Alerta removido'));
       case 'hazard:yes' || 'hazard:no':
         // Resposta no carro a "Ainda está lá?".
