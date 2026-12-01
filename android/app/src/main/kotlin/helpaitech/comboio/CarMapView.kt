@@ -853,7 +853,10 @@ class CarMapView(private val context: Context) {
         if (CarState.route.size < 2 || CarState.nav == null || r.width() < 560) return 0
         // 24/11: minimizado = aba fina (coluna do Android Auto + 48 dp).
         val dens = context.resources.displayMetrics.density
-        return if (CarState.stepsMin) maxOf(width - r.right, (96 * dens).toInt()) + (48 * dens).toInt()
+        // 01/12: minimizado, a aba só fica larga com a coluna do Android Auto
+        // na tela; quando os botões dele somem, recua para a tira fina.
+        val col = width - r.right
+        return if (CarState.stepsMin) (if (col > (40 * dens).toInt()) col else 0) + (48 * dens).toInt()
         else (width * 0.4f).toInt()
     }
 
