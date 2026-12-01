@@ -155,4 +155,5 @@ const en6 = <String, String>{
   'Apartamento': 'Apartment',
   'Restaurante': 'Restaurant',
   'Hotéis, pousadas e campings do mapa (OpenStreetMap), os mesmos da comunidade UauGo. Para ver o preço da noite, toque no hotel e em "Comparar preços e reservar".': 'Hotels, inns and campsites from the map (OpenStreetMap), the same as the UauGo community. To see the price for the night, tap the hotel and "Compare prices and book".',
+  'Encontrei: {0}': 'Found: {0}',
 };

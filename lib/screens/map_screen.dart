@@ -6961,6 +6961,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _found = ranked.take(3).toList();
       _foundIdx = 0;
     });
+    // 01/12: no carro, as opções também aparecem na tela (antes só a voz).
+    CarService.instance.found(tr('Encontrei: {0}', [what]), [
+      for (final f in _found)
+        (
+          name: f.name,
+          info: [
+            formatDistance(f.meters.round()),
+            if (f.onRoute) tr('no caminho'),
+            if (f.status.known) openLabel(f.status),
+          ].join(' · '),
+        ),
+    ]);
     _offerFound();
   }
 
@@ -6982,6 +6994,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _nextFound() {
     if (_foundIdx + 1 >= _found.length) {
       setState(() => _found = []);
+      CarService.instance.closeAsk();
       _voice.reply(tr('Sem mais opções.'));
       return;
     }
@@ -6993,6 +7006,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// destino continua o mesmo); sem rota, abre a rota até ele.
   Future<void> _addFoundStop(FoundPlace f) async {
     setState(() => _found = []);
+    CarService.instance.closeAsk();
     if (_isExpedition) {
       _voice.reply(tr('No comboio, combine a parada com o líder.'));
       return;
@@ -7453,7 +7467,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               IconButton(
                 icon: const Icon(Icons.close),
                 tooltip: tr('Fechar'),
-                onPressed: () => setState(() => _found = []),
+                onPressed: () {
+                  setState(() => _found = []);
+                  CarService.instance.closeAsk();
+                },
               ),
             ]),
             for (var i = 0; i < _found.length; i++)
@@ -8403,6 +8420,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     if (a.startsWith('stopat:')) {
       await _carStopAt(a.substring(7));
+      return;
+    }
+    // Opção da busca por voz tocada na tela do carro = "sim" para ela.
+    if (a.startsWith('foundpick:')) {
+      final i = int.tryParse(a.substring(10)) ?? -1;
+      if (i < 0 || i >= _found.length) return;
+      await _voice.stop();
+      if (!mounted) return;
+      await _addFoundStop(_found[i]);
       return;
     }
     // Destino pedido ao Assistente/Gemini no carro: rota nova, inicia sozinha.

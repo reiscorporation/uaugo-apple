@@ -371,6 +371,14 @@ class CarService {
         if (noLabel != null) 'noLabel': noLabel,
       }).catchError((_) => null);
 
+  /// Opções achadas pela busca por voz na tela do carro (01/12). O toque
+  /// volta como "foundpick:N" (N = posição na lista).
+  void found(String title, List<({String name, String info})> list) =>
+      _ch.invokeMethod('found', {
+        'title': title,
+        'items': [for (final r in list.take(6)) {'n': r.name, 's': r.info}],
+      }).catchError((_) => null);
+
   /// Fecha a pergunta/opções abertas na tela do carro (passou o tempo).
   void closeAsk() => _ch.invokeMethod('closeAsk').catchError((_) => null);
 

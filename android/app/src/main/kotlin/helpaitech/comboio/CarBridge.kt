@@ -86,6 +86,10 @@ object CarState {
     @Volatile var speedEditSink: ((SpeedEdit) -> Unit)? = null
     @Volatile var tollEditSink: ((TollEdit) -> Unit)? = null
     @Volatile var askSink: ((Ask) -> Unit)? = null
+    /** Lugares achados pela busca por voz (01/12): (título, [(nome, info)]).
+     *  Antes só a voz falava; a tela do carro não mostrava as opções. */
+    data class Found(val title: String, val items: List<Pair<String, String>>)
+    @Volatile var foundSink: ((Found) -> Unit)? = null
     /** Configurações do celular mostradas no ⚙ do carro (por seção). */
     data class CfgItem(val key: String, val title: String, val on: Boolean, val sub: String)
     data class CfgSection(val title: String, val items: List<CfgItem>)
@@ -453,6 +457,16 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                         m?.get("yesLabel") as? String, m?.get("noLabel") as? String)
                     CarState.pendingAsk = q
                     CarState.askSink?.let { s -> Handler(Looper.getMainLooper()).post { s(q) } }
+                    result.success(null)
+                }
+                "found" -> {
+                    val m = call.arguments as? Map<*, *>
+                    val l = (m?.get("items") as? List<*>).orEmpty().mapNotNull { e ->
+                        val x = e as? Map<*, *> ?: return@mapNotNull null
+                        Pair(x["n"] as? String ?: return@mapNotNull null, x["s"] as? String ?: "")
+                    }
+                    val q = CarState.Found(m?.get("title") as? String ?: "", l)
+                    if (l.isNotEmpty()) CarState.foundSink?.let { s -> Handler(Looper.getMainLooper()).post { s(q) } }
                     result.success(null)
                 }
                 "closeAsk" -> {

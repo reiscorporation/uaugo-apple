@@ -121,7 +121,12 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         // Pergunta do celular (ex.: "Continuar a rota?") na tela do carro.
         CarState.askSink = { q -> showAsk(q) }
         CarState.closeAskSink = {
-            if (screenManager.top is AskScreen || screenManager.top is SpeedEditScreen) screenManager.popToRoot()
+            if (screenManager.top is AskScreen || screenManager.top is SpeedEditScreen ||
+                screenManager.top is FoundScreen) screenManager.popToRoot()
+        }
+        CarState.foundSink = { q ->
+            if (screenManager.top is FoundScreen) screenManager.pop()
+            screenManager.push(FoundScreen(carContext, q))
         }
         CarState.speedEditSink = { q -> screenManager.push(SpeedEditScreen(carContext, q)) }
         CarState.tollEditSink = { q -> screenManager.push(TollEditScreen(carContext, q)) }
@@ -944,6 +949,33 @@ class AskScreen(ctx: CarContext, private val q: CarState.Ask) : Screen(ctx) {
                 .setTitle(q.noLabel ?: tx("No", "Não"))
                 .setOnClickListener { answer(q.no) }
                 .build())
+            .build()
+    }
+}
+
+/** Opções da busca por voz (01/12): a mesma lista que a voz lê. Tocar é o
+ *  mesmo que dizer "sim" para aquela opção. */
+class FoundScreen(ctx: CarContext, private val q: CarState.Found) : Screen(ctx) {
+    override fun onGetTemplate(): Template {
+        val list = ItemList.Builder()
+        q.items.take(6).forEachIndexed { i, (name, info) ->
+            val row = Row.Builder().setTitle(name)
+            if (info.isNotEmpty()) row.addText(info)
+            row.setOnClickListener {
+                if (sendToApp(carContext, "foundpick:$i")) {
+                    CarToast.makeText(carContext,
+                        if (CarState.route.size >= 2) tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
+                        else tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…"),
+                        CarToast.LENGTH_SHORT).show()
+                }
+                screenManager.popToRoot()
+            }
+            list.addItem(row.build())
+        }
+        return ListTemplate.Builder()
+            .setTitle(q.title)
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
             .build()
     }
 }
