@@ -247,6 +247,12 @@ class CarOverlay(private val ctx: Context) {
     /** Qual botão do mapa foi tocado (com folga para o dedo). */
     fun hit(x: Float, y: Float): String? {
         val old = android.os.SystemClock.uptimeMillis() - snapAt < 1000
+        // 01/12: nada nas posições de antes (o piloto já tocou onde o botão
+        // está agora): vale a posição atual. Antes o toque se perdia.
+        return hitAt(x, y, old) ?: if (old) hitAt(x, y, false) else null
+    }
+
+    private fun hitAt(x: Float, y: Float, old: Boolean): String? {
         fun inside(v: View): Boolean {
             val m = dp(6)
             if (old) {
@@ -266,7 +272,9 @@ class CarOverlay(private val ctx: Context) {
             // segurar o velocímetro no celular.
             inside(speedArea) -> "roadspeed"
             inside(viewBtn) -> "toggleview"
-            inside(stepsMinBtn) -> "stepsmin"
+            // 01/12: a linha toda do título recolhe (o › sozinho é pequeno e
+            // fica perto da lupa do Android Auto; o recuo "não funcionava").
+            inside(stepsMinBtn) || inside(stepsHead) -> "stepsmin"
             inside(stepsTab) -> "stepsrestore"
             inside(mPrev) -> "mprev"
             inside(mPlay) -> "mtoggle"

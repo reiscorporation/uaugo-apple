@@ -14,6 +14,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'geo.dart';
+import 'radars.dart' show distanceMeters;
 import '../l10n/i18n.dart';
 
 // Velocímetro, limite da via e alertas de velocidade (funções puras).
@@ -422,5 +423,47 @@ class SpeedAlerter {
       }
     }
     return null;
+  }
+}
+
+/// Correção de velocidade da via seguindo pela estrada (01/12, Ricardo):
+/// antes valia só nos 300 m em volta do ponto marcado e logo voltava o
+/// limite antigo. Agora, depois de passar pela correção, ela continua até o
+/// mapa mostrar outro limite (diferente do que havia no ponto corrigido) ou
+/// por no máximo [maxMeters].
+class FixCarry {
+  static const maxMeters = 5000.0;
+
+  int? _kmh;
+  int? _base;
+  double _traveled = 0;
+  double? _lat, _lng;
+
+  /// Correção em vigor (km/h) ou null. [fixHere]: correção a até 300 m
+  /// (SpeedFixService.roadKmh); [mapHere]: limite do mapa aqui, sem correção.
+  int? update(double lat, double lng, {int? fixHere, int? mapHere}) {
+    final step = _lat == null ? 0.0 : distanceMeters(_lat!, _lng!, lat, lng);
+    _lat = lat;
+    _lng = lng;
+    if (fixHere != null) {
+      if (_kmh == null) _base = mapHere; // o mapa no ponto corrigido
+      _kmh = fixHere;
+      _traveled = 0;
+      return fixHere;
+    }
+    final k = _kmh;
+    if (k == null) return null;
+    _traveled += step;
+    if (_traveled > maxMeters || mapHere != _base) {
+      reset();
+      return null;
+    }
+    return k;
+  }
+
+  void reset() {
+    _kmh = null;
+    _base = null;
+    _traveled = 0;
   }
 }

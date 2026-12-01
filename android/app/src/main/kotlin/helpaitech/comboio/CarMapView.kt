@@ -603,7 +603,8 @@ class CarMapView(private val context: Context) {
             routeLine = if (pts.size >= 2) g.addPolyline(
                 PolylineOptions()
                     .addAll(pts.map { LatLng(it[0], it[1]) })
-                    .color(Color.rgb(26, 115, 232)) // azul da rota do celular
+                    // azul da rota do celular; à noite ciano neon (01/12)
+                    .color(if (dark) Color.rgb(0, 229, 255) else Color.rgb(26, 115, 232))
                     // 17/11: 6 -> 4 px ("muito larga" no mapa do carro).
                     .width(ROUTE_WIDTH_PX)
                     .zIndex(2f)) else null

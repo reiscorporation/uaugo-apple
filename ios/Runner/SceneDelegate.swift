@@ -542,11 +542,12 @@ final class CarPlayMapViewController: UIViewController {
   /// Noite: mapa escuro (como no Android Auto).
   private func applyStyle() {
     guard let map = map else { return }
-    if traitCollection.userInterfaceStyle == .dark || appDark {
-      map.mapStyle = try? GMSMapStyle(jsonString: Self.night)
-    } else {
-      map.mapStyle = nil
-    }
+    let night = traitCollection.userInterfaceStyle == .dark || appDark
+    map.mapStyle = night ? try? GMSMapStyle(jsonString: Self.night) : nil
+    // Rota: azul de dia, ciano neon à noite (01/12, igual ao celular e ao AA).
+    line.strokeColor = night
+      ? UIColor(red: 0, green: 0.898, blue: 1, alpha: 1)
+      : UIColor(red: 0.12, green: 0.53, blue: 0.9, alpha: 1)
   }
 
   func setRoute(_ pts: [CLLocationCoordinate2D]) {

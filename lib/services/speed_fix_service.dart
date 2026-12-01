@@ -172,6 +172,12 @@ class SpeedFixService {
       required int kmh}) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
+    // 01/12: o limite da via corrigido vale na hora neste aparelho (antes
+    // esperava o servidor publicar; sem internet na estrada, nunca valia).
+    if (kind == 'v' && kmh >= 20) {
+      _local[key] = SpeedFix('v', lat, lng, dir < 0 ? -1 : dir % 360, max(20, min(130, kmh)));
+      fixes.value = {...fixes.value, ..._local};
+    }
     await FirebaseFirestore.instance
         .doc('speedReports/$key/reports/$uid')
         .set({

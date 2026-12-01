@@ -149,6 +149,11 @@ class MapScreen extends StatefulWidget {
   static const routeBlue = Color(0xFF1A73E8);
   static const routeBorder = Color(0xFF0B3D91);
 
+  /// Rota no mapa noturno (01/12, pedido do Ricardo): ciano neon com
+  /// contorno escuro, no celular (em pé e deitado), Android Auto e CarPlay.
+  static const routeNeon = Color(0xFF00E5FF);
+  static const routeNeonBorder = Color(0xFF00262B);
+
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
@@ -428,6 +433,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   // ---- Velocímetro e limite da via
   final _speedSvc = SpeedService.instance;
   final _limitTracker = LimitTracker();
+
+  /// Correção da via levada adiante pela estrada (FixCarry, 01/12).
+  final _fixCarry = FixCarry();
   final _speedAlerter = SpeedAlerter();
   RoadLimit? _roadLimit;
   double _speedMs = 0; // velocidade usada no velocímetro e nos alertas
@@ -4289,10 +4297,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Na rota: o limite vem do PERFIL da rota (saídas e alças curtas são
     // ignoradas); fora dela (ou sem perfil), do ponto mais próximo.
     final prof = onRoute ? _routeLimitProfile(w, pr.along) : null;
-    final found = prof?.at(pr!.along) ??
+    final mapFound = prof?.at(pr!.along) ??
         _speedSvc.lookup(p.latitude, p.longitude, _bearing, _speedMs,
             routeOffset:
-                onRoute ? (la, lo) => w.offsetNear(la, lo, pr.along) : null);
+                onRoute ? (la, lo) => w.offsetNear(la, lo, pr.along) : null,
+            withFix: false);
+    // Correção da via (Gold/administração): vale aqui e segue pela estrada
+    // até o mapa mudar de limite ou 5 km (antes, só 300 m e, com rota, nem
+    // isso até o perfil ser refeito).
+    final carried = _fixCarry.update(p.latitude, p.longitude,
+        fixHere: SpeedFixService.instance.roadKmh(p.latitude, p.longitude, _speedMs > 2 ? _bearing : -1),
+        mapHere: mapFound?.kmh);
+    final found = carried != null ? RoadLimit(carried, false, src: 'fix') : mapFound;
     final before = _roadLimit;
     _roadLimit = _limitTracker.update(found, DateTime.now(),
         kmh: kmh, onExit: prof != null && prof.onExit(pr!.along));
@@ -4385,7 +4401,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     for (var d = start; d <= end; d += step) {
       final q = w.at(d);
       raw.add(_speedSvc.lookup(q.lat, q.lng, q.bearing, max(_speedMs, 10.0),
-          routeOffset: (a, b) => w.offsetNear(a, b, d), maxAngle: 30));
+          routeOffset: (a, b) => w.offsetNear(a, b, d), maxAngle: 30, withFix: false));
     }
     if (raw.every((r) => r == null)) {
       _noLimitsRoute = w; // sem dados aqui ainda
@@ -4409,6 +4425,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final cur = _roadLimit;
     if (!AppSettings.instance.alerts.value.reducedSpeed ||
         cur == null ||
+        cur.src == 'fix' || // correção em vigor: o mapa à frente não vale
         _speedMs < 8) {
       if (_reducedAhead != null) setState(() => _reducedAhead = null);
       return;
@@ -5626,37 +5643,42 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           polylineId: const PolylineId('route_head_border'),
           points: head,
           width: 9,
-          color: MapScreen.routeBorder,
+          color: _routeEdge,
           zIndex: 1,
         ),
         Polyline(
           polylineId: const PolylineId('route_head'),
           points: head,
           width: 6,
-          color: MapScreen.routeBlue,
+          color: _routeFill,
           zIndex: 2,
         ),
       ],
     ];
   }
 
+  /// Cor da rota: azul de dia, ciano neon no mapa noturno.
+  Color get _routeFill => _darkMap ? MapScreen.routeNeon : MapScreen.routeBlue;
+  Color get _routeEdge => _darkMap ? MapScreen.routeNeonBorder : MapScreen.routeBorder;
+
   List<Polyline> _routeBody() {
     final l = _routeLines;
     final pts = _visibleRoute;
-    if (l != null && identical(l.first.points, pts)) return l;
+    final fill = _routeFill;
+    if (l != null && identical(l.first.points, pts) && l.last.color == fill) return l;
     return _routeLines = [
       Polyline(
         polylineId: const PolylineId('route_border'),
         points: pts,
         width: 9,
-        color: MapScreen.routeBorder,
+        color: _routeEdge,
         zIndex: 1,
       ),
       Polyline(
         polylineId: const PolylineId('route'),
         points: pts,
         width: 6,
-        color: MapScreen.routeBlue,
+        color: fill,
         zIndex: 2,
       ),
     ];
@@ -9799,6 +9821,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 _voice.stop();
                 _markPassedAfterJump();
                 _limitTracker.reset();
+                _fixCarry.reset();
                 _limitProfile = null;
                 _roadLimit = null;
                 _simSeeking = false;

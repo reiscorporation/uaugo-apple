@@ -173,9 +173,12 @@ class SpeedService {
   /// e não o da marginal.
   RoadLimit? lookup(double lat, double lng, double heading, double speed,
       {double Function(double lat, double lng)? routeOffset,
-      double maxAngle = 60}) {
+      double maxAngle = 60,
+      bool withFix = true}) {
     // Correção de Gold/administração neste trecho e sentido: vale primeiro.
-    final fix = SpeedFixService.instance.roadKmh(lat, lng, heading);
+    // [withFix] false: só o mapa (a posição do piloto usa FixCarry, que
+    // leva a correção adiante pela via).
+    final fix = withFix ? SpeedFixService.instance.roadKmh(lat, lng, heading) : null;
     if (fix != null) return RoadLimit(fix, false, src: 'fix');
     RoadLimit? road;
     for (final idx in _loaded.values) {
