@@ -7534,8 +7534,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     } catch (_) {
     } finally {
       c.close(force: true);
-      _onlineBusy = false;
     }
+    // 01/12: com o celular travado e o Android Auto, o teste acima falhava
+    // (rede do app limitada em segundo plano) com o celular online: o app
+    // achava que estava sem internet e parava de alimentar o 3D do carro,
+    // que ficava travado. Se o próprio Android diz que a rede tem internet,
+    // vale como online.
+    if (!ok) ok = await CarService.instance.androidOnline() ?? false;
+    _onlineBusy = false;
     if (!mounted) return;
     _offlineChecks = ok ? 0 : _offlineChecks + 1;
     final on = ok || _offlineChecks < 2;

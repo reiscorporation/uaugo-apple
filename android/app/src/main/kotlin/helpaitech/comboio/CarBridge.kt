@@ -357,6 +357,13 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     CarState.emergencyPhone = m?.get("phone") as? String
                     result.success(null)
                 }
+                // 01/12: o teste de internet do Dart falha com o celular
+                // travado (Android limita a rede do app em segundo plano) e
+                // o 3D do carro parava; o Dart pergunta ao Android também.
+                "netValidated" -> {
+                    CarState.watchNetwork(ctx)
+                    result.success(if (android.os.Build.VERSION.SDK_INT >= 24) CarState.netValidated else null)
+                }
                 "offline" -> {
                     CarState.dartOffline = call.arguments == true
                     CarState.changed()

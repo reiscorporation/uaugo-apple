@@ -189,6 +189,16 @@ class CarService {
     _ch.invokeMethod('offline', v).catchError((_) => null);
   }
 
+  /// O Android diz que a rede do celular tem internet (null = não sabe,
+  /// iPhone ou Android antigo).
+  Future<bool?> androidOnline() async {
+    try {
+      return await _ch.invokeMethod<bool>('netValidated');
+    } catch (_) {
+      return null;
+    }
+  }
+
   void mode3d(int mode) {
     _ch.invokeMethod('mode3d', mode).catchError((_) => null);
   }

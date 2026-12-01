@@ -336,7 +336,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             .addAction(Action.Builder()
                 .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.car_exit))
                     .setTint(androidx.car.app.model.CarColor.RED).build())
-                .setOnClickListener { UauGoEngine.send(carContext, "stop") }
+                // 01/12: pergunta antes (o toque sem querer encerrava a rota).
+                .setOnClickListener { screenManager.push(ConfirmExitScreen(carContext)) }
                 .build())
             .build()
         // Zoom do mapa do carro: o motorista escolhe (+/−).
@@ -945,6 +946,27 @@ class AskScreen(ctx: CarContext, private val q: CarState.Ask) : Screen(ctx) {
                 .build())
             .build()
     }
+}
+
+/** Porta vermelha do carro: confirma antes de encerrar a navegação. */
+class ConfirmExitScreen(ctx: CarContext) : Screen(ctx) {
+    override fun onGetTemplate(): Template =
+        MessageTemplate.Builder(tx("End navigation?", "Encerrar a navegação?", "¿Terminar la navegación?"))
+            .setTitle("UauGo")
+            .setHeaderAction(Action.APP_ICON)
+            .addAction(Action.Builder()
+                .setTitle(tx("Keep going", "Continuar", "Continuar"))
+                .setFlags(Action.FLAG_PRIMARY)
+                .setOnClickListener { screenManager.pop() }
+                .build())
+            .addAction(Action.Builder()
+                .setTitle(tx("End", "Encerrar", "Terminar"))
+                .setOnClickListener {
+                    screenManager.pop()
+                    UauGoEngine.send(carContext, "stop")
+                }
+                .build())
+            .build()
 }
 
 /** Tipos de parada oferecidos no carro: (categoria do app, nome pt, nome en). */
