@@ -261,6 +261,9 @@ class CarService {
   /// Some a navegação da tela do carro (rota, manobra, chegada) na hora.
   void clearNavigation() {
     _routeSig = '';
+    // 01/12: encerrou: a lista de próximos passos (celular e painel do carro)
+    // ficava com a última rota, porque o GPS para e ninguém mais a limpava.
+    upcoming.value = const [];
     _ch.invokeMethod('clearNav').catchError((_) => null);
   }
 
@@ -572,6 +575,7 @@ class CarService {
 
   void clear() {
     _routeSig = '';
+    upcoming.value = const [];
     _ch.invokeMethod('clear').catchError((_) => null);
   }
 }

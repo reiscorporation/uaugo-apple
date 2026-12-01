@@ -783,6 +783,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // 01/12: o teste de internet para com o mapa fechado; o último "sem
     // internet" não pode ficar preso na tela do carro.
     CarService.instance.offline(false);
+    CarService.instance.upcoming.value = const [];
     _routeTrafficTimer?.cancel();
     CarService.instance.connected.removeListener(_onCarConnected);
     _askTollTimer?.cancel();
@@ -8869,6 +8870,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_arrivedAtDestination) return;
     _arrivedAtDestination = true;
     ActiveTrip.clear();
+    CarService.instance.upcoming.value = const []; // o GPS para: limpa já
     setState(() {
       _navigating = false;
       _applyWakelock();
