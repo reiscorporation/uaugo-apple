@@ -121,8 +121,42 @@ object CarState {
     /** Estrada em 3D no carro: 0 = só mapa, 1 = nas saídas, 2 = sempre. */
     @Volatile var mode3d = 0
     /** Celular sem internet (26/11): o mapa do Google sai e fica a estrada
-     *  da rota desenhada pelo UauGo, com o aviso "Sem internet". */
-    @Volatile var offline = false
+     *  da rota desenhada pelo UauGo, com o aviso "Sem internet".
+     *  01/12: o carro ficava em "Sem internet" com o celular navegando
+     *  normal: o aviso vinha só do teste do Dart, que podia ficar preso
+     *  (mapa fechado ou celular travado: o teste para e o último "sem
+     *  internet" fica valendo; ou a cópia do app em segundo plano, com a
+     *  rede limitada pelo Android, dizia "sem" e a da tela não desmentia).
+     *  Agora só vale se o próprio Android também disser que a rede não tem
+     *  internet ([netValidated]). */
+    val offline: Boolean get() = dartOffline && !netValidated
+    /** O teste do celular (Dart, a cada 10 s) diz que está sem internet. */
+    @Volatile var dartOffline = false
+    /** O Android diz que a rede do celular tem internet (rede validada). */
+    @Volatile var netValidated = false
+    private var netWatching = false
+
+    /** Acompanha a rede do celular pelo Android (uma vez só no app). */
+    fun watchNetwork(ctx: android.content.Context) {
+        if (netWatching || android.os.Build.VERSION.SDK_INT < 24) return
+        val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager ?: return
+        netWatching = true
+        fun set(v: Boolean) {
+            if (v == netValidated) return
+            netValidated = v
+            changed()
+        }
+        runCatching {
+            set(cm.getNetworkCapabilities(cm.activeNetwork)
+                ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(n: android.net.Network, c: android.net.NetworkCapabilities) =
+                    set(c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                override fun onLost(n: android.net.Network) = set(false)
+            })
+        }.onFailure { netWatching = false }
+    }
     /** Imagem do veículo (PNG), a mesma do mapa do celular. */
     @Volatile var vehicleImage: ByteArray? = null
     /** Cena 3D: último comando de cada tipo ("sim3d.update" -> js) e quem executa. */
@@ -198,6 +232,7 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
     private val channel = MethodChannel(messenger, "uaugo/car")
 
     init {
+        CarState.watchNetwork(ctx)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "update" -> {
@@ -323,7 +358,7 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     result.success(null)
                 }
                 "offline" -> {
-                    CarState.offline = call.arguments == true
+                    CarState.dartOffline = call.arguments == true
                     CarState.changed()
                     result.success(null)
                 }

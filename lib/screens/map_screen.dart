@@ -772,6 +772,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _clearSimSaved();
     LiveSos.active.removeListener(_onLiveSos);
     _onlineTimer?.cancel();
+    // 01/12: o teste de internet para com o mapa fechado; o último "sem
+    // internet" não pode ficar preso na tela do carro.
+    CarService.instance.offline(false);
     _routeTrafficTimer?.cancel();
     CarService.instance.connected.removeListener(_onCarConnected);
     _askTollTimer?.cancel();
