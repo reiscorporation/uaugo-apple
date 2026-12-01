@@ -161,10 +161,16 @@ Future<void> _paintBadge(Canvas c, Offset center, BikeProfile bike, bool isMe,
       // sem caixa (tela do carro, foto da viagem): o tamanho do círculo
       const round = Size((_r + 6) * 2, (_r + 6) * 2);
       final box = spriteBox ?? round;
+      // 01/12: sem caixa, a caixa já fica centrada em [center] (antes descia
+      // meia caixa e a moto saía cortada embaixo no Android Auto e no GIF).
+      // 6 px acima: cabe o anel azul do chão dentro da imagem.
       _paintSprite(
           c,
-          Offset(center.dx,
-              center.dy - (spriteBox == null ? 0 : _cy) + box.height / 2),
+          Offset(
+              center.dx,
+              spriteBox == null
+                  ? center.dy - 6
+                  : center.dy - _cy + box.height / 2),
           box,
           img,
           mirror: v.mirror,
