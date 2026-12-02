@@ -158,4 +158,11 @@ const es6 = <String, String>{
   'Encontrei: {0}': 'Encontré: {0}',
   'OK': 'OK',
   'Não encontrei {0}.': 'No encontré {0}.',
+  'Próximas conversões': 'Próximos giros',
+  'Alertas à frente': 'Alertas adelante',
+  'Nenhum alerta à frente na rota.': 'Ninguna alerta adelante en la ruta.',
+  '{0} à frente': '{0} adelante',
+  'Radar de semáforo': 'Radar de semáforo',
+  'Radar de trecho': 'Radar de tramo',
+  'Radar de velocidade': 'Radar de velocidad',
 };

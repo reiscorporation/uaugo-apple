@@ -55,6 +55,10 @@ class CarService {
   /// regra "Visual info on phone" do Android Auto, 13/11).
   final upcoming = ValueNotifier<List<(String, String, int)>>(const []);
 
+  /// Alertas à frente na rota (01/12, como a aba do Waze no celular com o
+  /// carro conectado): (emoji, nome, metros pela estrada, detalhe).
+  final alertsAhead = ValueNotifier<List<(String, String, int, String)>>(const []);
+
   /// Botões do carro: "radar", "hazard", "stop".
   final _actions = StreamController<String>.broadcast();
   Stream<String> get actions => _actions.stream;
@@ -264,6 +268,7 @@ class CarService {
   /// Some a navegação da tela do carro (rota, manobra, chegada) na hora.
   void clearNavigation() {
     _routeSig = '';
+    alertsAhead.value = const [];
     // 01/12: encerrou: a lista de próximos passos (celular e painel do carro)
     // ficava com a última rota, porque o GPS para e ninguém mais a limpava.
     upcoming.value = const [];

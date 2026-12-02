@@ -25,6 +25,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'firebase_options.dart';
 import 'widgets/upcoming_steps.dart';
+import 'logic/itinerary.dart' show formatDistance;
 import 'screens/startup_gate.dart';
 import 'screens/terms_screen.dart';
 import 'services/voice_command_service.dart';
@@ -254,11 +255,74 @@ class _CarSteps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 24),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),
-          child: const UpcomingSteps(dark: true, shrinkWrap: true),
+        padding: const EdgeInsets.only(top: 16),
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * 0.58,
+          child: DefaultTabController(
+            length: 2,
+            child: Column(children: [
+              TabBar(
+                labelColor: Colors.white,
+                unselectedLabelColor: Colors.white60,
+                indicatorColor: const Color(0xFFFF7A1A),
+                tabs: [
+                  Tab(text: tr('Próximas conversões')),
+                  Tab(text: tr('Alertas à frente')),
+                ],
+              ),
+              const Expanded(
+                child: TabBarView(children: [
+                  UpcomingSteps(dark: true),
+                  _AlertsAhead(),
+                ]),
+              ),
+            ]),
+          ),
         ),
+      );
+}
+
+/// Alertas à frente na rota (como a aba do Waze).
+class _AlertsAhead extends StatelessWidget {
+  const _AlertsAhead();
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<List<(String, String, int, String)>>(
+        valueListenable: CarService.instance.alertsAhead,
+        builder: (_, list, __) {
+          if (list.isEmpty) {
+            return Center(
+              child: Text(tr('Nenhum alerta à frente na rota.'),
+                  style: const TextStyle(color: Colors.white60, fontSize: 15)),
+            );
+          }
+          return ListView(padding: const EdgeInsets.all(8), children: [
+            for (final (emoji, name, d, info) in list)
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                    color: Colors.white10, borderRadius: BorderRadius.circular(10)),
+                child: Row(children: [
+                  Text(emoji, style: const TextStyle(fontSize: 30)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr('{0} à frente', [formatDistance(d)]),
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                      Text(name,
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
+                      if (info.isNotEmpty)
+                        Text(info, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                    ]),
+                  ),
+                ]),
+              ),
+          ]);
+        },
       );
 }
 
@@ -284,10 +348,10 @@ class _CarLock extends StatelessWidget {
                 Text(tr('Por segurança, use a tela do carro enquanto dirige.'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white70, fontSize: 16)),
-                // Só no UauGo2 de testes (13/11): lista das próximas
-                // manobras, as passadas saem. Na Play não (regra do Android
-                // Auto "Visual info on phone").
-                if (kDebugMode) const _CarSteps(),
+                // 01/12 (Ricardo, "igual ao Waze"): também na Play, as
+                // próximas conversões e os alertas à frente, em duas abas.
+                // Risco aceito: a regra "Visual info on phone" do Android Auto.
+                const _CarSteps(),
               ]),
             ),
           ),

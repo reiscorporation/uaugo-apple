@@ -158,4 +158,11 @@ const en6 = <String, String>{
   'Encontrei: {0}': 'Found: {0}',
   'OK': 'OK',
   'Não encontrei {0}.': 'Could not find {0}.',
+  'Próximas conversões': 'Next turns',
+  'Alertas à frente': 'Alerts ahead',
+  'Nenhum alerta à frente na rota.': 'No alerts ahead on the route.',
+  '{0} à frente': '{0} ahead',
+  'Radar de semáforo': 'Red-light camera',
+  'Radar de trecho': 'Average speed camera',
+  'Radar de velocidade': 'Speed camera',
 };

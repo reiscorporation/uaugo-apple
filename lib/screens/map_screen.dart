@@ -9669,14 +9669,56 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     return (icon: icon, dist: formatDistance(d.round()), stopTime: stopTime, text: s.text);
   }
 
+  DateTime _alertsAheadAt = DateTime(2000);
+
+  /// Alertas à frente na rota para a tela do celular com o carro conectado
+  /// (01/12, igual à aba do Waze): perigos dos pilotos, radares e pedágios,
+  /// pela distância na estrada. No máximo a cada 5 s.
+  void _publishAlertsAhead() {
+    final now = DateTime.now();
+    if (now.difference(_alertsAheadAt) < const Duration(seconds: 5)) return;
+    _alertsAheadAt = now;
+    final w = _walker, pr = _proj;
+    if (w == null || pr == null || !CarService.instance.connected.value) return;
+    final out = <(String, String, int, String)>[];
+    void add(double lat, double lng, String emoji, String name, String info, {double side = 60}) {
+      final q = w.project(lat, lng, after: pr.along);
+      if (q.offset > side) return;
+      final d = q.along - pr.along;
+      if (d < 0) return;
+      out.add((emoji, name, d.round(), info));
+    }
+    for (final h in _activeHazards) {
+      add(h.lat, h.lng, h.type.emoji, h.type.label, '');
+    }
+    for (final r in _radarsAround) {
+      if (r.unverified) continue;
+      final name = switch (r.kind) {
+        RadarKind.redLight => tr('Radar de semáforo'),
+        RadarKind.section => tr('Radar de trecho'),
+        RadarKind.fixed => tr('Radar de velocidade'),
+      };
+      add(r.lat, r.lng, '📷', name, r.limit > 0 ? '${r.limit} km/h' : '', side: 40);
+    }
+    for (final t in _tollEst?.list ?? const <TollPlaza>[]) {
+      if (t.pts.isEmpty) continue;
+      final (a, b) = t.pts.first;
+      add(a, b, '🛣️', tr('Pedágio'), t.name, side: max(120.0, t.radius));
+    }
+    out.sort((x, y) => x.$3.compareTo(y.$3));
+    CarService.instance.alertsAhead.value = out.take(30).toList();
+  }
+
   /// UauGo2 de testes: lista das próximas manobras para a tela do celular
   /// com o carro conectado; as já passadas saem da lista.
   void _publishUpcoming(Position p) {
     final nav = _nav;
     if (nav == null || nav.finished || !(_sim != null ? _simStarted : _navigating)) {
       CarService.instance.upcoming.value = const [];
+      CarService.instance.alertsAhead.value = const [];
       return;
     }
+    _publishAlertsAhead();
     final ra = _riderAlong;
     final list = <(String, String, int)>[];
     for (var j = nav.nextIndex; j < nav.steps.length && list.length < 15; j++) {
