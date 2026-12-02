@@ -151,7 +151,7 @@ workflows:
       app_store_connect: UauGo ASC
     environment:
       groups:
-        - motor   # ROUTE_ENGINE e ROUTE_ENGINE_KEY (motor próprio), cadastradas no Codemagic
+        - Motor   # ROUTE_ENGINE e ROUTE_ENGINE_KEY (motor próprio), cadastradas no Codemagic
       flutter: stable
       xcode: latest
       cocoapods: default
