@@ -27,6 +27,8 @@ object UauGoEngine {
         if (CarState.actionSink != null || cached() != null) return
         val e = FlutterEngine(ctx.applicationContext)
         CarBridge(e.dartExecutor.binaryMessenger, ctx.applicationContext)
+        // Voz e comunicador também sem a tela do celular (01/12).
+        VoiceCommands.forCar = VoiceCommands(ctx.applicationContext, e.dartExecutor.binaryMessenger)
         e.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         FlutterEngineCache.getInstance().put(ID, e)
     }

@@ -16,6 +16,7 @@ package helpaitech.comboio
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -41,13 +42,24 @@ import java.io.FileOutputStream
 import java.util.concurrent.Executors
 import java.util.zip.ZipInputStream
 
-class VoiceCommands(private val activity: Activity, messenger: BinaryMessenger) :
+class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
     MethodChannel.MethodCallHandler, EventChannel.StreamHandler, RecognitionListener {
 
     companion object {
         const val MIC_REQUEST = 4711
         private const val SAMPLE_RATE = 16000f
+
+        /** 01/12: o do motor que o carro liga (UauGoEngine). Antes só a tela
+         *  do celular (MainActivity) criava o VoiceCommands: com o app ligado
+         *  pelo Android Auto e o celular bloqueado, alerta falado, pesquisa
+         *  por voz e comunicador não funcionavam (ninguém atendia o canal). */
+        var forCar: VoiceCommands? = null
     }
+
+    /** Contexto do app (vale sem tela); [activity] só para pedir permissão. */
+    private val app: Context = ctx.applicationContext
+    /** Tela do celular aberta (pede a permissão do microfone); null = só o carro. */
+    var activity: Activity? = ctx as? Activity
 
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -115,13 +127,15 @@ class VoiceCommands(private val activity: Activity, messenger: BinaryMessenger) 
     }
 
     private fun hasMic() = ContextCompat.checkSelfPermission(
-        activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun requestMic(result: MethodChannel.Result) {
         if (hasMic()) return result.success(true)
+        // Sem a tela do celular não há como pedir: o piloto libera no celular.
+        val a = activity ?: return result.success(false)
         micResult = result
         ActivityCompat.requestPermissions(
-            activity, arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
+            a, arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
     }
 
     /** Resposta da janela de permissão (chamado pela MainActivity). */
@@ -199,7 +213,7 @@ class VoiceCommands(private val activity: Activity, messenger: BinaryMessenger) 
 
     /** O microfone do comunicador já é a entrada (Bluetooth conectado). */
     private fun helmetActive(): Boolean {
-        val am = activity.getSystemService(android.content.Context.AUDIO_SERVICE)
+        val am = app.getSystemService(android.content.Context.AUDIO_SERVICE)
             as android.media.AudioManager
         return try {
             if (Build.VERSION.SDK_INT >= 31) {
@@ -237,7 +251,7 @@ class VoiceCommands(private val activity: Activity, messenger: BinaryMessenger) 
     }
 
     private fun helmetMicNow(on: Boolean): Boolean {
-        val am = activity.getSystemService(android.content.Context.AUDIO_SERVICE)
+        val am = app.getSystemService(android.content.Context.AUDIO_SERVICE)
             as android.media.AudioManager
         try {
             if (on) {
@@ -313,7 +327,7 @@ class VoiceCommands(private val activity: Activity, messenger: BinaryMessenger) 
         // da thread principal, depois do "desligar" do Vosk.
         destHelmet = helmet
         val onDevice = Build.VERSION.SDK_INT >= 31 &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
         main.post {
             withHelmet(helmet) {
                 // Cancelado enquanto esperava o comunicador.
@@ -325,14 +339,14 @@ class VoiceCommands(private val activity: Activity, messenger: BinaryMessenger) 
     private fun startDestination(language: String, onDevice: Boolean) {
         dest?.destroy()
         dest = null
-        if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(activity)) {
+        if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(app)) {
             finishDestination(null)
             return
         }
         val r = if (onDevice && Build.VERSION.SDK_INT >= 31) {
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(activity)
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(app)
         } else {
-            SpeechRecognizer.createSpeechRecognizer(activity)
+            SpeechRecognizer.createSpeechRecognizer(app)
         }
         dest = r
         r.setRecognitionListener(object : android.speech.RecognitionListener {

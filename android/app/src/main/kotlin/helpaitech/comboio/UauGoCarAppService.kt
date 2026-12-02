@@ -377,19 +377,22 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         // do UauGo, nos mesmos lugares do celular; aqui fica só o zoom (no
         // mapa). Carro sem toque no mapa: continuam aqui.
         val touch = carContext.carAppApiLevel >= 5
+        // 01/12: sem rota não há 3D (fica o mapa): a coluna é a do mapa (zoom,
+        // arrastar). Antes ficava só o botão "mapa" e sumiam zoom e arrastar.
+        val in3d = CarState.mode3d == 2 && CarState.route.size >= 2
         val mapStrip = ActionStrip.Builder()
             .apply {
                 if (!touch) addAction(view3d)
                 // 01/12: arrastar o mapa (Action.PAN libera o gesto) e voltar
                 // ao veículo. Só no mapa (no 3D não há o que arrastar).
-                if (touch && CarState.mode3d != 2) {
+                if (touch && !in3d) {
                     if (carMap.panning) addAction(Action.Builder()
                         .setIcon(icon(R.drawable.car_recenter))
                         .setOnClickListener { carMap.recenter() }
                         .build())
                     addAction(Action.PAN)
                 }
-                if (CarState.mode3d != 2) {
+                if (!in3d) {
                     if (!touch) addAction(compass)
                     addAction(zoom(R.drawable.car_zoom_in, 1f))
                     addAction(zoom(R.drawable.car_zoom_out, -1f))

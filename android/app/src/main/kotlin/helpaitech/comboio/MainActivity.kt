@@ -21,7 +21,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        voice = VoiceCommands(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Motor do carro já ligado: usa o mesmo VoiceCommands (o microfone ou
+        // o comunicador podem estar abertos) e só dá a ele a tela.
+        val carVoice = VoiceCommands.forCar
+        voice = if (flutterEngine === UauGoEngine.cached() && carVoice != null)
+            carVoice.also { it.activity = this }
+        else VoiceCommands(this, flutterEngine.dartExecutor.binaryMessenger)
         shared = SharedPlace(flutterEngine.dartExecutor.binaryMessenger)
         // Modo carro (Android Auto): estado da navegação para a tela do carro.
         CarBridge(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
@@ -121,7 +126,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        voice?.shutdown()
+        // O motor do carro continua (Android Auto): a voz fica, só sem a tela.
+        val v = voice
+        if (v != null && v === VoiceCommands.forCar) v.activity = null else v?.shutdown()
         // App fechado (sem o motor do carro): o carro liga outro quando precisar.
         if (UauGoEngine.cached() == null) {
             CarState.actionSink = null

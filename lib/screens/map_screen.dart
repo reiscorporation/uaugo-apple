@@ -176,14 +176,32 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _sim == null &&
       (LiveSos.active.value != null ||
           (_isExpedition && AppSettings.instance.backgroundShare.value) ||
-          _carMode);
+          // 01/12: com o Android Auto, mesmo sem rota (o mapa do carro segue).
+          CarService.instance.connected.value);
 
-  /// Android Auto conectado e navegando: o celular costuma ficar bloqueado,
-  /// mas GPS, voz e avisos continuam (a tela é a do carro).
-  bool get _carMode =>
-      _sim == null &&
-      (_navigating || _trip != null) &&
-      CarService.instance.connected.value;
+  /// Fora da tela E sem carro: só então o app economiza (para voz, alertas
+  /// do Firestore, relógios). 01/12, regra do Ricardo: com o Android Auto
+  /// conectado, nenhuma economia de segundo plano vale (o celular fica
+  /// bloqueado no bolso e a tela é a do carro).
+  bool get _bgIdle => _inBackground && !CarService.instance.connected.value;
+
+  /// [_pauseWork] em vigor (desfeito por [_syncBackgroundWork]).
+  bool _workPaused = false;
+
+  /// Liga/desliga a economia conforme a tela e o carro.
+  void _syncBackgroundWork() {
+    final idle = _bgIdle;
+    if (idle && !_workPaused) {
+      _workPaused = true;
+      _voiceCmd.stop();
+      _pauseWork();
+    } else if (!idle && _workPaused) {
+      _workPaused = false;
+      _resumeWork();
+      _voiceCmd.start();
+    }
+  }
+
 
   /// O GPS atual roda no serviço com notificação fixa ("UauGo ativo")?
   bool _bgGps = false;
@@ -261,9 +279,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final wasBackground = _inBackground;
     _inBackground = state != AppLifecycleState.resumed;
-    // Comandos de voz só com o app na tela (o Android não deixa ouvir o
-    // microfone em segundo plano sem um serviço próprio).
-    _inBackground ? _voiceCmd.stop() : _voiceCmd.start();
+    // Comandos de voz: com o app na tela ou com o Android Auto (01/12: o
+    // carro mantém o app em primeiro plano; antes o celular bloqueado
+    // desligava a escuta e o comunicador).
+    if (!_bgIdle) _voiceCmd.start();
     if (_sim == null) {
       // Saiu da tela: o GPS só continua se já está no serviço (comboio com
       // a opção ligada, ou Android Auto); senão, desliga.
@@ -280,13 +299,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _startGps();
       }
     }
-    if (_inBackground && !wasBackground) _pauseWork();
+    _syncBackgroundWork();
     if (!_inBackground && wasBackground) {
       // Sem GPS em segundo plano, a última leitura ficou velha: o 3D não
       // continua "fora da rota" por causa dela (voltava sem a rota, 08/11).
       _off3d = false;
       _off3dCount = 0;
-      _resumeWork();
       final p = _me;
       if (mounted) setState(() {});
       if (p != null) _updateCamera(p, force: true);
@@ -1031,6 +1049,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         heading: p.speed > 3 && p.heading >= 0 ? p.heading : null);
     if (_inBackground) {
       _me = p;
+      // Com o carro, o grupo continua vendo a posição (01/12).
+      if (CarService.instance.connected.value) {
+        _lead = _leadMeters(p);
+        _lastSentPos = p;
+        _svc.updateLocation(_code, widget.uid, p);
+      }
     } else {
       setState(() => _me = p);
       _lead = _leadMeters(p);
@@ -1072,7 +1096,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     _sendToCar(p);
     // Fora da tela: só a posição para o comboio (no modo carro, segue tudo).
-    if (_inBackground && !_carMode) return;
+    if (_bgIdle) return;
     // Arrastando a barra da simulação: nada de avisos até soltar.
     if (_simSeeking) return;
     _checkStoppedOnShoulder(p);
@@ -3851,6 +3875,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       final id =
           _svc.sendSos(_code, widget.uid, widget.userName, p.latitude, p.longitude);
       if (!mounted) return;
+      CarService.instance.toast(tr('🚨 SOS enviado aos pilotos da expedição'));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         backgroundColor: Colors.red.shade700,
         duration: const Duration(seconds: 8),
@@ -5075,7 +5100,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Mostra uma mensagem rápida no rodapé.
   void _snack(String msg) {
-    if (_carEditing) CarService.instance.toast(msg);
+    // 01/12: todo aviso do celular também na tela do carro (antes só durante
+    // a correção de velocidade): com o carro conectado o celular fica na tela
+    // "UauGo está na tela do carro" e o aviso se perdia.
+    if (_carEditing || CarService.instance.connected.value) CarService.instance.toast(msg);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
@@ -8335,8 +8363,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       remainingM: left,
       eta: DateTime.now().add(Duration(seconds: (left / speed).round())),
       // A faixa do radar já leva a distância: sem pílula repetida.
+      // 01/12: sem radar, a velocidade reduzida à frente (igual ao celular).
       alert: pill == null || _bannerRadar != null
-          ? null
+          ? (_bannerRadar == null && _reducedAhead != null
+              ? tr('↓ {0} em {1} m', [_reducedAhead!.$1, _reducedAhead!.$2])
+              : null)
           : tr('{0} {1}{2}em {3} m', [pill.emoji, pill.kmh ?? '', pill.kmh != null ? ' ' : '', pill.m]),
       // Faixa amarela (igual à do celular): radar/polícia/perigo à frente.
       banner: _radarBanner != null
@@ -8345,7 +8376,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           : (_shownHazard != null
               ? '${_shownHazard!.type.emoji} ${_shownHazard!.type.label} a '
                   '${_dist(_shownHazard!.lat, _shownHazard!.lng).replaceFirst(' · ', '')}'
-              : null),
+              // 01/12: "Recalculando a rota..." também no carro.
+              : (_rerouting ? '🔄 ${tr('Recalculando a rota...')}' : null)),
       vehicle: _myBike.style.isMoto ? '🏍️' : (_myBike.style.isHeavy ? '🚚' : '🚗'),
       onRoute: onRoute,
     );
@@ -8408,6 +8440,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _onCarConnected() {
     if (!mounted) return;
+    // Carro entrou/saiu com o celular bloqueado: liga ou desliga a economia
+    // de segundo plano (01/12) e o GPS no serviço.
+    _syncBackgroundWork();
+    if (_sim == null && _inBackground && _bgGps != _keepGpsInBackground) {
+      _keepGpsInBackground ? _startGps() : _stopGps();
+    }
     if (CarService.instance.connected.value && _trip != null &&
         (_navigating || _carPaused)) {
       Future.delayed(const Duration(seconds: 2), () {
