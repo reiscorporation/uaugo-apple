@@ -175,6 +175,13 @@ workflows:
           # disparo da compilação (variáveis ROUTE_ENGINE e ROUTE_ENGINE_KEY),
           # nunca no repositório. Sem elas, rotas do Google como antes.
           MOTOR=""
+          # Ou: MOTOR_URL = endereço temporário (na VPS) com o JSON das duas.
+          if [ -n "$MOTOR_URL" ]; then
+            curl -fsS "$MOTOR_URL" -o /tmp/motor.json
+            export ROUTE_ENGINE=$(python3 -c 'import json;print(json.load(open("/tmp/motor.json"))["ROUTE_ENGINE"])')
+            export ROUTE_ENGINE_KEY=$(python3 -c 'import json;print(json.load(open("/tmp/motor.json"))["ROUTE_ENGINE_KEY"])')
+            rm -f /tmp/motor.json
+          fi
           if [ -n "$ROUTE_ENGINE" ] && [ -n "$ROUTE_ENGINE_KEY" ]; then
             MOTOR="--dart-define=ROUTE_ENGINE=$ROUTE_ENGINE --dart-define=ROUTE_ENGINE_KEY=$ROUTE_ENGINE_KEY"
             echo "Motor próprio ligado"
