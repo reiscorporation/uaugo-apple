@@ -478,6 +478,16 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     CarState.closeAlertsSink?.let { s -> Handler(Looper.getMainLooper()).post { s() } }
                     result.success(null)
                 }
+                // Resposta falada fora da orientação de trajeto: canal do
+                // assistente (01/12, aviso da Play). Volta quando termina.
+                "assistSpeak" -> {
+                    val m = call.arguments as? Map<*, *>
+                    AssistVoice.speak(ctx, m?.get("text") as? String ?: "", m?.get("lang") as? String ?: "pt-BR",
+                        m?.get("voice") as? String, (m?.get("rate") as? Number)?.toFloat() ?: 0.5f) { ok ->
+                        result.success(ok)
+                    }
+                }
+                "assistStop" -> { AssistVoice.stop(); result.success(null) }
                 // Voz do celular (flutter_tts): foco no canal de navegação.
                 "navFocus" -> {
                     if (call.arguments == true) NavAudioFocus.request(ctx) else NavAudioFocus.abandon(ctx)

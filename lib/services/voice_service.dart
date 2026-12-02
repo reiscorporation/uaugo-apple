@@ -253,15 +253,27 @@ class VoiceService {
     if (!_ready) await init();
     try {
       _offlineSpeed = switch (multiplier) { >= 20 => 1.4, >= 5 => 1.2, _ => 1.0 };
-      await _tts.setSpeechRate(switch (multiplier) {
-        >= 20 => 0.7,
-        >= 5 => 0.6,
-        _ => 0.5,
-      });
+      _rate = switch (multiplier) { >= 20 => 0.7, >= 5 => 0.6, _ => 0.5 };
+      await _tts.setSpeechRate(_rate);
     } catch (_) {}
   }
 
   static const _car = MethodChannel('uaugo/car');
+
+  /// Resposta pela voz do celular no canal do assistente (Android).
+  Future<bool> _assistSpeak(String text) async {
+    try {
+      return await _car.invokeMethod<bool>('assistSpeak', {
+            'text': text,
+            'lang': I18n.ttsLang,
+            'voice': OfflineVoice.byKey(voiceName.value) == null ? voiceName.value : null,
+            'rate': _rate,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Foco de áudio no canal de navegação (abaixa a música durante a frase).
   Future<void> _navFocus(bool on) async {
@@ -297,11 +309,19 @@ class VoiceService {
   }
 
   /// Fala mesmo com tudo desligado (botão "Testar voz").
-  void test(String text) => _say(text, urgent: true);
+  void test(String text) => _say(text, urgent: true, assist: true);
 
   /// Resposta a um comando de voz ("Radar marcado"): fala mesmo com os
-  /// avisos desligados, porque foi o piloto que pediu.
-  void reply(String text) => _say(text, urgent: true);
+  /// avisos desligados, porque foi o piloto que pediu. 01/12 (aviso da Play
+  /// "Distração do motorista"): sai pelo canal do assistente, não pelo de
+  /// navegação (que fica só para manobras e avisos da estrada).
+  void reply(String text) => _say(text, urgent: true, assist: true);
+
+  /// Frases da fila que são resposta (canal do assistente).
+  final Set<String> _assist = {};
+
+  /// Velocidade da voz do celular (a mesma do flutter_tts).
+  double _rate = 0.5;
 
   /// Cala a voz e limpa a fila.
   Future<void> stop() async {
@@ -310,14 +330,22 @@ class VoiceService {
     try {
       await _tts.stop();
     } catch (_) {}
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _car.invokeMethod('assistStop').catchError((_) => null);
+    }
     _speaking = false;
     speaking.value = false;
   }
 
   /// Fala ou põe na fila. [urgent] passa na frente (ex.: SOS).
-  Future<void> _say(String text, {bool urgent = false}) async {
+  Future<void> _say(String text, {bool urgent = false, bool assist = false}) async {
     if (!_ready) await init();
     if (!_ready) return;
+    if (assist) {
+      _assist.add(text);
+    } else {
+      _assist.remove(text);
+    }
     if (urgent) {
       _queue.insert(0, text);
       // Interrompe a frase atual; o laço que já está falando pega esta a seguir.
@@ -353,11 +381,15 @@ class VoiceService {
       try {
         // Voz do UauGo; se falhar (arquivo apagado etc.), a do celular.
         final ov = OfflineVoice.byKey(voiceName.value);
+        final assist = _assist.remove(next);
+        final android = defaultTargetPlatform == TargetPlatform.android;
         if (ov == null ||
-            !await OfflineVoiceService.instance.speak(ov, say, speed: _offlineSpeed)) {
+            !await OfflineVoiceService.instance
+                .speak(ov, say, speed: _offlineSpeed, nav: !assist)) {
+          // Resposta (Android): canal do assistente, pela voz do celular.
+          if (assist && android && await _assistSpeak(say)) continue;
           // 28/11 (Play, Android Auto): o flutter_tts pedia o foco como
           // mídia; o pedido agora sai no canal de navegação, igual à fala.
-          final android = defaultTargetPlatform == TargetPlatform.android;
           if (android) await _navFocus(true);
           try {
             await _tts.speak(say, focus: !android);

@@ -167,12 +167,18 @@ class OfflineVoiceService {
     await refresh();
   }
 
-  Future<void> _preparePlayer() async {
-    if (_playerReady) return;
+  /// Canal em uso no player: true = navegação, false = assistente.
+  bool? _playerNav;
+
+  /// [nav] false: resposta ao piloto (canal do assistente, 01/12, aviso da
+  /// Play: o de navegação é só para orientação de trajeto).
+  Future<void> _preparePlayer({bool nav = true}) async {
+    if (_playerReady && _playerNav == nav) return;
+    _playerNav = nav;
     await _player.setAudioContext(AudioContext(
-      android: const AudioContextAndroid(
+      android: AudioContextAndroid(
         contentType: AndroidContentType.speech,
-        usageType: AndroidUsageType.assistanceNavigationGuidance,
+        usageType: nav ? AndroidUsageType.assistanceNavigationGuidance : AndroidUsageType.assistant,
         audioFocus: AndroidAudioFocus.gainTransientMayDuck,
       ),
       // iPhone: modo de fala do GPS (abaixa a música e interrompe podcast).
@@ -190,7 +196,7 @@ class OfflineVoiceService {
 
   /// Fala [text] com a voz [v] e espera terminar. [speed] 1 = normal.
   /// Devolve false se não deu (a VoiceService usa a voz do celular).
-  Future<bool> speak(OfflineVoice v, String text, {double speed = 1}) async {
+  Future<bool> speak(OfflineVoice v, String text, {double speed = 1, bool nav = true}) async {
     if (!isInstalled(v)) return false;
     final stopped = _stopped.future;
     try {
@@ -215,7 +221,7 @@ class OfflineVoiceService {
       // desincronizada; frase longa em celular simples pode demorar).
       debugPrint('Voz do UauGo: ${DateTime.now().difference(t0).inMilliseconds} ms para ${text.length} letras');
       if (wav == null) return false;
-      await _preparePlayer();
+      await _preparePlayer(nav: nav);
       final done = _player.onPlayerComplete.first;
       await _player.play(DeviceFileSource(wav));
       // Parada no meio (stop) também libera a espera.
