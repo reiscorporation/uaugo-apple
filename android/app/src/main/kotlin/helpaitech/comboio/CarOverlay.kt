@@ -639,6 +639,13 @@ class CarOverlay(private val ctx: Context) {
             ?: if (CarState.offline) tx("📵 No internet", "📵 Sem internet", "📵 Sin internet") else null
         pill.visibility = if (a.isNullOrBlank()) View.GONE else View.VISIBLE
         pill.text = a ?: ""
+        // 01/12 (aviso da Play, "Navigation functionality"): no mapa só mapa e
+        // informação de direção (velocímetro, limite, avisos, comboio). A
+        // manobra e a chegada vão nos componentes do Android Auto e os botões
+        // (alerta, radar, 3D, SOS, configurações) na barra dele; sem o mini
+        // player de música (a música é pelo próprio Android Auto).
+        for (v in listOf(turn, info, alertBtn, radarBtn, view3dBtn, musicBtn, settingsBtn,
+                sosBtn, compassBtn, musicBar)) v.visibility = View.GONE
     }
 
     /** Emoji do começo maior que o texto, como no celular. */

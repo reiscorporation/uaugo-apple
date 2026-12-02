@@ -905,6 +905,9 @@ class CarMapView(private val context: Context) {
     private var lastPadR = -1
 
     private fun panelW(r: Rect): Int {
+        // 01/12: sem o painel dos próximos passos desenhado no mapa (aviso da
+        // Play): a manobra vai no componente do Android Auto.
+        if (CarState.route.isNotEmpty()) return 0
         if (CarState.route.size < 2 || CarState.nav == null || r.width() < 560) return 0
         // 24/11: minimizado = aba fina (coluna do Android Auto + 48 dp).
         val dens = context.resources.displayMetrics.density

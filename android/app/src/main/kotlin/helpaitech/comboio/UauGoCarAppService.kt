@@ -324,19 +324,21 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         // Alerta e radar móvel ficam desenhados no mapa, iguais aos do celular
         // (a barra do Android Auto pinta os ícones de uma cor só). Carro sem
         // toque no mapa (API < 5): continuam aqui.
+        // 01/12 (Play, "Navigation functionality"): os botões são os do
+        // Android Auto (como no Waze), não desenhados no mapa. Em cima: lupa,
+        // configurações, SOS e sair.
         val sb = ActionStrip.Builder()
-        if (carContext.carAppApiLevel < 5) {
-            sb.addAction(Action.Builder()
-                .setIcon(icon(R.drawable.car_alert))
-                .setOnClickListener { openAlerts() }
-                .build())
-            sb.addAction(action("Radar", "radar"))
-        }
-        // Destinos: casa, salvos e recentes, sem tocar no celular.
-        // 12/11: lupa ("Para onde?") e porta vermelha (sair), iguais aos do celular.
         sb.addAction(Action.Builder()
             .setIcon(icon(R.drawable.car_search))
             .setOnClickListener { screenManager.push(DestinationsScreen(carContext)) }
+            .build())
+        sb.addAction(Action.Builder()
+            .setIcon(icon(R.drawable.car_settings))
+            .setOnClickListener { screenManager.push(CarSettingsScreen(carContext)) }
+            .build())
+        sb.addAction(Action.Builder()
+            .setTitle("SOS")
+            .setOnClickListener { sosTap() }
             .build())
         val strip = sb
             .addAction(Action.Builder()
@@ -380,29 +382,52 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         // 01/12: sem rota não há 3D (fica o mapa): a coluna é a do mapa (zoom,
         // arrastar). Antes ficava só o botão "mapa" e sumiam zoom e arrastar.
         val in3d = CarState.mode3d == 2 && CarState.route.size >= 2
+        // Coluna da direita (máx. 4): alerta, radar móvel, 3D/mapa (ou voltar
+        // ao veículo, arrastando) e arrastar. Zoom: pinça; sem toque, +/-.
         val mapStrip = ActionStrip.Builder()
             .apply {
-                if (!touch) addAction(view3d)
-                // 01/12: arrastar o mapa (Action.PAN libera o gesto) e voltar
-                // ao veículo. Só no mapa (no 3D não há o que arrastar).
+                addAction(Action.Builder()
+                    .setIcon(icon(R.drawable.car_alert))
+                    .setOnClickListener { openAlerts() }
+                    .build())
+                addAction(Action.Builder()
+                    .setIcon(icon(R.drawable.car_radar))
+                    .setOnClickListener {
+                        val sink = CarState.actionSink
+                        if (sink == null) toast(tx("Open UauGo on the phone", "Abra o UauGo no celular")) else sink("radar")
+                    }
+                    .build())
                 if (touch && !in3d) {
                     if (carMap.panning) addAction(Action.Builder()
                         .setIcon(icon(R.drawable.car_recenter))
                         .setOnClickListener { carMap.recenter() }
                         .build())
+                    else addAction(view3d)
                     addAction(Action.PAN)
-                }
-                if (!in3d) {
-                    if (!touch) addAction(compass)
+                } else if (touch) {
+                    addAction(view3d)
+                } else {
                     addAction(zoom(R.drawable.car_zoom_in, 1f))
                     addAction(zoom(R.drawable.car_zoom_out, -1f))
-                } else if (touch) {
-                    // No 3D não há zoom: a coluna fica só com o voltar ao mapa.
-                    addAction(view3d)
                 }
             }
             .build()
         val b = NavigationTemplate.Builder().setActionStrip(strip).setMapActionStrip(mapStrip)
+        // Manobra e chegada nos componentes do Android Auto (antes desenhadas
+        // no mapa: aviso da Play de 25/11).
+        CarState.nav?.let { n ->
+            runCatching {
+                val etaMs = if (n.etaMillis > 0) n.etaMillis else System.currentTimeMillis()
+                val eta = DateTimeWithZone.create(etaMs, TimeZone.getDefault())
+                val step = Step.Builder(n.text.ifBlank { tx("Continue", "Siga em frente") })
+                    .setManeuver(maneuverOf(n.maneuver)).build()
+                b.setNavigationInfo(RoutingInfo.Builder()
+                    .setCurrentStep(step, distance(n.meters)).build())
+                b.setDestinationTravelEstimate(TravelEstimate.Builder(distance(n.remainingM), eta)
+                    .setRemainingTimeSeconds(((etaMs - System.currentTimeMillis()) / 1000).coerceAtLeast(0))
+                    .build())
+            }
+        }
         if (touch) b.setPanModeListener { /* o gesto chega em onScroll */ }
         // A manobra, a chegada e os avisos são desenhados no mapa (CarOverlay),
         // com o visual do celular; o Android Auto mostra só os botões.
@@ -464,7 +489,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
      *  celular começa a compartilhar a localização em tempo real. */
     private fun sosTap() {
         if (!CarState.groupOn) {
-            CarState.actionSink?.invoke("soslive")
+            // 01/12: abre a tela de emergência; o SOS (localização ao vivo e
+            // mensagem) só sai ao tocar na 1ª linha (antes, 1 toque já ligava).
             screenManager.push(EmergencyScreen(carContext))
             return
         }
@@ -476,6 +502,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         } else {
             CarState.sosArmed = true
             sosTimer.postDelayed(sosDisarm, 3000)
+            // O botão agora é o da barra do Android Auto (não mostra o texto).
+            toast(tx("Tap SOS again to send", "Toque de novo no SOS para enviar", "Toca SOS de nuevo para enviar"))
         }
         CarState.changed()
     }
@@ -813,6 +841,8 @@ class TollEditScreen(ctx: CarContext, private val q: TollEdit,
 /** SOS sozinho: telefones de emergência; tocar liga pelo carro (viva-voz).
  *  O celular já começou a compartilhar a localização em tempo real. */
 class EmergencyScreen(ctx: CarContext) : Screen(ctx) {
+    private var sent = false
+
     override fun onGetTemplate(): Template {
         val en = CarState.en
         val list = ItemList.Builder()
@@ -823,6 +853,17 @@ class EmergencyScreen(ctx: CarContext) : Screen(ctx) {
                 CarToast.makeText(carContext, tx("Call $num on the phone", "Ligue $num pelo celular", "Llama al $num desde el celular"),
                     CarToast.LENGTH_LONG).show()
             }
+        }
+        if (!sent) {
+            list.addItem(Row.Builder()
+                .setTitle(tx("Send SOS (live location)", "Enviar SOS (localização ao vivo)", "Enviar SOS (ubicación en vivo)"))
+                .addText(tx("Opens the SOS message for your emergency contact", "Abre a mensagem de SOS para o seu contato de emergência",
+                    "Abre el mensaje de SOS para tu contacto de emergencia"))
+                .setOnClickListener {
+                    sent = true
+                    CarState.actionSink?.invoke("soslive")
+                    invalidate()
+                }.build())
         }
         val name = CarState.emergencyName
         val phone = CarState.emergencyPhone
@@ -840,7 +881,8 @@ class EmergencyScreen(ctx: CarContext) : Screen(ctx) {
                 .setOnClickListener { call(num) }.build())
         }
         return ListTemplate.Builder()
-            .setTitle(tx("Emergency · live location on", "Emergência · localização ao vivo ligada"))
+            .setTitle(if (sent) tx("Emergency · live location on", "Emergência · localização ao vivo ligada")
+                else tx("Emergency", "Emergência", "Emergencia"))
             .setHeaderAction(Action.BACK)
             .setSingleList(list.build())
             .build()
