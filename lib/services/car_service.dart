@@ -36,6 +36,9 @@ import 'osm_hours_service.dart';
 import 'recent_places_service.dart';
 import 'saved_places_service.dart';
 import 'shared_place_service.dart';
+import 'voice_command_service.dart';
+import '../logic/alert_intent.dart' show alertFromSpeech;
+import '../logic/find_places.dart' show cleanFindQuery;
 
 class CarService {
   CarService._();
@@ -400,6 +403,82 @@ class CarService {
   void toast(String text) =>
       _ch.invokeMethod('toast', text).catchError((_) => null);
 
+  bool _voiceBusy = false;
+  bool _voiceCancelled = false;
+  List<PlaceSuggestion> _voiceFound = const [];
+
+  /// Lupa do carro sem o mapa aberto (sem rota): ouve o que procurar e
+  /// mostra as opções no carro; o toque traça a rota (como a busca digitada).
+  Future<void> _findByVoiceNoMap() async {
+    final v = VoiceCommandService.instance;
+    if (!VoiceCommandService.canListen || _voiceBusy || !v.enabled.value ||
+        AuthService.isAnonymous) {
+      return;
+    }
+    _voiceBusy = true;
+    _voiceCancelled = false;
+    try {
+      toast(tr('Ouvindo… o que você procura?'));
+      final said = await v.listenFree(tr('O que você procura? Fale agora'));
+      if (_voiceCancelled) return;
+      if (said == null || said.trim().isEmpty) {
+        toast(tr('Não ouvi. Escolha na lista ou toque na lupa de novo.'));
+        return;
+      }
+      final text = cleanFindQuery(said);
+      Position? me;
+      try {
+        me = await Geolocator.getLastKnownPosition();
+      } catch (_) {}
+      var res = <PlaceSuggestion>[];
+      try {
+        res = await _places
+            .search(text, nearLat: me?.latitude, nearLng: me?.longitude)
+            .timeout(const Duration(seconds: 20));
+      } catch (_) {}
+      if (_voiceCancelled) return;
+      if (res.isEmpty) {
+        toast(tr('Não encontrei {0}.', [text]));
+        return;
+      }
+      _voiceFound = res.take(6).toList();
+      found(tr('Encontrei: {0}', [text]), [
+        for (final s in _voiceFound) (name: s.title, info: s.subtitle),
+      ]);
+    } finally {
+      _voiceBusy = false;
+    }
+  }
+
+  /// Lista de alertas do carro sem o mapa aberto: ouve e marca o alerta na
+  /// posição atual (como o toque num alerta da lista).
+  Future<void> _alertByVoiceNoMap() async {
+    final v = VoiceCommandService.instance;
+    if (!VoiceCommandService.canListen || _voiceBusy) return;
+    if (AuthService.isAnonymous) {
+      toast(tr('Entre na sua conta no celular para marcar alertas'));
+      return;
+    }
+    _voiceBusy = true;
+    _voiceCancelled = false;
+    try {
+      toast(tr('Ouvindo… fale o alerta'));
+      final said = await v.listenAlert(tr('Fale o alerta: óleo, polícia, buraco...'));
+      if (_voiceCancelled) return;
+      final t = alertFromSpeech(said);
+      if (t == null) {
+        toast(said == null || said.trim().isEmpty
+            ? tr('Não ouvi. Toque no alerta ou no microfone para falar de novo.')
+            : tr('Não entendi "{0}". Toque no alerta ou no microfone.', [said]));
+        return;
+      }
+      closeAlerts();
+      await _handleWithoutMap('hazard:${t.name}');
+    } finally {
+      _voiceBusy = false;
+    }
+  }
+
   /// Botão do carro com o UauGo fora do mapa (tela inicial, outra tela):
   /// Radar/Perigo marcam o alerta na posição atual; Encerrar não tem o que
   /// encerrar.
@@ -420,11 +499,23 @@ class CarService {
       });
       return;
     }
-    // Lista de alertas aberta sem o mapa: não ouve (os toques funcionam).
-    if (a == 'hazard:voice:auto' || a == 'hazard:voicecancel' || a == 'findvoice:auto') return;
-    if (a == 'hazard:voice') {
-      toast(tr('Abra o mapa no celular para falar o alerta'));
+    // 01/12: sem rota (mapa fechado) a lupa e a lista de alertas também
+    // ouvem, como com o mapa (antes não abriam o microfone/comunicador).
+    if (a == 'findvoice:auto') return _findByVoiceNoMap();
+    if (a == 'hazard:voice:auto' || a == 'hazard:voice') return _alertByVoiceNoMap();
+    if (a == 'hazard:voicecancel') {
+      if (_voiceBusy) {
+        _voiceCancelled = true;
+        await VoiceCommandService.instance.cancelDestination();
+      }
       return;
+    }
+    if (a.startsWith('foundpick:')) {
+      final i = int.tryParse(a.substring(10)) ?? -1;
+      if (i < 0 || i >= _voiceFound.length) return;
+      final s = _voiceFound[i];
+      _found[s.placeId] = s;
+      return _placeFromCar('${s.placeId}|${s.title}');
     }
     if (a.startsWith('unhazard:')) {
       toast(tr('Abra o mapa no celular para remover o alerta'));
