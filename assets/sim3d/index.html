@@ -1204,6 +1204,9 @@ function updateAlerts(s_, time) {
       if (o.userData.blink !== undefined) o.material.color.setHex(Math.sin(time * 9 + o.userData.blink) > 0 ? o.userData.c : 0x222222);
       if (o.userData.strobe) o.visible = (time * 1.3 % 1) < 0.08;
       if (o.userData.float !== undefined) {
+        // 01/12: colado no piloto o letreiro sobe ao topo da tela e fica
+        // atrás dos cartões (manobra/chegada): some perto; a placa no poste fica.
+        o.visible = d > 35;
         o.position.y = o.userData.float + Math.sin(time * 2) * 0.12; o.material.opacity = clamp01((650 - d) / 120);
         const z = Math.max(1, Math.min(4, o.position.distanceTo(camera.position) / 55)); // legível de longe
         o.scale.set(8 * z, 2 * z, 1);
