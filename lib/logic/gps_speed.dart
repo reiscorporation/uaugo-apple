@@ -24,11 +24,18 @@ class GpsGate {
   static const keepAfterGood = Duration(seconds: 20);
   static const giveUpAfter = Duration(minutes: 2);
 
+  /// Navegando (no carro, céu aberto): o GPS fraco volta a valer bem antes.
+  /// 02/12: no Galaxy, na rua, o ícone parava e pulava e o velocímetro
+  /// ficava em 0 (até 2 min sem aceitar posição); dentro de casa ninguém
+  /// navega, então a espera longa só vale fora da navegação.
+  static const giveUpNavigating = Duration(seconds: 8);
+  static const goodNavigating = 50.0;
+
   DateTime? _lastGood;
   DateTime? _badSince;
 
-  bool accept(double accuracy, DateTime now) {
-    if (accuracy <= goodMeters) {
+  bool accept(double accuracy, DateTime now, {bool navigating = false}) {
+    if (accuracy <= (navigating ? goodNavigating : goodMeters)) {
       _lastGood = now;
       _badSince = null;
       return true;
@@ -36,6 +43,6 @@ class GpsGate {
     final good = _lastGood;
     if (good != null && now.difference(good) < keepAfterGood) return true;
     final since = _badSince ??= now;
-    return now.difference(since) >= giveUpAfter;
+    return now.difference(since) >= (navigating ? giveUpNavigating : giveUpAfter);
   }
 }

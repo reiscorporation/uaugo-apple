@@ -520,7 +520,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // carro) o Android não entrega a posição atual.
       for (final p in [await Geolocator.getLastKnownPosition(), LocationService.last]) {
         if (p != null &&
-            p.accuracy <= 5000 && p.altitude <= 9000 && // 02/12: leitura absurda
+            p.accuracy <= 5000 && !(p.altitude > 9000 && p.accuracy > 100) && // 02/12: leitura absurda
             DateTime.now().difference(p.timestamp).inMinutes < 2 &&
             (me == null || p.timestamp.isAfter(me.timestamp))) {
           me = p;
@@ -536,7 +536,7 @@ class _HomeScreenState extends State<HomeScreen> {
         me = await Geolocator.getLastKnownPosition() ?? LocationService.last;
       }
       // GPS com erro de quilômetros (dentro de casa): tenta pela rede.
-      if (me != null && (me.accuracy > 5000 || me.altitude > 9000)) {
+      if (me != null && (me.accuracy > 5000 || (me.altitude > 9000 && me.accuracy > 100))) {
         try {
           // Pela rede (LocationManager direto): o "fused" do Android fica
           // preso na leitura ruim do GPS.

@@ -169,7 +169,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private val gps = LocationListener { loc: Location ->
         if (System.currentTimeMillis() - CarState.lastDartUpdate < 3000) return@LocationListener
         // 02/12: leitura absurda (km de erro / altitude de avião): descarta.
-        if (loc.accuracy > 5000f || (loc.hasAltitude() && loc.altitude > 9000.0)) return@LocationListener
+        if (loc.accuracy > 5000f || (loc.hasAltitude() && loc.altitude > 9000.0 && loc.accuracy > 100f)) return@LocationListener
         // Navegando: em cima da rota (como a posição que o celular manda);
         // o GPS cru deixava o veículo ao lado da estrada (14/11).
         val snap = if (CarState.route.size >= 2) CarState.snapToRoute(loc.latitude, loc.longitude, 50.0) else null

@@ -27,6 +27,13 @@ void main() {
       final h = GpsGate()..accept(8, t0);
       expect(h.accept(62, t0.add(const Duration(seconds: 30))), isFalse);
     });
+    test('navegando: até 50 m vale e o fraco volta a valer em 8 s', () {
+      final g = GpsGate();
+      expect(g.accept(45, t0, navigating: true), isTrue);
+      final h = GpsGate();
+      expect(h.accept(80, t0, navigating: true), isFalse);
+      expect(h.accept(80, t0.add(const Duration(seconds: 8)), navigating: true), isTrue);
+    });
     test('só GPS fraco por 2 min: volta a valer', () {
       final g = GpsGate()..accept(40, t0);
       expect(g.accept(40, t0.add(const Duration(minutes: 2))), isTrue);

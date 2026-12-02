@@ -1017,12 +1017,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // 02/12: leitura absurda (erro de quilômetros: GPS dentro de casa deu
     // um ponto no oceano a 17 km de altitude): descarta, sempre. Antes, sem
     // posição anterior, ela virava a posição e a rota nem era calculada.
-    if (_sim == null && (p.accuracy > 5000 || p.altitude > 9000)) return;
+    // Altitude estranha sozinha não descarta (alguns GPS erram só ela).
+    if (_sim == null && (p.accuracy > 5000 || (p.altitude > 9000 && p.accuracy > 100))) return;
     if (_sim == null) LiveSos.push(p);
     // Leitura ruim com o veículo parado (local coberto): a posição anda
     // sozinha e inventa velocidade. Mantém o último lugar e mostra 0.
     if (_sim == null && _me != null &&
-        !_gpsGate.accept(p.accuracy, DateTime.now())) {
+        !_gpsGate.accept(p.accuracy, DateTime.now(),
+            navigating: _navigating || _isExpedition)) {
       if (_speedMs != 0) setState(() => _speedMs = 0);
       return;
     }
