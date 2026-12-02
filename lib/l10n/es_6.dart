@@ -177,4 +177,12 @@ const es6 = <String, String>{
   '© OpenMapTiles © colaboradores do OpenStreetMap (ODbL)': '© OpenMapTiles © colaboradores de OpenStreetMap (ODbL)',
   'Motor do UauGo (Valhalla) sobre dados © colaboradores do OpenStreetMap': 'Motor de UauGo (Valhalla) con datos © colaboradores de OpenStreetMap',
   'Escolha os estados por onde vai passar. Os dados ficam no celular e são usados mesmo sem sinal: limites de velocidade, lombadas e postos policiais. A rota calculada antes de sair, a narração e os radares também funcionam sem internet.\n\nO mapa ainda não é baixado aqui: sem sinal, ele mostra as áreas vistas recentemente.': 'Elige los estados por donde vas a pasar. Los datos quedan en el celular y se usan incluso sin señal: límites de velocidad, reductores y puestos policiales. La ruta calculada antes de salir, la narración y los radares también funcionan sin internet.\n\nEl mapa aún no se descarga aquí: sin señal, muestra las áreas vistas recientemente.',
+  'Ícone do app': 'Icono de la app',
+  'Normal, Natal, Páscoa ou Sexta-feira Santa': 'Normal, Navidad, Pascua o Viernes Santo',
+  'Normal': 'Normal',
+  'Natal': 'Navidad',
+  'Páscoa': 'Pascua',
+  'Sexta-feira Santa': 'Viernes Santo',
+  'A época acabou. Voltar ao ícone normal do UauGo?': 'La temporada terminó. ¿Volver al icono normal de UauGo?',
+  'Que tal o ícone de {0} na sua tela inicial?': '¿Qué tal el icono de {0} en tu pantalla de inicio?',
 };

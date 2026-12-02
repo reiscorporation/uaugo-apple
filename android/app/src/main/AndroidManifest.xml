@@ -48,10 +48,8 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
+            <!-- O ícone na tela inicial vem dos "activity-alias" abaixo
+                 (ícone normal ou sazonal, AppIconService). -->
             <!-- "Abrir com UauGo": endereços e localizações de outros apps.
                  SharedPlace.kt → lib/services/shared_place_service.dart -->
             <intent-filter>
@@ -97,6 +95,36 @@
             <!-- Os links acima são tratados pelo app, não como rotas do Flutter. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
+        <!-- Ícone do app (02/12): só um destes fica ligado por vez; trocado em
+             Configurações > Ícone do app (MainActivity.kt, canal uaugo/icon). -->
+        <activity-alias android:name=".IconNormal" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="true" android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconNatal" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_natal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconPascoa" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_pascoa">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconSextaSanta" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/ic_launcher_sexta_santa">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- Modo carro (Android Auto): UauGoCarAppService.kt -->
         <service
             android:name=".UauGoCarAppService"

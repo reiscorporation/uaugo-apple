@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import '../services/offline_voice_service.dart';
 
 import '../logic/speech.dart';
+import '../services/app_icon_service.dart';
 import '../services/app_settings.dart';
 import '../services/poi_service.dart';
 import '../services/speed_service.dart';
@@ -563,6 +564,12 @@ class SettingsScreen extends StatelessWidget {
           section(tr('Conta')),
           const _AccountTile(),
           section(tr('Tela')),
+          ListTile(
+            leading: const Icon(Icons.apps),
+            title: Text(tr('Ícone do app')),
+            subtitle: Text(tr('Normal, Natal, Páscoa ou Sexta-feira Santa')),
+            onTap: () => AppIconService.pick(context),
+          ),
           ValueListenableBuilder<bool>(
             valueListenable: s.keepScreenOn,
             builder: (_, on, __) => SwitchListTile(

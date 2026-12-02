@@ -40,6 +40,34 @@ class MainActivity : FlutterActivity() {
         }
         // Controles da música que está tocando (mini player no mapa).
         MediaBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        // Ícone do app (normal ou sazonal): liga um activity-alias e desliga os
+        // outros (AndroidManifest.xml). O lançador pode levar alguns segundos.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "uaugo/icon")
+            .setMethodCallHandler { call, result ->
+                val names = listOf("IconNormal", "IconNatal", "IconPascoa", "IconSextaSanta")
+                val pm = packageManager
+                fun cn(n: String) = android.content.ComponentName(this, "helpaitech.comboio.$n")
+                when (call.method) {
+                    "get" -> result.success(names.firstOrNull {
+                        val st = pm.getComponentEnabledSetting(cn(it))
+                        if (it == "IconNormal") st != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                        else st == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    } ?: "IconNormal")
+                    "set" -> {
+                        val want = call.argument<String>("name") ?: "IconNormal"
+                        if (want !in names) { result.success(false); return@setMethodCallHandler }
+                        // Liga o novo antes de desligar o antigo (nunca fica sem ícone).
+                        pm.setComponentEnabledSetting(cn(want),
+                            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                            android.content.pm.PackageManager.DONT_KILL_APP)
+                        for (n in names) if (n != want) pm.setComponentEnabledSetting(cn(n),
+                            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            android.content.pm.PackageManager.DONT_KILL_APP)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // Memória do aparelho (modo leve automático em celulares mais simples).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "uaugo/device")
             .setMethodCallHandler { call, result ->

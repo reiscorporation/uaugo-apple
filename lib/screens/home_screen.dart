@@ -18,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../brand.dart';
 import '../logic/shared_place.dart';
+import '../services/app_icon_service.dart';
 import '../services/app_version.dart';
 import '../services/places_service.dart';
 import '../services/community_routes_service.dart';
@@ -86,6 +87,12 @@ class _HomeScreenState extends State<HomeScreen> {
     // 28/11 (Play, Android Auto): "Navegue até X" com o app fechado chega
     // antes desta tela existir; o aviso já estava guardado e se perdia.
     WidgetsBinding.instance.addPostFrameCallback((_) => _sharedOnStart());
+    // Ícone da época (Natal, Páscoa...): sugere uma vez, nunca troca sozinho.
+    Future.delayed(const Duration(seconds: 4), () {
+      if (mounted && !CarService.instance.connected.value) {
+        AppIconService.maybeSuggest(context);
+      }
+    });
     CarService.instance.connected.addListener(_onCar);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _busy = true;
