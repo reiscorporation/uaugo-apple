@@ -168,4 +168,5 @@ const en6 = <String, String>{
   'Atenção: aqui costuma ter radar móvel': 'Caution: mobile speed cameras are often here',
   'Atenção: em {0}, local onde costuma ter radar móvel': 'Caution: in {0}, a spot where mobile speed cameras are common',
   'Local onde costuma ter radar móvel': 'Spot where mobile speed cameras are common',
+  'Conversões': 'Turns',
 };

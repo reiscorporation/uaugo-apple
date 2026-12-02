@@ -337,12 +337,14 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         // direita (o Android Auto aceita 4 botões por barra).
         val group = CarState.groupOn
         if (group) {
+            // Ícones (com texto o SOS ficava cortado ao lado do cartão de
+            // manobra): 👥 = ver o comboio, 👤 = voltar ao solo; 📢 = pedidos.
             sb.addAction(Action.Builder()
-                .setTitle(if (CarState.convoyView) "Solo" else tx("Convoy", "Comboio", "Convoy"))
+                .setIcon(icon(if (CarState.convoyView) R.drawable.car_person else R.drawable.car_group))
                 .setOnClickListener { CarState.actionSink?.invoke("toggleview") }
                 .build())
             sb.addAction(Action.Builder()
-                .setTitle(tx("Requests", "Pedidos", "Pedidos"))
+                .setIcon(icon(R.drawable.car_requests))
                 .setOnClickListener { screenManager.push(GroupRequestScreen(carContext)) }
                 .build())
         } else {
@@ -396,7 +398,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         val touch = carContext.carAppApiLevel >= 5
         // 01/12: sem rota não há 3D (fica o mapa): a coluna é a do mapa (zoom,
         // arrastar). Antes ficava só o botão "mapa" e sumiam zoom e arrastar.
-        val in3d = CarState.mode3d == 2 && CarState.route.size >= 2
+        val in3d = CarState.mode3d == 2 && CarState.route.size >= 2 && CarState.nav != null
         // Coluna da direita (máx. 4): alerta, radar móvel, 3D/mapa (ou voltar
         // ao veículo, arrastando) e arrastar. Zoom: pinça; sem toque, +/-.
         val mapStrip = ActionStrip.Builder()

@@ -357,7 +357,10 @@ class CarMapView(private val context: Context) {
         val n = CarState.nav
         val on = when (CarState.mode3d) {
             0 -> false
-            2 -> CarState.route.size >= 2
+            // 02/12: só navegando. Com a rota só traçada (expedição antes do
+            // "Iniciar", ou reaberta) o celular não alimenta a cena 3D e o
+            // carro ficava com a tela preta.
+            2 -> CarState.route.size >= 2 && n != null
             else -> {
                 if (n != null && n.meters <= 400 &&
                     Regex("ramp|fork|keep|roundabout").containsMatchIn(n.maneuver)) {

@@ -69,7 +69,7 @@ class CarOverlay(private val ctx: Context) {
     // abaixo da manobra, emoji grande à esquerda e texto em negrito.
     // 16/11: menor (letra 13, só a largura do texto), pedido do Ricardo.
     private val banner = tv(13f, Color.BLACK).apply {
-        background = box(Color.rgb(255, 193, 7), 10); setPadding(dp(10), dp(3), dp(10), dp(3)); maxLines = 2
+        background = box(Color.rgb(255, 193, 7), 10); setPadding(dp(10), dp(3), dp(10), dp(3)); maxLines = 3 // 02/12: 2 cortava o pedágio
         gravity = Gravity.CENTER_VERTICAL; elevation = dp(6).toFloat()
     }
     private val speed = tv(36f, Color.WHITE).apply { gravity = Gravity.CENTER }

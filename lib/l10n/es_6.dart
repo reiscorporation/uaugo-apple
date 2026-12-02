@@ -168,4 +168,5 @@ const es6 = <String, String>{
   'Atenção: aqui costuma ter radar móvel': 'Atención: aquí suele haber radar móvil',
   'Atenção: em {0}, local onde costuma ter radar móvel': 'Atención: en {0}, lugar donde suele haber radar móvil',
   'Local onde costuma ter radar móvel': 'Lugar donde suele haber radar móvil',
+  'Conversões': 'Giros',
 };

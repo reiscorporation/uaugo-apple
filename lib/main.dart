@@ -257,16 +257,19 @@ class _CarSteps extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 16),
         child: SizedBox(
-          height: MediaQuery.of(context).size.height * 0.58,
           child: DefaultTabController(
             length: 2,
             child: Column(children: [
               TabBar(
+                // 02/12: letra menor (os nomes saíam cortados)
+                labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                unselectedLabelStyle: const TextStyle(fontSize: 14),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                 labelColor: Colors.white,
                 unselectedLabelColor: Colors.white60,
                 indicatorColor: const Color(0xFFFF7A1A),
                 tabs: [
-                  Tab(text: tr('Próximas conversões')),
+                  Tab(text: tr('Conversões')),
                   Tab(text: tr('Alertas à frente')),
                 ],
               ),
@@ -336,10 +339,10 @@ class _CarLock extends StatelessWidget {
         child: SafeArea(
           child: Center(
             child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.directions_car, size: 72, color: Color(0xFFFF7A1A)),
-                const SizedBox(height: 20),
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Column(children: [
+                const Icon(Icons.directions_car, size: 56, color: Color(0xFFFF7A1A)),
+                const SizedBox(height: 12),
                 Text(tr('UauGo está na tela do carro'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -351,7 +354,8 @@ class _CarLock extends StatelessWidget {
                 // 01/12 (Ricardo, "igual ao Waze"): também na Play, as
                 // próximas conversões e os alertas à frente, em duas abas.
                 // Risco aceito: a regra "Visual info on phone" do Android Auto.
-                const _CarSteps(),
+                // 02/12: ocupa o resto da tela (antes altura fixa e estourava).
+                const Expanded(child: _CarSteps()),
               ]),
             ),
           ),
