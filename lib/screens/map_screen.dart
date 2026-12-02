@@ -9708,7 +9708,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       add(a, b, '🛣️', tr('Pedágio'), t.name, side: max(120.0, t.radius));
     }
     out.sort((x, y) => x.$3.compareTo(y.$3));
-    CarService.instance.alertsAhead.value = out.take(30).toList();
+    // 01/12: sem repetidos (o mesmo alerta de duas fontes, ou dois pilotos
+    // marcando o mesmo ponto): mesmo nome a menos de 150 m = um só.
+    final uniq = <(String, String, int, String)>[];
+    for (final a in out) {
+      if (uniq.any((b) => b.$2 == a.$2 && (b.$3 - a.$3).abs() < 150)) continue;
+      uniq.add(a);
+    }
+    CarService.instance.alertsAhead.value = uniq.take(30).toList();
   }
 
   /// UauGo2 de testes: lista das próximas manobras para a tela do celular

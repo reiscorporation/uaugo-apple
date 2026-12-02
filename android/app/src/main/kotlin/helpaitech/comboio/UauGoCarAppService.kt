@@ -332,22 +332,37 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             .setIcon(icon(R.drawable.car_search))
             .setOnClickListener { screenManager.push(DestinationsScreen(carContext)) }
             .build())
-        sb.addAction(Action.Builder()
-            .setIcon(icon(R.drawable.car_settings))
-            .setOnClickListener { screenManager.push(CarSettingsScreen(carContext)) }
-            .build())
+        // Expedição (01/12): Solo/Comboio e Pedidos ao lado da lupa; as
+        // configurações ficam no celular e o "sair" vai para a coluna da
+        // direita (o Android Auto aceita 4 botões por barra).
+        val group = CarState.groupOn
+        if (group) {
+            sb.addAction(Action.Builder()
+                .setTitle(if (CarState.convoyView) "Solo" else tx("Convoy", "Comboio", "Convoy"))
+                .setOnClickListener { CarState.actionSink?.invoke("toggleview") }
+                .build())
+            sb.addAction(Action.Builder()
+                .setTitle(tx("Requests", "Pedidos", "Pedidos"))
+                .setOnClickListener { screenManager.push(GroupRequestScreen(carContext)) }
+                .build())
+        } else {
+            sb.addAction(Action.Builder()
+                .setIcon(icon(R.drawable.car_settings))
+                .setOnClickListener { screenManager.push(CarSettingsScreen(carContext)) }
+                .build())
+        }
         sb.addAction(Action.Builder()
             .setTitle("SOS")
             .setOnClickListener { sosTap() }
             .build())
-        val strip = sb
-            .addAction(Action.Builder()
-                .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.car_exit))
-                    .setTint(androidx.car.app.model.CarColor.RED).build())
-                // 01/12: pergunta antes (o toque sem querer encerrava a rota).
-                .setOnClickListener { screenManager.push(ConfirmExitScreen(carContext)) }
-                .build())
+        val exit = Action.Builder()
+            .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.car_exit))
+                .setTint(androidx.car.app.model.CarColor.RED).build())
+            // 01/12: pergunta antes (o toque sem querer encerrava a rota).
+            .setOnClickListener { screenManager.push(ConfirmExitScreen(carContext)) }
             .build()
+        if (!group) sb.addAction(exit)
+        val strip = sb.build()
         // Zoom do mapa do carro: o motorista escolhe (+/−).
         fun zoom(res: Int, step: Float) = Action.Builder()
             .setIcon(icon(res))
@@ -403,9 +418,11 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                         .setOnClickListener { carMap.recenter() }
                         .build())
                     else addAction(view3d)
-                    addAction(Action.PAN)
+                    // Na expedição o 4º é o "sair" (arrastar fica pela pinça/zoom).
+                    addAction(if (group) exit else Action.PAN)
                 } else if (touch) {
                     addAction(view3d)
+                    if (group) addAction(exit)
                 } else {
                     addAction(zoom(R.drawable.car_zoom_in, 1f))
                     addAction(zoom(R.drawable.car_zoom_out, -1f))

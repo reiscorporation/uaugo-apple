@@ -323,12 +323,13 @@ class CarOverlay(private val ctx: Context) {
         // 12/11: a faixa sobe até o topo da tela (antes começava abaixo da
         // linha dos botões do Android Auto); à direita deixa o espaço da
         // lupa e da porta, que ficam no canto de cima.
-        val rightGap = when {
-            listOn -> panelW
-            panelW > 0 -> maxOf(panelW, dp(170)) // aba fina: lupa e porta ficam por cima
-            else -> maxOf((width - r.right).coerceAtLeast(0), dp(170))
-        }
-        lp.setMargins(r.left + dp(10) + (if (in3d) miniSpace() else 0), dp(10), rightGap + dp(10), 0)
+        // 01/12: faixa de avisos na largura toda da área livre, logo abaixo da
+        // borda de cima que o Android Auto informa (desce quando a barra dele
+        // aparece). Antes reservava 170 dp à direita e, com o cartão de
+        // manobra na esquerda, a faixa ficava espremida e sumia. No 3D deixa
+        // o canto do minimapa (direita).
+        val rightGap = (width - r.right).coerceAtLeast(0) + (if (in3d) miniSpace() else 0)
+        lp.setMargins(r.left + dp(10), r.top + dp(8), rightGap + dp(10), 0)
         v.layoutParams = lp
         placeBottom(r, width)
     }
@@ -361,7 +362,9 @@ class CarOverlay(private val ctx: Context) {
         row.addView(info, LinearLayout.LayoutParams(-2, -1).apply { leftMargin = dp(6) })
         top.addView(row, LinearLayout.LayoutParams(-1, -2))
         top.addView(banner, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-        top.addView(groupBar, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        // 01/12: a barra do grupo fica no lado direito (fora dos cartões de
+        // manobra/chegada e da faixa de avisos), posição em placeBottom.
+        root.addView(groupBar, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
         // 26/11 noite: o aviso vermelho ("Sem internet"...) sobe para cá; ao
         // lado do velocímetro ficava atrás dos botões maiores.
         top.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
@@ -404,7 +407,10 @@ class CarOverlay(private val ctx: Context) {
         }
         fun sideAdd(v: View, w: Int = CAR_SIDE) = side.addView(v, LinearLayout.LayoutParams(dp(w), dp(CAR_SIDE)).apply { topMargin = dp(8) })
         side.addView(musicBar, LinearLayout.LayoutParams(-2, dp(CAR_SIDE)))
-        sideAdd(musicBtn); sideAdd(settingsBtn); sideAdd(compassBtn); sideAdd(viewBtn, 86); sideAdd(requestBtn)
+        sideAdd(musicBtn); sideAdd(settingsBtn); sideAdd(viewBtn, 86); sideAdd(requestBtn)
+        // 01/12: bússola sozinha, na direita, acima do botão de alerta do
+        // Android Auto (pedido do Ricardo, com a seta no print).
+        root.addView(compassBtn, FrameLayout.LayoutParams(dp(CAR_SIDE), dp(CAR_SIDE), Gravity.TOP or Gravity.END))
         sideColumn = side
         bottom.addView(speedBox, LinearLayout.LayoutParams(dp(128), dp(116)))
 
@@ -468,6 +474,23 @@ class CarOverlay(private val ctx: Context) {
             slp.setMargins(0, 0, rightEdge(r, width) + EDGE_R + dp(8), bottomGap + dp(6 + 116 + 2))
             sc.layoutParams = slp
             sc.visibility = View.VISIBLE
+        }
+        // Bússola: acima do ⚠ da coluna do Android Auto (que começa no meio da
+        // altura), encostada à direita como a coluna.
+        (compassBtn.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.gravity = Gravity.TOP or Gravity.END
+            lp.setMargins(0, (root.height / 2 - dp(CAR_SIDE) - dp(30)).coerceAtLeast(dp(90)), dp(10), 0)
+            compassBtn.layoutParams = lp
+        }
+        // Barra do grupo: à direita, logo abaixo da barra de cima do Android
+        // Auto (no 3D, abaixo do minimapa), até ~45% da largura.
+        (groupBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.gravity = Gravity.TOP or Gravity.END
+            // abaixo da faixa de avisos (~70 dp) e, no 3D, do minimapa
+            lp.setMargins(0, r.top + dp(76) + (if (in3d) miniSpace() else 0),
+                rightEdge(r, width) + dp(10), 0)
+            groupBar.layoutParams = lp
+            groupBar.maxWidth = (width * 0.45f).toInt()
         }
     }
 
@@ -660,8 +683,10 @@ class CarOverlay(private val ctx: Context) {
         // player de música (a música é pelo próprio Android Auto).
         // Ficam no mapa (informação do mapa/do grupo): bússola (só no 2D) e,
         // na expedição, Solo/Comboio e Pedidos, acima do velocímetro.
+        // Solo/Comboio e Pedidos da expedição: botões do Android Auto, ao lado
+        // da lupa.
         for (v in listOf(turn, info, alertBtn, radarBtn, view3dBtn, musicBtn, settingsBtn,
-                sosBtn, musicBar)) v.visibility = View.GONE
+                sosBtn, musicBar, requestBtn, viewBtn)) v.visibility = View.GONE
     }
 
     /** Emoji do começo maior que o texto, como no celular. */
