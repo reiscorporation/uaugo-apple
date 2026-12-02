@@ -136,7 +136,11 @@ class Car3DView(context: Context) {
         // 23/11: sem o painel da página (Chegada/manobra), como no celular: a
         // Chegada fica no topo e os passos no painel da direita.
         @Suppress("UNUSED_VARIABLE") val unused = extra
-        view.evaluateJavascript("sim3d.layout({l:$left,r:$right,b:$bottom,t:$top})", null)
+        // 01/12: manobra e chegada são os cartões do Android Auto (coluna da
+        // esquerda): o minimapa vai para o alto da área livre, ao lado deles.
+        val ml = (r.left / d).toInt() + 10
+        val mt = (r.top / d).toInt() + 10
+        view.evaluateJavascript("sim3d.layout({l:$left,r:$right,b:$bottom,t:$top,ml:$ml,mt:$mt})", null)
     }
 
     fun destroy() {

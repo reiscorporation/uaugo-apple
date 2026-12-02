@@ -440,11 +440,16 @@ class CarOverlay(private val ctx: Context) {
         if (narrow) {
             blp.gravity = Gravity.BOTTOM or Gravity.START
             blp.setMargins(r.left + dp(10), 0, 0, EDGE_B)
+            clp.gravity = Gravity.BOTTOM or Gravity.START
             clp.setMargins(r.left + dp(10), 0, 0, EDGE_B + dp(CAR_SOS + 8))
         } else {
             blp.gravity = Gravity.BOTTOM or Gravity.END
             blp.setMargins(0, 0, rightEdge(r, width) + EDGE_R, EDGE_B)
-            clp.setMargins(r.left + dp(10), 0, 0, dp(6))
+            // 01/12: a coluna da esquerda é dos cartões do Android Auto
+            // (manobra/chegada): o velocímetro vai para baixo à direita, junto
+            // da coluna de botões dele (como no Waze).
+            clp.gravity = Gravity.BOTTOM or Gravity.END
+            clp.setMargins(0, 0, rightEdge(r, width) + EDGE_R + dp(6), dp(6))
         }
         b.layoutParams = blp
         c.layoutParams = clp
