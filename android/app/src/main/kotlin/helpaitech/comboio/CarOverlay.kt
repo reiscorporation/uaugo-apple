@@ -342,6 +342,7 @@ class CarOverlay(private val ctx: Context) {
     private val EDGE_R get() = dp(6)
     private val EDGE_B get() = dp(10)
 
+    private var placedGroup = false
     private var speedColumn: View? = null
     private var buttonRow: View? = null
 
@@ -479,7 +480,11 @@ class CarOverlay(private val ctx: Context) {
         // altura), encostada à direita como a coluna.
         (compassBtn.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.gravity = Gravity.TOP or Gravity.END
-            lp.setMargins(0, (root.height / 2 - dp(CAR_SIDE) - dp(30)).coerceAtLeast(dp(90)), dp(10), 0)
+            // Expedição: a coluna do Android Auto tem 4 botões e sobe até o
+            // alto; a bússola fica ao lado esquerdo dela.
+            if (CarState.groupOn) lp.setMargins(0, (root.height / 2 - dp(CAR_SIDE) - dp(30)).coerceAtLeast(dp(90)),
+                rightEdge(r, width) + dp(10), 0)
+            else lp.setMargins(0, (root.height / 2 - dp(CAR_SIDE) - dp(30)).coerceAtLeast(dp(90)), dp(10), 0)
             compassBtn.layoutParams = lp
         }
         // Barra do grupo: à direita, logo abaixo da barra de cima do Android
@@ -657,6 +662,10 @@ class CarOverlay(private val ctx: Context) {
         sosBtn.text = when {
             !armed -> "SOS"
             else -> tx("Tap again\nto send", "Toque novamente\npara enviar")
+        }
+        if (CarState.groupOn != placedGroup) {
+            placedGroup = CarState.groupOn
+            lastArea?.let { placeBottom(it, lastWidth) }
         }
         val g = CarState.groupText
         groupBar.visibility = if (g.isNullOrBlank()) View.GONE else View.VISIBLE
