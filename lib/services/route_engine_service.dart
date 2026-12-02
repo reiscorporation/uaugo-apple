@@ -79,22 +79,6 @@ class RouteEngineService {
   /// A última rota veio do motor próprio (true) ou caiu no Google (false).
   static bool lastUsed = false;
 
-  /// Motor fora de alcance (ex.: no 4G, longe do Wi-Fi do servidor de teste):
-  /// não tenta de novo até esta hora, para não atrasar a rota pelo Google.
-  static DateTime _skipUntil = DateTime(0);
-
-  /// Pergunta rápida (2 s) se o motor responde antes de pedir a rota.
-  static Future<bool> _alive() async {
-    try {
-      final r = await http
-          .get(Uri.parse('$url/status'), headers: _auth)
-          .timeout(const Duration(seconds: 2));
-      return r.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Rota pelos [points] (saída, paradas, destino). null = falhou.
   static Future<RouteResult?> route(
     List<LatLng> points, {
@@ -105,12 +89,10 @@ class RouteEngineService {
     bool alternatives = false,
     List<(double, double)> avoid = const [],
   }) async {
-    if (DateTime.now().isBefore(_skipUntil)) return null;
-    if (!await _alive()) {
-      debugPrint('Motor: sem resposta em 2 s, usando o Google');
-      _skipUntil = DateTime.now().add(const Duration(minutes: 2));
-      return null;
-    }
+    // 02/12: sem o teste de 2 s antes da rota. Ele valia quando o Google era
+    // a reserva; com o motor como única fonte, uma rede lenta deixava o app
+    // 2 min sem rota (nem recálculo). O pedido abaixo espera até 20 s e
+    // tenta de novo uma vez se a rede falhar.
     try {
       final moto = (await ProfileService.load()).style.isMoto;
       final costing = moto ? 'motorcycle' : 'auto';
@@ -140,11 +122,18 @@ class RouteEngineService {
         if (avoid.isNotEmpty) 'exclude_polygons': avoidPolygons(avoid, areaSide),
         if (alternatives && points.length == 2) 'alternates': 2,
       };
-      final res = await http
+      Future<http.Response> send() => http
           .post(Uri.parse('$url/route'),
               headers: {'Content-Type': 'application/json', ..._auth},
               body: jsonEncode(body))
           .timeout(const Duration(seconds: 20));
+      http.Response res;
+      try {
+        res = await send();
+      } catch (e) {
+        debugPrint('Motor: rede falhou ($e), tentando de novo');
+        res = await send();
+      }
       if (res.statusCode != 200) {
         debugPrint('Motor: rota ${res.statusCode}');
         return null;
