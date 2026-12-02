@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 
 import '../brand.dart';
 import '../l10n/i18n.dart';
+import '../services/app_settings.dart' show routeEngineOn;
 import '../services/app_version.dart';
 
 /// Sobre o app: autoria (HelpAITech) e créditos das fontes de dados.
@@ -112,7 +113,13 @@ class AboutScreen extends StatelessWidget {
           // Créditos das fontes de dados (exigidos pelas licenças)
           Text(tr('Dados e serviços'), style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
-          credit(tr('Mapas, rotas e busca de lugares'), tr('Google Maps Platform')),
+          // 02/12: mapa próprio (OpenStreetMap) e, com o motor, rotas também.
+          credit(tr('Mapa'), tr('© OpenMapTiles © colaboradores do OpenStreetMap (ODbL)')),
+          if (routeEngineOn) ...[
+            credit(tr('Rotas'), tr('Motor do UauGo (Valhalla) sobre dados © colaboradores do OpenStreetMap')),
+            credit(tr('Busca de lugares'), tr('Google Maps Platform')),
+          ] else
+            credit(tr('Rotas e busca de lugares'), tr('Google Maps Platform')),
           credit(tr('Radares fixos e limites de velocidade'),
               tr('Projeto Pardal (ODbL) – DNIT, ANTT, DERs, prefeituras e © colaboradores do OpenStreetMap')),
           credit(tr('Trechos de fiscalização por radar portátil'),

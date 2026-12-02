@@ -169,4 +169,12 @@ const en6 = <String, String>{
   'Atenção: em {0}, local onde costuma ter radar móvel': 'Caution: in {0}, a spot where mobile speed cameras are common',
   'Local onde costuma ter radar móvel': 'Spot where mobile speed cameras are common',
   'Conversões': 'Turns',
+  'A rota é calculada pelo motor do UauGo. Aqui você escolhe as preferências usadas na navegação sozinho e nas novas expedições.': 'The route is calculated by the UauGo engine. Here you choose the preferences used in solo navigation and new expeditions.',
+  'A rota de menor tempo': 'The fastest route',
+  'A rota com menos km': 'The route with fewer km',
+  'Busca de lugares': 'Place search',
+  'Rotas e busca de lugares': 'Routes and place search',
+  '© OpenMapTiles © colaboradores do OpenStreetMap (ODbL)': '© OpenMapTiles © OpenStreetMap contributors (ODbL)',
+  'Motor do UauGo (Valhalla) sobre dados © colaboradores do OpenStreetMap': 'UauGo engine (Valhalla) on © OpenStreetMap contributors data',
+  'Escolha os estados por onde vai passar. Os dados ficam no celular e são usados mesmo sem sinal: limites de velocidade, lombadas e postos policiais. A rota calculada antes de sair, a narração e os radares também funcionam sem internet.\n\nO mapa ainda não é baixado aqui: sem sinal, ele mostra as áreas vistas recentemente.': 'Choose the states you will pass through. The data stays on the phone and is used even without signal: speed limits, speed bumps and police stations. The route calculated before leaving, narration and speed cameras also work offline.\n\nThe map is not downloaded here yet: without signal it shows the recently viewed areas.',
 };

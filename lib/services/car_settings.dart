@@ -53,7 +53,8 @@ class CarSettings {
         CarSetting('avoidTolls', tr('Evitar pedágios'), r.avoidTolls),
         CarSetting('avoidHighways', tr('Evitar rodovias'), r.avoidHighways),
         CarSetting('avoidFerries', tr('Evitar balsas'), r.avoidFerries),
-        CarSetting('liveTraffic', tr('Considerar o trânsito do momento'), r.liveTraffic),
+        if (!routeEngineOn)
+          CarSetting('liveTraffic', tr('Considerar o trânsito do momento'), r.liveTraffic),
         CarSetting('avoidRisk', tr('Evitar locais de risco'), r.avoidRisk),
       ]),
       (tr('Mapa'), [

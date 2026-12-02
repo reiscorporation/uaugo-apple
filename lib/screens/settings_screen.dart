@@ -91,7 +91,9 @@ class _OfflineScreenState extends State<_OfflineScreen> {
             ? const Center(child: CircularProgressIndicator())
             : ListView(padding: const EdgeInsets.all(16), children: [
                 Text(
-                    tr('Escolha os estados por onde vai passar. Os dados ficam no celular e são usados mesmo sem sinal: limites de velocidade, lombadas e postos policiais. A rota calculada antes de sair, a narração e os radares também funcionam sem internet.\n\nO mapa do Google não pode ser baixado (regra do Google): sem sinal, ele mostra só as áreas vistas recentemente.')),
+                    tr(routeEngineOn
+                        ? 'Escolha os estados por onde vai passar. Os dados ficam no celular e são usados mesmo sem sinal: limites de velocidade, lombadas e postos policiais. A rota calculada antes de sair, a narração e os radares também funcionam sem internet.\n\nO mapa ainda não é baixado aqui: sem sinal, ele mostra as áreas vistas recentemente.'
+                        : 'Escolha os estados por onde vai passar. Os dados ficam no celular e são usados mesmo sem sinal: limites de velocidade, lombadas e postos policiais. A rota calculada antes de sair, a narração e os radares também funcionam sem internet.\n\nO mapa do Google não pode ser baixado (regra do Google): sem sinal, ele mostra só as áreas vistas recentemente.')),
                 const SizedBox(height: 16),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   for (final uf in _ufs)
@@ -813,7 +815,9 @@ class SettingsScreen extends StatelessWidget {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-                tr('A rota é calculada pelo Google Maps. Aqui você escolhe as preferências usadas na navegação sozinho e nas novas expedições.')),
+                tr(routeEngineOn
+                    ? 'A rota é calculada pelo motor do UauGo. Aqui você escolhe as preferências usadas na navegação sozinho e nas novas expedições.'
+                    : 'A rota é calculada pelo Google Maps. Aqui você escolhe as preferências usadas na navegação sozinho e nas novas expedições.')),
           ),
           ValueListenableBuilder<RoutePrefs>(
             valueListenable: s.route,
@@ -849,7 +853,8 @@ class SettingsScreen extends StatelessWidget {
                 value: r.avoidFerries,
                 onChanged: (v) => s.setRoute(r.copyWith(avoidFerries: v)),
               ),
-              SwitchListTile(
+              // Com o motor próprio ainda não há trânsito ao vivo (02/12).
+              if (!routeEngineOn) SwitchListTile(
                 secondary: const Icon(Icons.traffic),
                 title: Text(tr('Considerar o trânsito do momento')),
                 subtitle: Text(

@@ -169,4 +169,12 @@ const es6 = <String, String>{
   'Atenção: em {0}, local onde costuma ter radar móvel': 'Atención: en {0}, lugar donde suele haber radar móvil',
   'Local onde costuma ter radar móvel': 'Lugar donde suele haber radar móvil',
   'Conversões': 'Giros',
+  'A rota é calculada pelo motor do UauGo. Aqui você escolhe as preferências usadas na navegação sozinho e nas novas expedições.': 'La ruta la calcula el motor de UauGo. Aquí eliges las preferencias usadas en la navegación solo y en las nuevas expediciones.',
+  'A rota de menor tempo': 'La ruta más rápida',
+  'A rota com menos km': 'La ruta con menos km',
+  'Busca de lugares': 'Búsqueda de lugares',
+  'Rotas e busca de lugares': 'Rutas y búsqueda de lugares',
+  '© OpenMapTiles © colaboradores do OpenStreetMap (ODbL)': '© OpenMapTiles © colaboradores de OpenStreetMap (ODbL)',
+  'Motor do UauGo (Valhalla) sobre dados © colaboradores do OpenStreetMap': 'Motor de UauGo (Valhalla) con datos © colaboradores de OpenStreetMap',
+  'Escolha os estados por onde vai passar. Os dados ficam no celular e são usados mesmo sem sinal: limites de velocidade, lombadas e postos policiais. A rota calculada antes de sair, a narração e os radares também funcionam sem internet.\n\nO mapa ainda não é baixado aqui: sem sinal, ele mostra as áreas vistas recentemente.': 'Elige los estados por donde vas a pasar. Los datos quedan en el celular y se usan incluso sin señal: límites de velocidad, reductores y puestos policiales. La ruta calculada antes de salir, la narración y los radares también funcionan sin internet.\n\nEl mapa aún no se descarga aquí: sin señal, muestra las áreas vistas recientemente.',
 };
