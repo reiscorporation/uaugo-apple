@@ -637,7 +637,17 @@ class CarMapView(private val context: Context) {
         view3d?.let { v ->
             overlay?.let { o -> v.setControls(o.speedRect(), o.buttonsRect()) }
         }
-        if (view3d != null) { meView?.visibility = android.view.View.GONE; return } // mapa pausado: a cena 3D cobre a tela
+        if (view3d != null) {
+            if (debuggable) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastLogAt > 2000) {
+                    lastLogAt = now
+                    android.util.Log.d("UauGoCarPos", "3D area=$visible velocimetro=${overlay?.speedRect()} " +
+                        "raiz=${overlay?.root?.width}x${overlay?.root?.height} w=$width")
+                }
+            }
+            meView?.visibility = android.view.View.GONE; return
+        } // mapa pausado: a cena 3D cobre a tela
         drawPois(g)
         drawHazards(g)
         drawMembers(g)
@@ -876,14 +886,14 @@ class CarMapView(private val context: Context) {
         android.util.Log.d("UauGoCarPos", "src=${if (fromDart) "celular" else "gps-carro"} " +
             "onRoute=${CarState.onRoute} snapped=$snapped desvio=${Math.hypot(dx, dy).toInt()}m " +
             "rota=${CarState.route.size}pts area=$visible mapaDesenha=${onMap?.x},${onMap?.y} icone=$icon inicioLinha=${lineStart?.x},${lineStart?.y} " +
-            "mapView=${mapView?.width}x${mapView?.height} sentido=${CarState.bearing.toInt()} camera=${shownBearing.toInt()}")
+            "mapView=${mapView?.width}x${mapView?.height} sentido=${CarState.bearing.toInt()} camera=${shownBearing.toInt()} " +
+            "velocimetro=${overlay?.speedRect()} raiz=${overlay?.root?.width}x${overlay?.root?.height} v3d=${view3d != null}")
     }
 
     /** Área estreita (tela dividida do Android Auto): o velocímetro, o
      *  aviso de radar e os botões ocupam a coluna da esquerda e cobriam o
      *  veículo (painel, 16/11). Empurra o centro para a direita deles. */
-    private fun extraLeft(r: Rect): Int =
-        if (r.width() < 560) (r.width() * 0.30f).toInt() else 0
+    private fun extraLeft(r: Rect): Int = 0 // 01/12: sem botões do UauGo à esquerda
 
     /** Quanto o centro (e o veículo) desce na área livre. 17/11: como no
      *  Google Maps do carro, o veículo fica perto de baixo e a estrada à

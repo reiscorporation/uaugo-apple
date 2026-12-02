@@ -1960,7 +1960,8 @@ window.sim3d = {
     document.getElementById('cockpit').style.bottom = (d.ib || 0) + 'px';
     // 23/11: sempre no canto de cima à esquerda (deitado ficava no meio da
     // estrada, à direita da coluna do velocímetro).
-    mini.style.left = (d.ml != null ? d.ml : 10) + 'px';
+    if (d.mr != null) { mini.style.left = 'auto'; mini.style.right = d.mr + 'px'; }
+    else { mini.style.right = ''; mini.style.left = (d.ml != null ? d.ml : 10) + 'px'; }
     // avisos do app no topo (radar, metade do trajeto...): desce para baixo deles
     // 25/11: só quando o aviso fica por cima dele. Deitado, a faixa vai no
     // meio e o minimapa descia à toa, por cima do velocímetro.

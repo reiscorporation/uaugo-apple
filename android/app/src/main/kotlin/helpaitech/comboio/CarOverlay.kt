@@ -434,7 +434,15 @@ class CarOverlay(private val ctx: Context) {
         // 26/11 noite: SEM animação (TransitionManager). Com o celular travado
         // não há vsync, a transição nunca termina e o layout da tela do carro
         // fica congelado (sumiam os próximos passos no 2D e no 3D).
-        val narrow = r.width() < 560 // mesmo critério do extraLeft do mapa
+        // 01/12: com rota o Android Auto reserva a coluna da esquerda para os
+        // cartões de manobra/chegada e a área livre fica estreita; não é tela
+        // dividida (o velocímetro ia para o meio). Sem os botões do UauGo no
+        // mapa, vale sempre o arranjo largo.
+        val narrow = false
+        // 01/12: respeita a borda de baixo da área livre (tela dividida com
+        // o Spotify: a barra de chegada do Android Auto fica embaixo e cobria
+        // o velocímetro).
+        val bottomGap = (root.height - r.bottom).coerceAtLeast(0)
         val blp = b.layoutParams as FrameLayout.LayoutParams
         val clp = c.layoutParams as FrameLayout.LayoutParams
         if (narrow) {
@@ -449,16 +457,17 @@ class CarOverlay(private val ctx: Context) {
             // (manobra/chegada): o velocímetro vai para baixo à direita, junto
             // da coluna de botões dele (como no Waze).
             clp.gravity = Gravity.BOTTOM or Gravity.END
-            clp.setMargins(0, 0, rightEdge(r, width) + EDGE_R + dp(6), dp(6))
+            clp.setMargins(0, 0, rightEdge(r, width) + EDGE_R + dp(6), bottomGap + dp(6))
         }
         b.layoutParams = blp
         c.layoutParams = clp
         sideColumn?.let { sc ->
             val slp = sc.layoutParams as FrameLayout.LayoutParams
             slp.gravity = Gravity.BOTTOM or Gravity.END
-            slp.setMargins(0, 0, rightEdge(r, width) + EDGE_R + dp(8), EDGE_B + dp(CAR_SOS + 4))
+            // Acima do velocímetro (caixa de 116 dp), alinhada à direita dele.
+            slp.setMargins(0, 0, rightEdge(r, width) + EDGE_R + dp(8), bottomGap + dp(6 + 116 + 2))
             sc.layoutParams = slp
-            sc.visibility = if (narrow) View.GONE else View.VISIBLE
+            sc.visibility = View.VISIBLE
         }
     }
 
@@ -649,8 +658,10 @@ class CarOverlay(private val ctx: Context) {
         // manobra e a chegada vão nos componentes do Android Auto e os botões
         // (alerta, radar, 3D, SOS, configurações) na barra dele; sem o mini
         // player de música (a música é pelo próprio Android Auto).
+        // Ficam no mapa (informação do mapa/do grupo): bússola (só no 2D) e,
+        // na expedição, Solo/Comboio e Pedidos, acima do velocímetro.
         for (v in listOf(turn, info, alertBtn, radarBtn, view3dBtn, musicBtn, settingsBtn,
-                sosBtn, compassBtn, musicBar)) v.visibility = View.GONE
+                sosBtn, musicBar)) v.visibility = View.GONE
     }
 
     /** Emoji do começo maior que o texto, como no celular. */

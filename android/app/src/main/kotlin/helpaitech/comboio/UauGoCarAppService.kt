@@ -413,6 +413,9 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             }
             .build()
         val b = NavigationTemplate.Builder().setActionStrip(strip).setMapActionStrip(mapStrip)
+            // Cartão da manobra branco (pedido do Ricardo, 01/12: letra preta
+            // em fundo branco); o Android Auto escolhe a cor da letra.
+            .setBackgroundColor(androidx.car.app.model.CarColor.createCustom(Color.WHITE, Color.WHITE))
         // Manobra e chegada nos componentes do Android Auto (antes desenhadas
         // no mapa: aviso da Play de 25/11).
         CarState.nav?.let { n ->
