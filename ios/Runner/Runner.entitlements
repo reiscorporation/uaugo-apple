@@ -10,5 +10,7 @@
 	<string>production</string>
 	<key>aps-environment</key>
 	<string>production</string>
+	<key>com.apple.developer.carplay-maps</key>
+	<true/>
 </dict>
 </plist>
