@@ -11,7 +11,8 @@
 #      profiles > Fetch profiles: trazer o "UauGo App Store".
 #   3. ios-testflight: compila e manda para o TestFlight.
 #
-# Como a versão da Play: sem dart-defines (rotas do Google).
+# Rotas: motor próprio quando o disparo manda ROUTE_ENGINE/ROUTE_ENGINE_KEY
+# (02/12); sem elas, Google. Mapa: próprio (MapLibre) desde 02/12.
 workflows:
   ios-preparar:
     name: UauGo iOS - preparar (1 vez)
@@ -170,7 +171,15 @@ workflows:
       - name: Compilar IPA
         script: |
           # BUILD_NUMBER = contador de compilações do Codemagic (sempre sobe)
-          flutter build ipa --release \
+          # 02/12: motor próprio (rotas sem Google). Endereço e chave vêm no
+          # disparo da compilação (variáveis ROUTE_ENGINE e ROUTE_ENGINE_KEY),
+          # nunca no repositório. Sem elas, rotas do Google como antes.
+          MOTOR=""
+          if [ -n "$ROUTE_ENGINE" ] && [ -n "$ROUTE_ENGINE_KEY" ]; then
+            MOTOR="--dart-define=ROUTE_ENGINE=$ROUTE_ENGINE --dart-define=ROUTE_ENGINE_KEY=$ROUTE_ENGINE_KEY"
+            echo "Motor próprio ligado"
+          fi
+          flutter build ipa --release $MOTOR \
             --build-number=$BUILD_NUMBER \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:

@@ -17,7 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:image/image.dart' as im;
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../map/uau_map.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -132,7 +132,7 @@ String buildGpx(TripRecord t) {
 
 /// Gera a imagem, salva na galeria e abre o compartilhar.
 Future<void> shareTrip(BuildContext context, TripRecord t,
-    GoogleMapController? map) async {
+    UauMapController? map) async {
   final messenger = ScaffoldMessenger.of(context);
   Uint8List? png;
   try {
@@ -183,7 +183,7 @@ Uint8List _toJpeg(Uint8List png) {
 /// GIF da viagem: o caminho feito sendo percorrido bem acelerado (50x o
 /// tempo em movimento, 3 a 12 s) sobre o mapa que está na tela, com o logo
 /// e o nome da viagem embaixo. null se o mapa não estiver pronto.
-Future<Uint8List?> buildRouteGif(TripRecord t, GoogleMapController? map,
+Future<Uint8List?> buildRouteGif(TripRecord t, UauMapController? map,
     {double devicePixelRatio = 1}) async {
   if (map == null) return null;
   final track = decodePolyline(t.trackPolyline);
@@ -272,7 +272,7 @@ Future<Uint8List?> buildRouteGif(TripRecord t, GoogleMapController? map,
 
 /// Gera o GIF, salva na galeria e abre o compartilhar.
 Future<void> shareRouteGif(BuildContext context, TripRecord t,
-    GoogleMapController? map) async {
+    UauMapController? map) async {
   final messenger = ScaffoldMessenger.of(context);
   final dpr = MediaQuery.of(context).devicePixelRatio;
   messenger.showSnackBar(SnackBar(

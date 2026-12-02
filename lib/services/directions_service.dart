@@ -89,6 +89,9 @@ class DirectionsService {
   static Future<
       (List<(double, double)>, List<TrafficInterval>, int, int)?> routeTraffic(
       List<LatLng> points) async {
+    // 02/12: com o motor próprio o app não usa mais o Google (decisão do
+    // Ricardo: nada pago). Sem trânsito por enquanto: a rota fica azul.
+    if (RouteEngineService.enabled) return null;
     try {
       final prefs = AppSettings.instance.route.value;
       final res = await _fn.httpsCallable('routeTraffic').call({
@@ -254,8 +257,25 @@ class DirectionsService {
     List<(double, double)> avoid = const [],
     bool alternatives = false,
   }) async {
-    // Motor próprio primeiro; se falhar, segue pelo Google. Ainda pelo
-    // Google: evitar pedágio (no mapa aberto a rodovia inteira é pedágio).
+    // 02/12: com o motor próprio, só ele (nada do Google, nem de reserva).
+    // Se o desvio das áreas de risco não achar caminho, tenta sem o desvio.
+    if (RouteEngineService.enabled) {
+      final prefs = AppSettings.instance.route.value;
+      Future<RouteResult?> go(List<(double, double)> av) => RouteEngineService.route(points,
+          avoidTolls: avoidTolls,
+          avoidHighways: avoidHighways,
+          avoidFerries: prefs.avoidFerries,
+          shortest: prefs.preference == RoutePreference.shortest,
+          alternatives: alternatives,
+          avoid: avoidAreasFor(points, av));
+      var r = await go(avoid);
+      if (r == null && avoid.isNotEmpty) r = await go(const []);
+      if (r == null) return null;
+      if (risks.isEmpty) return r;
+      return RouteResult(r.polyline, r.legs, r.legSteps,
+          countRisks(decodePolyline(r.polyline), risks), r.hasToll, r.summary,
+          r.alternatives);
+    }
     if (RouteEngineService.enabled && !skipEngine && !avoidTolls) {
       final prefs = AppSettings.instance.route.value;
       final r = await RouteEngineService.route(points,

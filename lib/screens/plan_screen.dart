@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../map/uau_map.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -66,7 +67,7 @@ class PlanScreen extends StatefulWidget {
 class _PlanScreenState extends State<PlanScreen> {
   final _svc = ExpeditionService.instance;
   final List<StreamSubscription> _subs = [];
-  GoogleMapController? _map;
+  UauMapController? _map;
 
   Expedition? _exp;
   List<Stop> _stops = [];
@@ -813,7 +814,7 @@ class _PlanScreenState extends State<PlanScreen> {
           // Altura do mapa: arraste a alça (abaixo) para aumentar ou diminuir.
           height: MediaQuery.of(context).size.height * _mapFrac,
           child: Stack(children: [
-            GoogleMap(
+            UauMap(
               initialCameraPosition: const CameraPosition(
                   target: LatLng(-15.78, -47.93), zoom: 4),
               zoomControlsEnabled: false,

@@ -34,6 +34,7 @@ import '../logic/osm_hours.dart';
 import '../models/expedition.dart';
 import '../services/na_rota_service.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../map/uau_map.dart';
 
 import '../widgets/emoji_marker.dart';
 import '../widgets/open_status_text.dart';
@@ -84,7 +85,7 @@ class _NaRotaScreenState extends State<NaRotaScreen>
     });
 
   // ---- mapa integrado
-  GoogleMapController? _map;
+  UauMapController? _map;
   Set<Marker> _marcas = {};
   List<Object> _itensMapa = const [];
   Object? _mapaFuture;
@@ -351,7 +352,7 @@ class _NaRotaScreenState extends State<NaRotaScreen>
         SizedBox(
           height: area * _fracMapa,
           child: Stack(children: [
-            GoogleMap(
+            UauMap(
               initialCameraPosition:
                   CameraPosition(target: LatLng(widget.lat, widget.lng), zoom: 11),
               markers: _marcas,

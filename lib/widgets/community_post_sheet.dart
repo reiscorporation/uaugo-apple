@@ -12,7 +12,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../map/uau_map.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/i18n.dart';
@@ -23,7 +23,7 @@ import '../services/community_routes_service.dart';
 import 'trip_share.dart';
 
 Future<void> showCommunityPostSheet(
-    BuildContext context, TripRecord trip, GoogleMapController? map) {
+    BuildContext context, TripRecord trip, UauMapController? map) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -33,7 +33,7 @@ Future<void> showCommunityPostSheet(
 
 class _CommunityPostSheet extends StatefulWidget {
   final TripRecord trip;
-  final GoogleMapController? map;
+  final UauMapController? map;
   const _CommunityPostSheet({required this.trip, required this.map});
 
   @override

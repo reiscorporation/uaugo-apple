@@ -16,6 +16,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../screens/na_rota_screen.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../map/uau_map.dart';
 
 import '../logic/best_order.dart';
 import '../logic/costs.dart';
@@ -444,7 +445,7 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
 
   // ---- Mapa da prévia (rota escolhida em azul, as outras em cinza)
 
-  GoogleMapController? _map;
+  UauMapController? _map;
 
   /// Fração da tela ocupada pelo painel (para o mapa não esconder a rota).
   double _sheetFrac = 0.6;
@@ -754,7 +755,7 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _fitRoute());
     return Stack(children: [
       Positioned.fill(
-        child: GoogleMap(
+        child: UauMap(
           initialCameraPosition: CameraPosition(
               target: LatLng(_points.first.lat, _points.first.lng), zoom: 9),
           onMapCreated: (c) {

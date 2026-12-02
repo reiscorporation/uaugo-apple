@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../map/uau_map.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -385,7 +386,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Escutas do Firestore da expedição (param com o app fora da tela).
   final List<StreamSubscription> _fireSubs = [];
-  GoogleMapController? _map;
+  UauMapController? _map;
   Timer? _ticker;
 
   Expedition? _exp;
@@ -6005,7 +6006,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             _touchStart = null;
             _armAutoRecenter();
           },
-          child: GoogleMap(
+          child: UauMap(
           initialCameraPosition: const CameraPosition(
               target: LatLng(-15.78, -47.93), zoom: 4), // Brasil
           myLocationEnabled: false, // usamos o marcador da moto
@@ -6027,7 +6028,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           trafficEnabled: false,
           buildingsEnabled: !_saving && !AppSettings.instance.lightMode,
           // Mapa escuro à noite (ou sempre, conforme Configurações).
-          style: _darkMap ? darkMapStyle : lightMapStyle,
+          dark: _darkMap,
           // Mantém o logo do Google acima da barra de navegação.
           padding: EdgeInsets.only(
               top: _soloPadTop(_mapH, MediaQuery.of(context).viewPadding.bottom),

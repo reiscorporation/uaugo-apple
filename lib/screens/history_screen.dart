@@ -12,6 +12,7 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../map/uau_map.dart';
 
 import '../logic/geo.dart';
 import '../logic/itinerary.dart';
@@ -116,7 +117,7 @@ class _TripDetail extends StatelessWidget {
   final String userName;
 
   /// Mapa da tela (para a foto do trajeto ao compartilhar).
-  final _map = ValueNotifier<GoogleMapController?>(null);
+  final _map = ValueNotifier<UauMapController?>(null);
 
   /// Recalcula a rota pelas mesmas paradas e abre a simulação.
   Future<void> _simulate(BuildContext context) async {
@@ -256,7 +257,7 @@ class _TripDetail extends StatelessWidget {
         child: Column(children: [
           SizedBox(
             height: MediaQuery.of(context).size.height * 0.45,
-            child: GoogleMap(
+            child: UauMap(
               initialCameraPosition: CameraPosition(
                   target:
                       all.isNotEmpty ? all.first : const LatLng(-15.78, -47.93),
