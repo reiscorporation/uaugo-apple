@@ -1013,6 +1013,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Nova posição do GPS (ou da simulação): tudo que depende da posição
   /// acontece aqui, nesta ordem. Veja docs/ARQUITETURA.md, seção 4.
   void _onPosition(Position p) {
+    // 02/12: leitura absurda (erro de quilômetros: GPS dentro de casa deu
+    // um ponto no oceano a 17 km de altitude): descarta, sempre. Antes, sem
+    // posição anterior, ela virava a posição e a rota nem era calculada.
+    if (_sim == null && (p.accuracy > 5000 || p.altitude > 9000)) return;
     if (_sim == null) LiveSos.push(p);
     // Leitura ruim com o veículo parado (local coberto): a posição anda
     // sozinha e inventa velocidade. Mantém o último lugar e mostra 0.

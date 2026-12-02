@@ -1960,13 +1960,17 @@ window.sim3d = {
     document.getElementById('cockpit').style.bottom = (d.ib || 0) + 'px';
     // 23/11: sempre no canto de cima à esquerda (deitado ficava no meio da
     // estrada, à direita da coluna do velocímetro).
-    if (d.mr != null) { mini.style.left = 'auto'; mini.style.right = d.mr + 'px'; }
+    // 02/12: no carro vale a posição mandada pelo próprio carro (mr/mt); o
+    // layout do celular também chega aqui (sem mr) e desfazia a do carro.
+    if (d.mr != null) carMini = { mr: d.mr, mt: d.mt };
+    const cm = CAR ? carMini : null;
+    if (cm) { mini.style.left = 'auto'; mini.style.right = cm.mr + 'px'; }
     else { mini.style.right = ''; mini.style.left = (d.ml != null ? d.ml : 10) + 'px'; }
     // avisos do app no topo (radar, metade do trajeto...): desce para baixo deles
     // 25/11: só quando o aviso fica por cima dele. Deitado, a faixa vai no
     // meio e o minimapa descia à toa, por cima do velocímetro.
     const miniHit = d.tl == null || (d.tl < 10 + miniSize().d + 6 && d.tr > 10);
-    mini.style.top = (d.mt != null ? d.mt : (miniHit ? Math.max(10, (d.t || 0) + 8) : 10)) + 'px';
+    mini.style.top = (cm ? cm.mt : (miniHit ? Math.max(10, (d.t || 0) + 8) : 10)) + 'px';
     document.getElementById('say').style.top = Math.max(10, (d.t || 0) + 8) + 'px';
     // Carro: Chegada no canto de baixo (entre o velocímetro e os botões) e a
     // manobra na largura dos botões, logo acima deles (17/11).
@@ -2106,6 +2110,7 @@ let viewW = 0, viewH = 0;
 // página mudar de tamanho; refazer aqui põe o minimapa no lugar certo
 // (antes ficava atrás dos botões de zoom até chegar um aviso, 13/11)
 let lastLayout = null;
+let carMini = null; // posição do minimapa mandada pelo carro (Android Auto)
 function resize() {
   const w = innerWidth, h = innerHeight;
   if (!w || !h) return;

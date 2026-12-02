@@ -656,7 +656,9 @@ class CarOverlay(private val ctx: Context) {
         // Sozinho, o SOS abre os telefones de emergência no carro.
         sosBtn.visibility = View.VISIBLE
         // Bússola só no mapa, como no celular (no 3D não faz sentido).
-        compassBtn.visibility = if (hud3d) View.GONE else View.VISIBLE
+        // 02/12: a bússola é botão do Android Auto; desenhada só na expedição
+        // (lá a coluna dele já tem 4 botões).
+        compassBtn.visibility = if (hud3d || !CarState.groupOn) View.GONE else View.VISIBLE
         val armed = CarState.sosArmed
         sosBtn.textSize = if (armed) 14f else 21f
         sosBtn.text = when {

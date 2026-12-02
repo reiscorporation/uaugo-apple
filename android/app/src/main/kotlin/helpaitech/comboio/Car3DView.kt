@@ -140,8 +140,12 @@ class Car3DView(context: Context) {
         // esquerda): o minimapa vai para o alto da área livre, ao lado deles.
         // Canto de cima à direita da área livre (desce/encosta quando os
         // botões do Android Auto aparecem); a esquerda é dos cartões.
-        val mr = ((view.width - r.right) / d).toInt() + 10
-        val mt = (r.top / d).toInt() + 10
+        // 02/12: posição fixa fora da barra de cima e da coluna do Android
+        // Auto mesmo quando elas aparecem (a página só aplicava o 1º layout
+        // e o minimapa ficava por baixo do SOS/sair).
+        val bar = (88 * d).toInt()
+        val mr = (maxOf(view.width - r.right, bar) / d).toInt() + 10
+        val mt = (maxOf(r.top, bar) / d).toInt() + 10
         view.evaluateJavascript("sim3d.layout({l:$left,r:$right,b:$bottom,t:$top,mr:$mr,mt:$mt})", null)
     }
 

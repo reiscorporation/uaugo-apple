@@ -168,6 +168,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     // (Dart) está mandando a posição, ela tem prioridade.
     private val gps = LocationListener { loc: Location ->
         if (System.currentTimeMillis() - CarState.lastDartUpdate < 3000) return@LocationListener
+        // 02/12: leitura absurda (km de erro / altitude de avião): descarta.
+        if (loc.accuracy > 5000f || (loc.hasAltitude() && loc.altitude > 9000.0)) return@LocationListener
         // Navegando: em cima da rota (como a posição que o celular manda);
         // o GPS cru deixava o veículo ao lado da estrada (14/11).
         val snap = if (CarState.route.size >= 2) CarState.snapToRoute(loc.latitude, loc.longitude, 50.0) else null
@@ -375,9 +377,15 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             .build()
         // Estrada em 3D: mapa <-> 3D sempre ("nas saídas" oculto por enquanto).
         val view3d = Action.Builder()
-            .setIcon(icon(if (CarState.mode3d == 2) R.drawable.car_map else R.drawable.car_3d_text))
+            .setIcon(icon(if (CarState.mode3d == 2 && CarState.route.size >= 2 && CarState.nav != null)
+                R.drawable.car_map else R.drawable.car_3d_text))
             .setOnClickListener {
-                setMode3d(if (CarState.mode3d == 2) 0 else 2)
+                val shown3d = CarState.mode3d == 2 && CarState.route.size >= 2 && CarState.nav != null
+                setMode3d(if (shown3d) 0 else 2)
+                if (!shown3d && (CarState.route.size < 2 || CarState.nav == null)) {
+                    toast(tx("3D opens when navigating", "O 3D abre ao navegar", "El 3D se abre al navegar"))
+                    return@setOnClickListener
+                }
                 toast(when (CarState.mode3d) {
                     0 -> tx("Map view", "Só mapa")
                     1 -> tx("3D at exits", "3D nas saídas")
@@ -403,6 +411,13 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         // ao veículo, arrastando) e arrastar. Zoom: pinça; sem toque, +/-.
         val mapStrip = ActionStrip.Builder()
             .apply {
+                // 02/12 (Ricardo): bússola junto dos botões do Android Auto, no
+                // lugar do ✋ (arrastar segue pelo dedo e pinça). Só no mapa e
+                // fora da expedição (lá o 4º é o "sair").
+                if (touch && !in3d && !group) addAction(Action.Builder()
+                    .setIcon(icon(R.drawable.car_compass))
+                    .setOnClickListener { toggleNorthUp() }
+                    .build())
                 addAction(Action.Builder()
                     .setIcon(icon(R.drawable.car_alert))
                     .setOnClickListener { openAlerts() }
@@ -420,8 +435,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                         .setOnClickListener { carMap.recenter() }
                         .build())
                     else addAction(view3d)
-                    // Na expedição o 4º é o "sair" (arrastar fica pela pinça/zoom).
-                    addAction(if (group) exit else Action.PAN)
+                    // Na expedição o 4º é o "sair"; fora dela, a bússola (acima).
+                    if (group) addAction(exit)
                 } else if (touch) {
                     addAction(view3d)
                     if (group) addAction(exit)

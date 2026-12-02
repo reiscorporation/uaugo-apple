@@ -519,6 +519,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // carro) o Android não entrega a posição atual.
       for (final p in [await Geolocator.getLastKnownPosition(), LocationService.last]) {
         if (p != null &&
+            p.accuracy <= 5000 && p.altitude <= 9000 && // 02/12: leitura absurda
             DateTime.now().difference(p.timestamp).inMinutes < 2 &&
             (me == null || p.timestamp.isAfter(me.timestamp))) {
           me = p;
@@ -532,6 +533,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 const LocationSettings(timeLimit: Duration(seconds: 10)));
       } catch (_) {
         me = await Geolocator.getLastKnownPosition() ?? LocationService.last;
+      }
+      // GPS com erro de quilômetros (dentro de casa): tenta pela rede.
+      if (me != null && (me.accuracy > 5000 || me.altitude > 9000)) {
+        try {
+          me = await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(
+                  accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 8)));
+        } catch (_) {}
+        if (me != null && me.accuracy > 5000) me = null;
       }
     }
     if (mounted) setState(() => _busy = false);
