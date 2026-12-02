@@ -9,6 +9,7 @@
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:geolocator/geolocator.dart';
 import 'na_rota_screen.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -537,9 +538,16 @@ class _HomeScreenState extends State<HomeScreen> {
       // GPS com erro de quilômetros (dentro de casa): tenta pela rede.
       if (me != null && (me.accuracy > 5000 || me.altitude > 9000)) {
         try {
+          // Pela rede (LocationManager direto): o "fused" do Android fica
+          // preso na leitura ruim do GPS.
           me = await Geolocator.getCurrentPosition(
-              locationSettings: const LocationSettings(
-                  accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 8)));
+              locationSettings: defaultTargetPlatform == TargetPlatform.android
+                  ? AndroidSettings(
+                      accuracy: LocationAccuracy.low,
+                      forceLocationManager: true,
+                      timeLimit: const Duration(seconds: 8))
+                  : const LocationSettings(
+                      accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 8)));
         } catch (_) {}
         if (me != null && me.accuracy > 5000) me = null;
       }
