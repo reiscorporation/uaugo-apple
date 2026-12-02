@@ -1504,7 +1504,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _announceRadar(
         kind: 'radar',
         emoji: '🚔',
-        text: s.isPrf
+        text: s.isZone
+            ? tr('Local onde costuma ter radar móvel')
+            : s.isPrf
             ? tr('Trecho com radar portátil da PRF · BR-{0} km {1}–{2}', [s.br, s.kmFrom.round(), s.kmTo.round()])
             : tr('Trecho com radar portátil ({0}) · {1} km {2}–{3}', [s.org, s.roadLabel, s.kmFrom.round(), s.kmTo.round()]),
         speech: prfStretchSpeech(s, n.meters),

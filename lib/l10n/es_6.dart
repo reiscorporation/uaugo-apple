@@ -165,4 +165,7 @@ const es6 = <String, String>{
   'Radar de semáforo': 'Radar de semáforo',
   'Radar de trecho': 'Radar de tramo',
   'Radar de velocidade': 'Radar de velocidad',
+  'Atenção: aqui costuma ter radar móvel': 'Atención: aquí suele haber radar móvil',
+  'Atenção: em {0}, local onde costuma ter radar móvel': 'Atención: en {0}, lugar donde suele haber radar móvil',
+  'Local onde costuma ter radar móvel': 'Lugar donde suele haber radar móvil',
 };

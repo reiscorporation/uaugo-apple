@@ -31,7 +31,7 @@ const { getMessaging } = require("firebase-admin/messaging");
 const { getStorage } = require("firebase-admin/storage");
 
 const zlib = require("zlib");
-const { buildRadarData } = require("./radars");
+const { buildRadarData, encodePolyline } = require("./radars");
 const { buildSpeedLimits } = require("./speedlimits");
 const { buildPois } = require("./pois");
 const { buildTolls, boothsFromPois } = require("./tolls");
@@ -468,6 +468,17 @@ exports.onHazardStats = onDocumentWritten(
     const before = event.data?.before?.exists ? event.data.before.data() : null;
     const after = event.data?.after?.exists ? event.data.after.data() : null;
     if (!after) return; // apagado pelo TTL: nada a somar
+    // 01/12: histórico dos radares móveis marcados (o alerta some pelo TTL):
+    // base das "zonas habituais de radar móvel" (mobileZones). Só o servidor
+    // lê e grava (sem regra para o app).
+    if (!before && after.type === "radar" && isFinite(after.lat) && isFinite(after.lng)) {
+      await db.collection("radarHistory").add({
+        lat: after.lat, lng: after.lng,
+        hd: isFinite(after.hd) ? after.hd : -1,
+        uid: after.createdBy || "",
+        at: FieldValue.serverTimestamp(),
+      }).catch((e) => console.log(`radarHistory: ${e.message}`));
+    }
     const d = gold.statsDelta(before, after);
     if (!d.uid || (!d.created && !d.confirmed && !d.removed)) return;
     await db.doc(`userStats/${d.uid}`).set({
@@ -553,6 +564,57 @@ async function communityRadars() {
 }
 
 /**
+ * Zonas habituais de radar móvel (01/12, pedido do Ricardo, como o
+ * Radarbot): pontos onde pilotos marcaram radar móvel em pelo menos 3 dias
+ * diferentes (de pelo menos 2 pessoas) nos últimos 180 dias, no mesmo
+ * sentido. Vão no arquivo de radares como trechos do "UauGo" (o app avisa
+ * igual aos trechos de radar portátil). Cada zona: ~600 m na direção.
+ */
+async function mobileZones() {
+  try {
+    const since = Timestamp.fromMillis(Date.now() - 180 * 24 * 3600 * 1000);
+    const snap = await db.collection("radarHistory").where("at", ">=", since).get();
+    const cells = new Map();
+    for (const doc of snap.docs) {
+      const r = doc.data();
+      if (!isFinite(r.lat) || !isFinite(r.lng)) continue;
+      const dir = isFinite(r.hd) && r.hd >= 0 ? Math.round(r.hd / 45) % 8 : -1;
+      const key = `${Math.round(r.lat * 300)}_${Math.round(r.lng * 300)}_${dir}`;
+      const c = cells.get(key) || { lat: 0, lng: 0, n: 0, days: new Set(), users: new Set(), hd: [] };
+      c.lat += r.lat; c.lng += r.lng; c.n++;
+      const t = r.at?.toDate?.() || new Date();
+      c.days.add(t.toISOString().slice(0, 10));
+      if (r.uid) c.users.add(r.uid);
+      if (isFinite(r.hd) && r.hd >= 0) c.hd.push(r.hd);
+      cells.set(key, c);
+    }
+    const out = [];
+    for (const c of cells.values()) {
+      if (c.days.size < 3 || c.users.size < 2) continue;
+      const lat = c.lat / c.n, lng = c.lng / c.n;
+      let pts;
+      if (c.hd.length) {
+        // Média circular do sentido; linha de 300 m antes a 300 m depois.
+        const s = c.hd.reduce((a, h) => a + Math.sin(h * Math.PI / 180), 0);
+        const co = c.hd.reduce((a, h) => a + Math.cos(h * Math.PI / 180), 0);
+        const b = Math.atan2(s, co);
+        const dLat = Math.cos(b) * 300 / 111320;
+        const dLng = Math.sin(b) * 300 / (111320 * Math.cos(lat * Math.PI / 180));
+        pts = [[lng - dLng, lat - dLat], [lng, lat], [lng + dLng, lat + dLat]];
+      } else {
+        pts = [[lng, lat], [lng, lat]];
+      }
+      out.push(["", "", 0, 0, encodePolyline(pts)]);
+    }
+    console.log(`Zonas de radar móvel: ${out.length} (de ${snap.size} marcações)`);
+    return out;
+  } catch (e) {
+    console.log(`Zonas de radar móvel indisponíveis: ${e.message}`);
+    return [];
+  }
+}
+
+/**
  * Todo dia: monta o arquivo de radares (fixos do Brasil +
  * trechos de radar portátil da PRF) e publica em public/radares.json.gz.
  * O app confere a versão em meta/radars (1 leitura) e só baixa se mudou.
@@ -574,6 +636,8 @@ exports.updateRadars = onSchedule(
     if (data.radars.length < 1000) {
       throw new Error(`Poucos radares (${data.radars.length}); mantendo a versão anterior`);
     }
+    const zones = await mobileZones();
+    if (zones.length) data.outros = [...(data.outros || []), { org: "UauGo", stretches: zones }];
 
     // Trechos da PRF: se a lista nova falhou ou veio muito menor, mantém a
     // última lista boa (publicada) e avisa por e-mail (alerta).

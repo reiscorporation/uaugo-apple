@@ -61,6 +61,9 @@ class PrfStretch {
 
   bool get isPrf => org == 'PRF';
 
+  /// Zona habitual de radar móvel (marcada pelos pilotos em vários dias).
+  bool get isZone => org == 'UauGo';
+
   /// "BR-101", "PRC-466".
   String get roadLabel => road ?? 'BR-$br';
 
@@ -352,6 +355,11 @@ String prfStretchSpeech(PrfStretch s, double meters) {
       ? tr(' nos próximos {0}', [spokenDistance(len * 1000.0)])
       : '';
   final road = s.roadSpoken;
+  if (s.isZone) {
+    return meters < 100
+        ? tr('Atenção: aqui costuma ter radar móvel')
+        : tr('Atenção: em {0}, local onde costuma ter radar móvel', [spokenDistance(meters)]);
+  }
   if (!s.isPrf) {
     return meters < 100
         ? tr('Atenção: pode haver radar móvel na {0}{1}', [road, span])
