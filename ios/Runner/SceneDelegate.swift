@@ -183,7 +183,7 @@ final class CarBridgeIOS {
 /// Só aparece no carro depois que a Apple liberar o recurso de navegação
 /// (com.apple.developer.carplay-maps) para o UauGo.
 class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPMapTemplateDelegate,
-  CPSearchTemplateDelegate {
+  CPSearchTemplateDelegate, CPInterfaceControllerDelegate {
   private var ic: CPInterfaceController?
   private var carWindow: CPWindow?
   private let mapVC = CarPlayMapViewController()
@@ -201,6 +201,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // Celular travado: o CarPlay abre o app sozinho; garante o Flutter rodando.
     _ = (UIApplication.shared.delegate as? AppDelegate)?.flutterEngine
     ic = interfaceController
+    interfaceController.delegate = self
     carWindow = window
     window.rootViewController = mapVC
     mapTemplate.mapDelegate = self
@@ -213,6 +214,18 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     mapVC.setVehicleImage(b.vehicleImage)
     mapVC.onMap = { [weak self] in self?.set3d(false) }
     if !b.last.isEmpty { apply(b.last) }
+  }
+
+  // Qualquer tela por cima do mapa (pedágio, velocidade, busca, SOS, alerta,
+  // "mais"): esconde o 3D enquanto ela estiver aberta.
+  func templateWillAppear(_ aTemplate: CPTemplate, animated: Bool) { coverFor(aTemplate) }
+
+  func templateDidAppear(_ aTemplate: CPTemplate, animated: Bool) { coverFor(aTemplate) }
+
+  /// Só as telas cheias (listas, busca); os avisos pequenos não cobrem o mapa.
+  private func coverFor(_ t: CPTemplate) {
+    if t === mapTemplate { mapVC.setCovered(false) }
+    else if t is CPListTemplate || t is CPSearchTemplate { mapVC.setCovered(true) }
   }
 
   func vehicleImageChanged() { mapVC.setVehicleImage(CarBridgeIOS.shared.vehicleImage) }
@@ -1161,6 +1174,32 @@ final class CarPlayMapViewController: UIViewController {
 
   // MARK: 3D
 
+  /// Lista/pergunta do CarPlay aberta por cima: o 3D some e o mapa aparece
+  /// atrás dela. 03/12 (foto): de dia o CarPlay escreve a lista em preto
+  /// sobre o fundo do app e, com o 3D (fundo escuro), não dava para ler nada.
+  private(set) var covered = false
+
+  private lazy var coverView: UIView = {
+    let v = UIView()
+    // Cor de fundo do próprio CarPlay (clara de dia, escura à noite): o
+    // texto da lista sempre contrasta.
+    v.backgroundColor = .systemBackground
+    v.isUserInteractionEnabled = false
+    return v
+  }()
+
+  func setCovered(_ c: Bool) {
+    covered = c
+    if let w = web, webReady { w.isHidden = c }
+    if c {
+      coverView.frame = view.bounds
+      coverView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      view.addSubview(coverView)
+    } else {
+      coverView.removeFromSuperview()
+    }
+  }
+
   func set3d(_ on: Bool, dark: Bool) {
     if on == (web != nil) { return }
     if !on {
@@ -1224,7 +1263,7 @@ final class CarPlayMapViewController: UIViewController {
       layout3d()
       w.evaluateJavaScript("sim3d.setActive(true)", completionHandler: nil)
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-        self?.web?.isHidden = false
+        self?.web?.isHidden = self?.covered ?? false
         self?.speedBox.isHidden = true // a cena tem o próprio velocímetro
       }
     } else if m == "map" {
