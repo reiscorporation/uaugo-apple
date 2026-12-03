@@ -876,27 +876,51 @@ final class CarPlayMapViewController: UIViewController {
     me.zIndex = 10
 
     // Velocímetro e limite no canto de baixo à esquerda.
+    // Velocímetro do celular (o oficial, igual ao do 3D, 03/12): vidro escuro
+    // em hexágono com contorno claro, número grande e "KM/H" embaixo; a
+    // placa do limite no canto de cima, à direita.
     speedBox.translatesAutoresizingMaskIntoConstraints = false
-    speedBox.backgroundColor = UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 0.92)
-    speedBox.layer.cornerRadius = 14
+    speedBox.backgroundColor = .clear
+    let hex = UIBezierPath()
+    let w: CGFloat = 96, h: CGFloat = 96
+    hex.move(to: CGPoint(x: w * 0.14, y: 0))
+    hex.addLine(to: CGPoint(x: w * 0.86, y: 0))
+    hex.addLine(to: CGPoint(x: w, y: h / 2))
+    hex.addLine(to: CGPoint(x: w * 0.86, y: h))
+    hex.addLine(to: CGPoint(x: w * 0.14, y: h))
+    hex.addLine(to: CGPoint(x: 0, y: h / 2))
+    hex.close()
+    let glass = CAShapeLayer()
+    glass.path = hex.cgPath
+    glass.fillColor = UIColor(red: 14 / 255, green: 24 / 255, blue: 36 / 255, alpha: 0.62).cgColor
+    glass.strokeColor = UIColor(red: 244 / 255, green: 251 / 255, blue: 1, alpha: 0.85).cgColor
+    glass.lineWidth = 2
+    speedBox.layer.addSublayer(glass)
     view.addSubview(speedBox)
     speedLabel.translatesAutoresizingMaskIntoConstraints = false
-    speedLabel.textColor = .white
-    speedLabel.font = .systemFont(ofSize: 22, weight: .heavy)
     speedLabel.textAlignment = .center
     speedLabel.numberOfLines = 2
+    speedLabel.adjustsFontSizeToFitWidth = true
+    speedLabel.minimumScaleFactor = 0.6
+    speedLabel.layer.shadowColor = UIColor.black.cgColor
+    speedLabel.layer.shadowOpacity = 0.55
+    speedLabel.layer.shadowRadius = 3
+    speedLabel.layer.shadowOffset = CGSize(width: 0, height: 1)
     speedBox.addSubview(speedLabel)
     limitLabel.translatesAutoresizingMaskIntoConstraints = false
-    limitLabel.textColor = .black
+    limitLabel.textColor = UIColor(white: 0.07, alpha: 1)
     limitLabel.backgroundColor = .white
-    limitLabel.font = .systemFont(ofSize: 18, weight: .heavy)
+    limitLabel.font = .systemFont(ofSize: 22, weight: .heavy)
+    limitLabel.adjustsFontSizeToFitWidth = true
+    limitLabel.minimumScaleFactor = 0.6
     limitLabel.textAlignment = .center
-    limitLabel.layer.cornerRadius = 22
-    limitLabel.layer.borderWidth = 4
-    limitLabel.layer.borderColor = UIColor(red: 0.83, green: 0.18, blue: 0.18, alpha: 1).cgColor
+    limitLabel.layer.cornerRadius = 30
+    limitLabel.layer.borderWidth = 7
+    limitLabel.layer.borderColor = UIColor(red: 216 / 255, green: 38 / 255, blue: 43 / 255, alpha: 1).cgColor
     limitLabel.clipsToBounds = true
     limitLabel.isHidden = true
     view.addSubview(limitLabel)
+    paintSpeed()
 
     for l in [bannerLabel, hintLabel, toastLabel] {
       l.translatesAutoresizingMaskIntoConstraints = false
@@ -907,8 +931,11 @@ final class CarPlayMapViewController: UIViewController {
       l.isHidden = true
       view.addSubview(l)
     }
-    bannerLabel.backgroundColor = UIColor(red: 1, green: 0.84, blue: 0.0, alpha: 0.95)
+    // Faixa amarela do celular (âmbar, cantos de 12, texto em negrito).
+    bannerLabel.backgroundColor = UIColor(red: 1, green: 193 / 255, blue: 7 / 255, alpha: 1)
     bannerLabel.textColor = .black
+    bannerLabel.layer.cornerRadius = 12
+    bannerLabel.font = .systemFont(ofSize: 17, weight: .bold)
     hintLabel.backgroundColor = UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 0.92)
     hintLabel.textColor = .white
     toastLabel.backgroundColor = UIColor(red: 1, green: 122 / 255, blue: 26 / 255, alpha: 0.96)
@@ -921,17 +948,19 @@ final class CarPlayMapViewController: UIViewController {
     NSLayoutConstraint.activate([
       speedBox.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
       speedBox.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -10),
-      speedBox.widthAnchor.constraint(equalToConstant: 76),
-      speedBox.heightAnchor.constraint(equalToConstant: 64),
+      speedBox.widthAnchor.constraint(equalToConstant: 96),
+      speedBox.heightAnchor.constraint(equalToConstant: 96),
       speedLabel.centerXAnchor.constraint(equalTo: speedBox.centerXAnchor),
       speedLabel.centerYAnchor.constraint(equalTo: speedBox.centerYAnchor),
-      limitLabel.leadingAnchor.constraint(equalTo: speedBox.trailingAnchor, constant: 6),
-      limitLabel.bottomAnchor.constraint(equalTo: speedBox.bottomAnchor),
-      limitLabel.widthAnchor.constraint(equalToConstant: 44),
-      limitLabel.heightAnchor.constraint(equalToConstant: 44),
+      speedLabel.widthAnchor.constraint(equalToConstant: 76),
+      // Placa como no celular: 76 à direita do hexágono, 24 acima dele.
+      limitLabel.leadingAnchor.constraint(equalTo: speedBox.leadingAnchor, constant: 76),
+      limitLabel.topAnchor.constraint(equalTo: speedBox.topAnchor, constant: -24),
+      limitLabel.widthAnchor.constraint(equalToConstant: 60),
+      limitLabel.heightAnchor.constraint(equalToConstant: 60),
       bannerLabel.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
       bannerLabel.trailingAnchor.constraint(lessThanOrEqualTo: g.trailingAnchor, constant: -10),
-      bannerLabel.bottomAnchor.constraint(equalTo: speedBox.topAnchor, constant: -8),
+      bannerLabel.bottomAnchor.constraint(equalTo: speedBox.topAnchor, constant: -32),
       toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       toastLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
       toastLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, constant: -24),
@@ -1164,10 +1193,34 @@ final class CarPlayMapViewController: UIViewController {
     w.evaluateJavaScript(js, completionHandler: nil)
   }
 
+  private var kmhNow = 0
+  private var speedOver = false
+  private var speedBlink: Timer?
+  private var speedBlinkRed = false
+
   func setSpeed(_ kmh: Int, limit: Int) {
-    speedLabel.text = "\(kmh)\nkm/h"
+    kmhNow = kmh
+    paintSpeed()
     limitLabel.isHidden = limit <= 0 || web != nil
     limitLabel.text = "\(limit)"
+  }
+
+  /// Número grande e "KM/H"; acima do limite pisca vermelho/amarelo (celular).
+  private func paintSpeed() {
+    let ink = UIColor(red: 244 / 255, green: 251 / 255, blue: 1, alpha: 1)
+    let color = !speedOver ? ink
+      : (speedBlinkRed ? UIColor(red: 1, green: 75 / 255, blue: 75 / 255, alpha: 1)
+                       : UIColor(red: 1, green: 210 / 255, blue: 63 / 255, alpha: 1))
+    let t = NSMutableAttributedString(string: "\(kmhNow)", attributes: [
+      .font: UIFont.monospacedDigitSystemFont(ofSize: 44, weight: .heavy),
+      .foregroundColor: color,
+    ])
+    t.append(NSAttributedString(string: "\nKM/H", attributes: [
+      .font: UIFont.systemFont(ofSize: 10, weight: .semibold),
+      .foregroundColor: ink.withAlphaComponent(0.85),
+      .kern: 2,
+    ]))
+    speedLabel.attributedText = t
   }
 
   func showToast(_ text: String) {
@@ -1190,9 +1243,20 @@ final class CarPlayMapViewController: UIViewController {
   private var blinkRed = false
 
   func setOver(speed: Bool, radar: Bool) {
-    speedBox.backgroundColor = speed
-      ? UIColor(red: 0.83, green: 0.18, blue: 0.18, alpha: 1)
-      : UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 0.92)
+    if speed != speedOver {
+      speedOver = speed
+      speedBlink?.invalidate()
+      speedBlink = nil
+      speedBlinkRed = true
+      if speed {
+        speedBlink = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+          guard let self = self else { return }
+          self.speedBlinkRed.toggle()
+          self.paintSpeed()
+        }
+      }
+      paintSpeed()
+    }
     if radar, blink == nil {
       blink = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
         guard let self = self else { return }
@@ -1209,8 +1273,8 @@ final class CarPlayMapViewController: UIViewController {
 
   private func paintBanner() {
     bannerLabel.backgroundColor = blinkRed
-      ? UIColor(red: 0.9, green: 0.22, blue: 0.21, alpha: 1)
-      : UIColor(red: 1, green: 0.84, blue: 0.0, alpha: 0.95)
+      ? UIColor(red: 229 / 255, green: 57 / 255, blue: 53 / 255, alpha: 1)
+      : UIColor(red: 1, green: 193 / 255, blue: 7 / 255, alpha: 1)
     bannerLabel.textColor = blinkRed ? .white : .black
   }
 
