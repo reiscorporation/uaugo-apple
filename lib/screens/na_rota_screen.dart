@@ -1036,6 +1036,23 @@ class _NaRotaScreenState extends State<NaRotaScreen>
               title: Text(a.nome.isEmpty ? a.bandeira : a.nome),
               subtitle: Text('${a.rua}, ${a.numero} · ${a.bandeira}'),
               trailing: Text(_preco(a.precos[k]!), style: const TextStyle(fontWeight: FontWeight.bold)),
+              // Todos os combustíveis desse posto na pesquisa da ANP.
+              onTap: () => showSafeSheet(
+                context: context,
+                builder: (_) => SafeArea(
+                  child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      ListTile(
+                        title: Text(a.nome.isEmpty ? a.bandeira : a.nome,
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text([a.rua, a.numero, a.bairro, a.cidade]
+                            .where((x) => x.trim().isNotEmpty).join(', ')),
+                      ),
+                      ..._dadosAnp(a),
+                    ]),
+                  ),
+                ),
+              ),
             ),
         ],
       ));
@@ -1053,6 +1070,57 @@ class _NaRotaScreenState extends State<NaRotaScreen>
         ...linhas,
       ]),
     );
+  }
+
+  /// "2026-11-28" -> "28/11/2026".
+  static String _dataBr(String d) {
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(d);
+    return m == null ? d : '${m[3]}/${m[2]}/${m[1]}';
+  }
+
+  /// Tudo o que a pesquisa da ANP traz do posto: preço de cada combustível,
+  /// bandeira, endereço e a data da coleta (03/12, pedido do Ricardo).
+  List<Widget> _dadosAnp(PrecoAnp a) {
+    final t = Theme.of(context).textTheme;
+    return [
+      const Divider(height: 1),
+      ListTile(
+        dense: true,
+        leading: const Icon(Icons.price_check),
+        title: Text(tr('Preços da ANP'), style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text([
+          if (a.data.isNotEmpty) tr('coletado em {0}', [_dataBr(a.data)]),
+          if (_svc.semanaAnp.isNotEmpty) tr('pesquisa {0}', [_svc.semanaAnp]),
+        ].join(' · ')),
+      ),
+      for (final (k, nome) in _combustiveis)
+        if (a.precos[k] case final v?)
+          ListTile(
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            title: Text(tr(nome)),
+            trailing: Text(_preco(v), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          ),
+      if (a.bandeira.trim().isNotEmpty)
+        ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          leading: const Icon(Icons.flag_outlined),
+          title: Text(tr('Bandeira: {0}', [a.bandeira])),
+        ),
+      if ([a.rua, a.numero].any((x) => x.trim().isNotEmpty))
+        ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          leading: const Icon(Icons.place_outlined),
+          title: Text([a.rua, a.numero, a.bairro].where((x) => x.trim().isNotEmpty).join(', ')),
+          subtitle: a.cidade.isEmpty ? null : Text(a.cidade),
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Text(tr('Preço da pesquisa semanal da ANP. Pode ter mudado.'), style: t.bodySmall),
+      ),
+    ];
   }
 
   Widget _posto(PostoRota p) {
@@ -1085,10 +1153,15 @@ class _NaRotaScreenState extends State<NaRotaScreen>
   void _opcoesPosto(PostoRota p) => showSafeSheet(
         context: context,
         builder: (ctx) => SafeArea(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
             ListTile(
               title: Text(p.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text([if (p.rua != null) p.rua!, _km(p.distM)].join(' · ')),
+              subtitle: Text([
+                if (p.bandeira != null && p.bandeira != p.nome) p.bandeira!,
+                if (p.rua != null) p.rua!,
+                _km(p.distM),
+              ].join(' · ')),
             ),
             if (widget.onAddStop != null)
               ListTile(
@@ -1112,7 +1185,16 @@ class _NaRotaScreenState extends State<NaRotaScreen>
                 _verNoMapa(2, item: p);
               },
             ),
+            // Dados da ANP quando o posto foi achado na pesquisa semanal.
+            if (p.preco case final a?) ..._dadosAnp(a)
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Text(tr('Este posto não aparece na pesquisa semanal da ANP.'),
+                    style: Theme.of(ctx).textTheme.bodySmall),
+              ),
           ]),
+          ),
         ),
       );
 }
