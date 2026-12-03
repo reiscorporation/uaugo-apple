@@ -34,6 +34,8 @@ final class CarBridgeIOS {
 
   private var channel: FlutterMethodChannel?
   weak var carPlay: CarPlaySceneDelegate?
+  /// Última posição mandada pelo celular (sem ela, o CarPlay usa o GPS dele).
+  var lastUpdateAt = Date.distantPast
   private(set) var connected = false
   private(set) var last: [String: Any] = [:]
   private(set) var route: [CLLocationCoordinate2D] = []
@@ -61,6 +63,7 @@ final class CarBridgeIOS {
     case "update":
       if let m = call.arguments as? [String: Any] {
         last = m
+        lastUpdateAt = Date()
         carPlay?.apply(m)
       }
       result(nil)
@@ -183,7 +186,13 @@ final class CarBridgeIOS {
 /// Só aparece no carro depois que a Apple liberar o recurso de navegação
 /// (com.apple.developer.carplay-maps) para o UauGo.
 class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPMapTemplateDelegate,
-  CPSearchTemplateDelegate, CPInterfaceControllerDelegate {
+  CPSearchTemplateDelegate, CPInterfaceControllerDelegate, CLLocationManagerDelegate {
+  /// 03/12 (foto): com a rota minimizada no celular, o mapa do celular fecha
+  /// e ninguém mais mandava a posição: o CarPlay ficava parado. Como no
+  /// Android Auto, o carro tem o GPS dele e segue o veículo sozinho quando o
+  /// celular não manda nada há 3 s.
+  private let gps = CLLocationManager()
+  private var gpsBearing = 0.0
   private var ic: CPInterfaceController?
   private var carWindow: CPWindow?
   private let mapVC = CarPlayMapViewController()
@@ -203,6 +212,12 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     ic = interfaceController
     interfaceController.delegate = self
     carWindow = window
+    gps.delegate = self
+    gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+    gps.activityType = .automotiveNavigation
+    gps.allowsBackgroundLocationUpdates = true
+    gps.pausesLocationUpdatesAutomatically = false
+    gps.startUpdatingLocation()
     window.rootViewController = mapVC
     mapTemplate.mapDelegate = self
     setupButtons()
@@ -226,6 +241,17 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   private func coverFor(_ t: CPTemplate) {
     if t === mapTemplate { mapVC.setCovered(false) }
     else if t is CPListTemplate || t is CPSearchTemplate { mapVC.setCovered(true) }
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    guard let l = locations.last, l.horizontalAccuracy >= 0,
+          Date().timeIntervalSince(CarBridgeIOS.shared.lastUpdateAt) > 3 else { return }
+    let kmh = max(0, Int((l.speed * 3.6).rounded()))
+    if l.course >= 0 && l.speed > 1.5 { gpsBearing = l.course }
+    mapVC.setDrive(speedKmh: kmh, nearTurn: false)
+    mapVC.setVehicle(l.coordinate, bearing: gpsBearing)
+    mapVC.setSpeed(kmh, limit: 0)
+    mapVC.setOver(speed: false, radar: false)
   }
 
   func vehicleImageChanged() { mapVC.setVehicleImage(CarBridgeIOS.shared.vehicleImage) }
@@ -275,6 +301,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     from window: CPWindow
   ) {
     endNav()
+    gps.stopUpdatingLocation()
     CarBridgeIOS.shared.carPlay = nil
     CarBridgeIOS.shared.setConnected(false)
     ic = nil
@@ -1044,7 +1071,8 @@ final class CarPlayMapViewController: UIViewController {
     guard let map = map else { return }
     let s = view.safeAreaInsets
     let h = max(0, view.bounds.height - s.top - s.bottom)
-    let extra = h * (northUp ? 0.3 : 0.5)
+    // 03/12 (foto): com 0,5 a moto ficava cortada na borda de baixo.
+    let extra = h * (northUp ? 0.25 : 0.35)
     // À esquerda fica o velocímetro: o veículo vai para o meio do resto
     // (03/12: o velocímetro cobria o veículo na tela pequena da moto).
     map.padding = UIEdgeInsets(top: s.top + extra, left: s.left + Self.hexSide + 30,
