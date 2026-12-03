@@ -319,6 +319,7 @@ class VoiceCommandService {
       });
       _listening = true;
       VoiceService.instance.speaking.addListener(_onSpeaking);
+      await VoiceService.instance.keepAudioOn(true);
     } catch (e) {
       debugPrint('Comandos de voz não iniciaram: $e');
     }
@@ -330,6 +331,7 @@ class VoiceCommandService {
     if (!_listening) return;
     _listening = false;
     VoiceService.instance.speaking.removeListener(_onSpeaking);
+    await VoiceService.instance.keepAudioOn(false);
     try {
       await _method.invokeMethod('stop');
     } catch (_) {}

@@ -1015,6 +1015,12 @@ final class CarPlayMapViewController: UIViewController {
     layout3d()
   }
 
+  // O cartão de manobra aparece/some: a parte livre da tela muda.
+  override func viewSafeAreaInsetsDidChange() {
+    super.viewSafeAreaInsetsDidChange()
+    layout3d()
+  }
+
   /// Lado do hexágono do velocímetro (pt).
   static let hexSide: CGFloat = 64
 
@@ -1174,7 +1180,6 @@ final class CarPlayMapViewController: UIViewController {
     let cfg = WKWebViewConfiguration()
     cfg.userContentController = uc
     let w = WKWebView(frame: view.bounds, configuration: cfg)
-    w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     w.isOpaque = false
     w.backgroundColor = UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 1)
     w.scrollView.isScrollEnabled = false
@@ -1186,6 +1191,7 @@ final class CarPlayMapViewController: UIViewController {
     view.insertSubview(w, aboveSubview: map)
     web = w
     webReady = false
+    layout3d()
     appDarkFor3d = dark
     let dir = Bundle.main.bundleURL.appendingPathComponent("Frameworks/App.framework/flutter_assets/assets/sim3d")
     var comps = URLComponents(url: dir.appendingPathComponent("index.html"), resolvingAgainstBaseURL: false)
@@ -1227,11 +1233,22 @@ final class CarPlayMapViewController: UIViewController {
   }
 
   /// Painel da página dentro da área livre (fora do cartão de manobra).
+  /// 03/12 (foto): navegando, o cartão de manobra do CarPlay cobre a parte
+  /// esquerda da tela e o 3D ficava espremido no canto. Agora a cena tem o
+  /// tamanho da tela inteira, com o centro (estrada e veículo) no meio da
+  /// parte livre; o que sobra fica sob o cartão e além da borda direita.
   private func layout3d() {
-    guard webReady, let w = web else { return }
+    guard let w = web else { return }
     let s = view.safeAreaInsets
-    let js = "sim3d.layout({l:\(Int(s.left) + 8),r:\(Int(s.right) + 8),b:\(Int(s.bottom) + 8),t:64," +
-      "mr:\(Int(s.right) + 10),mt:\(Int(s.top) + 10)})"
+    let b = view.bounds
+    let visMid = (s.left + b.width - s.right) / 2
+    let dx = max(0, visMid - b.midX)
+    w.frame = CGRect(x: dx, y: 0, width: b.width, height: b.height)
+    guard webReady else { return }
+    // Na página: à esquerda, o que fica sob o cartão; à direita, o que passa da tela.
+    let l = max(0, s.left - dx), r = dx + s.right
+    let js = "sim3d.layout({l:\(Int(l) + 8),r:\(Int(r) + 8),b:\(Int(s.bottom) + 8),t:64," +
+      "mr:\(Int(r) + 10),mt:\(Int(s.top) + 10)})"
     w.evaluateJavaScript(js, completionHandler: nil)
   }
 
@@ -1467,8 +1484,8 @@ final class VoiceBridgeIOS {
       let paused = (call.arguments as? [String: Any])?["paused"] as? Bool ?? false
       contPaused = paused
       if paused {
-        contHalt()
-        contRestoreVoice()
+        // 03/12: o microfone continua ligado (só descarta o que ouvir).
+        contEndTask()
       } else {
         contBegin()
       }
@@ -1489,23 +1506,111 @@ final class VoiceBridgeIOS {
     contHints = ["UauGo", "Uau Go"] + Array(list.filter { !$0.contains("[unk]") }.prefix(90))
   }
 
+  /// 03/12: o microfone fica ligado o tempo todo enquanto a escuta contínua
+  /// está ligada; entre uma frase e outra só troca o reconhecimento. Antes ele
+  /// desligava e religava a cada frase (e a cada fala do GPS): com o celular
+  /// travado o iPhone não deixa religar o microfone, e o comunicador parava
+  /// de ouvir no CarPlay. Falando o GPS, o áudio do microfone é descartado.
+  private let contLock = NSLock()
+  private var contObs: [NSObjectProtocol] = []
+  private var contLastReport = Date.distantPast
+
+  /// Erro do microfone na tela do carro (no máximo 1 por minuto), para saber
+  /// por que o comunicador não ouviu.
+  private func contReport(_ what: String, _ err: Error? = nil) {
+    var msg = what
+    if let e = err as NSError? { msg += " (\(e.code))" }
+    NSLog("UauGo voz: %@ %@", msg, String(describing: err))
+    guard Date().timeIntervalSince(contLastReport) > 60 else { return }
+    contLastReport = Date()
+    DispatchQueue.main.async { CarBridgeIOS.shared.carPlay?.toast("🎙️ " + msg) }
+  }
+
+  private func contSetReq(_ r: SFSpeechAudioBufferRecognitionRequest?) {
+    contLock.lock(); contReq = r; contLock.unlock()
+  }
+
+  /// Liga o microfone (se ainda não está ligado). false = não deu.
+  private func contEnsureEngine() -> Bool {
+    if let e = contEngine, e.isRunning { return true }
+    contStopEngine()
+    let s = AVAudioSession.sharedInstance()
+    do {
+      // A música continua tocando (sem abaixar) enquanto ouve.
+      var opts: AVAudioSession.CategoryOptions = [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP]
+      if contHelmet { opts.insert(.allowBluetooth) }
+      if s.category != .playAndRecord || s.categoryOptions != opts {
+        try s.setCategory(.playAndRecord, mode: .default, options: opts)
+      }
+      try s.setActive(true)
+    } catch {
+      contReport("Microfone: o iPhone não liberou o áudio", error)
+      return false
+    }
+    let eng = AVAudioEngine()
+    let input = eng.inputNode
+    let fmt = input.outputFormat(forBus: 0)
+    guard fmt.sampleRate > 0, fmt.channelCount > 0 else {
+      contReport("Microfone indisponível agora")
+      return false
+    }
+    input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] buf, _ in
+      guard let self = self else { return }
+      self.contLock.lock()
+      let r = self.contReq
+      self.contLock.unlock()
+      r?.append(buf)
+    }
+    eng.prepare()
+    do {
+      try eng.start()
+    } catch {
+      input.removeTap(onBus: 0)
+      contReport("Microfone: não deu para ligar", error)
+      return false
+    }
+    contEngine = eng
+    // O iPhone parou o microfone (outra fala, troca de áudio, ligação):
+    // religa assim que der.
+    let nc = NotificationCenter.default
+    contObs.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: eng,
+                                  queue: .main) { [weak self] _ in self?.contEngineLost() })
+    contObs.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil,
+                                  queue: .main) { [weak self] n in
+      let t = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+        .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+      if t == .ended { self?.contEngineLost() }
+    })
+    return true
+  }
+
+  private func contEngineLost() {
+    guard cont else { return }
+    if let e = contEngine, e.isRunning { return }
+    contHalt()
+    contRetry(after: 0.3)
+  }
+
+  private func contStopEngine() {
+    contObs.forEach { NotificationCenter.default.removeObserver($0) }
+    contObs.removeAll()
+    if let eng = contEngine {
+      if eng.isRunning { eng.stop() }
+      eng.inputNode.removeTap(onBus: 0)
+      contEngine = nil
+    }
+  }
+
   private func contBegin() {
     guard cont, !contPaused, pending == nil else { return }
-    contHalt()
+    contEndTask()
     guard let rec = SFSpeechRecognizer(locale: Locale(identifier: "pt-BR")),
           rec.isAvailable, rec.supportsOnDeviceRecognition,
           AVAudioSession.sharedInstance().recordPermission == .granted else {
       contRetry(after: 5)
       return
     }
-    let s = AVAudioSession.sharedInstance()
-    do {
-      // A música continua tocando (sem abaixar) enquanto ouve.
-      var opts: AVAudioSession.CategoryOptions = [.mixWithOthers, .defaultToSpeaker]
-      if contHelmet { opts.insert(.allowBluetooth) }
-      try s.setCategory(.playAndRecord, mode: .default, options: opts)
-      try s.setActive(true)
-    } catch {
+    guard contEnsureEngine() else {
       contRetry(after: 3)
       return
     }
@@ -1514,26 +1619,7 @@ final class VoiceBridgeIOS {
     req.requiresOnDeviceRecognition = true
     req.taskHint = .confirmation
     req.contextualStrings = contHints
-    let eng = AVAudioEngine()
-    let input = eng.inputNode
-    let fmt = input.outputFormat(forBus: 0)
-    guard fmt.sampleRate > 0, fmt.channelCount > 0 else {
-      contRetry(after: 3)
-      return
-    }
-    input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in
-      req.append(buf)
-    }
-    eng.prepare()
-    do {
-      try eng.start()
-    } catch {
-      input.removeTap(onBus: 0)
-      contRetry(after: 3)
-      return
-    }
-    contEngine = eng
-    contReq = req
+    contSetReq(req)
     contText = ""
     contStartedAt = Date()
     contGen += 1
@@ -1567,7 +1653,7 @@ final class VoiceBridgeIOS {
   private func contEmit() {
     let text = contText
     let short = Date().timeIntervalSince(contStartedAt) < 1.5
-    contHalt()
+    contEndTask()
     if !text.isEmpty { contSend(text) }
     // Erro logo de cara (reconhecedor ocupado...): espera um pouco.
     contRetry(after: text.isEmpty && short ? 2 : 0.15)
@@ -1575,26 +1661,28 @@ final class VoiceBridgeIOS {
 
   private func contRetry(after s: Double) {
     DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
-      guard let self = self, self.cont, !self.contPaused, self.contEngine == nil else { return }
+      guard let self = self, self.cont, !self.contPaused, self.contTask == nil else { return }
       self.contBegin()
     }
   }
 
-  private func contHalt() {
+  /// Encerra só o reconhecimento da frase (o microfone continua ligado).
+  private func contEndTask() {
     contSilence?.invalidate()
     contSilence = nil
     contRestart?.invalidate()
     contRestart = nil
     contGen += 1
-    if let eng = contEngine {
-      if eng.isRunning { eng.stop() }
-      eng.inputNode.removeTap(onBus: 0)
-      contEngine = nil
-    }
     contReq?.endAudio()
-    contReq = nil
+    contSetReq(nil)
     contTask?.cancel()
     contTask = nil
+  }
+
+  /// Desliga tudo (escuta desligada, frase livre ou o iPhone parou o microfone).
+  private func contHalt() {
+    contEndTask()
+    contStopEngine()
   }
 
   /// Volta o áudio ao modo de fala do GPS (como depois da frase livre).

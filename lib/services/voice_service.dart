@@ -328,6 +328,16 @@ class VoiceService {
   /// meio da escuta e o alerta falado só funcionava parado).
   final hold = ValueNotifier<bool>(false);
 
+  /// iPhone com a escuta contínua ligada: a voz não desliga o áudio ao fim
+  /// de cada frase (03/12: isso derrubava o microfone do comunicador e, com o
+  /// celular travado, o iPhone não deixava religar).
+  Future<void> keepAudioOn(bool on) async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      await _tts.autoStopSharedSession(!on);
+    } catch (_) {}
+  }
+
   /// Espera a fala atual terminar (no máximo [max]) antes de abrir o microfone.
   Future<void> waitQuiet({Duration max = const Duration(seconds: 6)}) async {
     final end = DateTime.now().add(max);
