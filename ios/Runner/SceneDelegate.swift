@@ -7,7 +7,22 @@ import UIKit
 import WebKit
 
 class SceneDelegate: FlutterSceneDelegate {
-
+  /// Tela do celular com o motor do Flutter que já roda desde a abertura do
+  /// app (AppDelegate.flutterEngine), o mesmo que atende o CarPlay.
+  override func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+                      options connectionOptions: UIScene.ConnectionOptions) {
+    if let ws = scene as? UIWindowScene, let app = UIApplication.shared.delegate as? AppDelegate {
+      let engine = app.flutterEngine
+      let vc = (engine.viewController as? FlutterViewController)
+        ?? FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+      vc.view.window?.rootViewController = nil
+      let w = UIWindow(windowScene: ws)
+      w.rootViewController = vc
+      window = w
+      w.makeKeyAndVisible()
+    }
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
+  }
 }
 
 // MARK: - Ponte com o Flutter (mesmo canal "uaugo/car" do Android Auto)
@@ -183,6 +198,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     didConnect interfaceController: CPInterfaceController,
     to window: CPWindow
   ) {
+    // Celular travado: o CarPlay abre o app sozinho; garante o Flutter rodando.
+    _ = (UIApplication.shared.delegate as? AppDelegate)?.flutterEngine
     ic = interfaceController
     carWindow = window
     window.rootViewController = mapVC
@@ -763,7 +780,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     }
     guard let s = session, let t = trip else { return }
 
-    let est = CPTravelEstimates(distanceRemaining: Measurement(value: meters, unit: UnitLength.meters),
+    let est = CPTravelEstimates(distanceRemaining: Self.dist(meters),
                                 timeRemaining: 0)
     if text + kind != maneuverKey {
       maneuverKey = text + kind
@@ -777,7 +794,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       s.updateEstimates(est, for: mv)
     }
     mapTemplate.updateEstimates(
-      CPTravelEstimates(distanceRemaining: Measurement(value: remaining, unit: UnitLength.meters),
+      CPTravelEstimates(distanceRemaining: Self.dist(remaining),
                         timeRemaining: left),
       for: t)
   }
@@ -790,6 +807,18 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     trip = nil
     maneuver = nil
     maneuverKey = ""
+  }
+
+  /// Distância na placa com a grandeza certa: metros até 1 km (de 10 em 10,
+  /// de 50 em 50 acima de 100 m), depois km (com uma casa até 10 km).
+  static func dist(_ m: Double) -> Measurement<UnitLength> {
+    let v = max(0, m.isFinite ? m : 0)
+    if v >= 950 {
+      let km = v >= 10000 ? (v / 1000).rounded() : (v / 100).rounded() / 10
+      return Measurement(value: km, unit: UnitLength.kilometers)
+    }
+    let r = v >= 100 ? (v / 50).rounded() * 50 : (v / 10).rounded() * 10
+    return Measurement(value: r, unit: UnitLength.meters)
   }
 
   /// Seta da manobra (tipos do Google Directions, como no Android Auto).
