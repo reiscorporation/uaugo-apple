@@ -323,6 +323,19 @@ class VoiceService {
   /// Velocidade da voz do celular (a mesma do flutter_tts).
   double _rate = 0.5;
 
+  /// Microfone ouvindo uma frase (alerta falado, destino): as falas esperam
+  /// na fila (03/12: em movimento a voz do GPS tomava o áudio do iPhone no
+  /// meio da escuta e o alerta falado só funcionava parado).
+  final hold = ValueNotifier<bool>(false);
+
+  /// Espera a fala atual terminar (no máximo [max]) antes de abrir o microfone.
+  Future<void> waitQuiet({Duration max = const Duration(seconds: 6)}) async {
+    final end = DateTime.now().add(max);
+    while (_speaking && DateTime.now().isBefore(end)) {
+      await Future.delayed(const Duration(milliseconds: 150));
+    }
+  }
+
   /// Cala a voz e limpa a fila.
   Future<void> stop() async {
     _queue.clear();
@@ -368,6 +381,12 @@ class VoiceService {
     _speaking = true;
     speaking.value = true;
     while (_queue.isNotEmpty) {
+      // Microfone ouvindo: espera (a escuta dura no máximo uns 10 s).
+      final holdEnd = DateTime.now().add(const Duration(seconds: 12));
+      while (hold.value && DateTime.now().isBefore(holdEnd)) {
+        await Future.delayed(const Duration(milliseconds: 200));
+      }
+      if (_queue.isEmpty) break;
       final next = _queue.removeAt(0);
       final exp = _expires.remove(next);
       if (exp != null && DateTime.now().isAfter(exp)) {

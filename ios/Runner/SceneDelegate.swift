@@ -100,6 +100,29 @@ final class CarBridgeIOS {
         carPlay?.refreshButtons()
       }
       result(nil)
+    case "ask":
+      // Pergunta sim/não (pedágio, continuar a rota...), como no Android Auto.
+      if let m = call.arguments as? [String: Any] { carPlay?.showAsk(m) }
+      result(nil)
+    case "found":
+      if let m = call.arguments as? [String: Any] { carPlay?.showFound(m) }
+      result(nil)
+    case "closeAsk":
+      carPlay?.closeAsk()
+      result(nil)
+    case "tollEdit":
+      if let m = call.arguments as? [String: Any] {
+        carPlay?.showTollEdit(title: m["title"] as? String ?? "",
+                              cents: (m["cents"] as? NSNumber)?.intValue ?? 0)
+      }
+      result(nil)
+    case "speedEdit":
+      if let m = call.arguments as? [String: Any] {
+        carPlay?.showSpeedEdit(title: m["title"] as? String ?? "",
+                               current: (m["current"] as? NSNumber)?.intValue,
+                               radar: m["radar"] as? Bool ?? false, page: 0)
+      }
+      result(nil)
     case "closeAlerts":
       // O alerta / a busca falada deu certo: volta ao mapa.
       carPlay?.backToMap()
@@ -249,14 +272,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   func refreshButtons() {
     let group = CarBridgeIOS.shared.groupOn
-    let search = CPBarButton(image: UIImage(systemName: "magnifyingglass")!) { [weak self] _ in
-      self?.showSearch()
-    }
-    let sos = CPBarButton(title: "SOS") { [weak self] _ in self?.showSos() }
-    let alert = CPBarButton(title: tx("Alert", "Alerta", "Alerta")) { [weak self] _ in
+    // Emojis coloridos, como os botões do celular (o CarPlay pinta os
+    // desenhos da barra de uma cor só; o emoji mantém as cores).
+    let search = CPBarButton(title: "🔍") { [weak self] _ in self?.showSearch() }
+    let sos = CPBarButton(title: "🆘 SOS") { [weak self] _ in self?.showSos() }
+    let alert = CPBarButton(title: tx("⚠️ Alert", "⚠️ Alerta", "⚠️ Alerta")) { [weak self] _ in
       self?.showAlerts()
     }
-    let radar = CPBarButton(title: tx("Radar", "Radar", "Radar")) { _ in
+    let radar = CPBarButton(title: "📸 Radar") { _ in
       CarBridgeIOS.shared.action("radar")
     }
     mapTemplate.leadingNavigationBarButtons = [search, sos]
@@ -266,14 +289,188 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // norte para cima, ver o comboio).
     let in3d = shows3d
     let view3d = CPMapButton { [weak self] _ in self?.set3d(!(self?.shows3d ?? false)) }
-    view3d.image = UIImage(systemName: in3d ? "map.fill" : "cube.fill")
+    view3d.image = Self.badge(in3d ? "map.fill" : "view.3d", orange: true)
     let zoomIn = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: 1) }
-    zoomIn.image = UIImage(systemName: "plus.magnifyingglass")
+    zoomIn.image = Self.badge("plus")
     let zoomOut = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: -1) }
-    zoomOut.image = UIImage(systemName: "minus.magnifyingglass")
+    zoomOut.image = Self.badge("minus")
     let more = CPMapButton { [weak self] _ in self?.showMore() }
-    more.image = UIImage(systemName: "ellipsis.circle.fill")
+    more.image = Self.badge("ellipsis")
     mapTemplate.mapButtons = in3d ? [view3d, more] : [view3d, zoomIn, zoomOut, more]
+  }
+
+  /// Botão redondo nas cores do UauGo (marinho #0F1B2D com desenho branco,
+  /// ou laranja #FF7A1A no destaque), como os botões do mapa do celular.
+  static func badge(_ symbol: String, orange: Bool = false) -> UIImage? {
+    let side: CGFloat = 44
+    let navy = UIColor(red: 15 / 255, green: 27 / 255, blue: 45 / 255, alpha: 1)
+    let accent = UIColor(red: 1, green: 122 / 255, blue: 26 / 255, alpha: 1)
+    let cfg = UIImage.SymbolConfiguration(pointSize: 20, weight: .bold)
+    let icon = (UIImage(systemName: symbol, withConfiguration: cfg)
+      ?? UIImage(systemName: "cube.fill", withConfiguration: cfg))?
+      .withTintColor(.white, renderingMode: .alwaysOriginal)
+    let img = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { ctx in
+      let r = CGRect(x: 1, y: 1, width: side - 2, height: side - 2)
+      (orange ? accent : navy).setFill()
+      ctx.cgContext.fillEllipse(in: r)
+      UIColor.white.withAlphaComponent(0.85).setStroke()
+      ctx.cgContext.setLineWidth(2)
+      ctx.cgContext.strokeEllipse(in: r)
+      if let i = icon {
+        i.draw(in: CGRect(x: (side - i.size.width) / 2, y: (side - i.size.height) / 2,
+                          width: i.size.width, height: i.size.height))
+      }
+    }
+    return img.withRenderingMode(.alwaysOriginal)
+  }
+
+  // MARK: Perguntas do celular (pedágio, velocidade, continuar a rota)
+
+  /// Lista aberta por uma pergunta (some com "closeAsk").
+  private var askList: CPListTemplate?
+
+  func closeAsk() {
+    if ic?.presentedTemplate is CPAlertTemplate {
+      ic?.dismissTemplate(animated: true, completion: nil)
+    }
+    if let l = askList, ic?.templates.contains(where: { $0 === l }) == true {
+      ic?.popToRootTemplate(animated: true, completion: nil)
+    }
+    askList = nil
+  }
+
+  func showAsk(_ m: [String: Any]) {
+    let title = m["title"] as? String ?? ""
+    let text = m["text"] as? String ?? ""
+    let yes = m["yes"] as? String ?? "resume:yes"
+    let no = m["no"] as? String ?? "resume:no"
+    let yesL = m["yesLabel"] as? String ?? tx("Yes", "Sim", "Sí")
+    let noL = m["noLabel"] as? String ?? tx("No", "Não", "No")
+    let full = [title, text].filter { !$0.isEmpty }.joined(separator: "\n")
+    let ok = CPAlertAction(title: yesL, style: .default) { [weak self] _ in
+      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      CarBridgeIOS.shared.action(yes)
+    }
+    let cancel = CPAlertAction(title: noL, style: .cancel) { [weak self] _ in
+      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      CarBridgeIOS.shared.action(no)
+    }
+    let a = CPAlertTemplate(titleVariants: [full, text.isEmpty ? title : text], actions: [ok, cancel])
+    presentAsk(a)
+  }
+
+  /// Mostra a pergunta (fecha a anterior antes: o CarPlay só mostra uma).
+  private func presentAsk(_ t: CPTemplate) {
+    guard let ic = ic else { return }
+    if ic.presentedTemplate != nil {
+      ic.dismissTemplate(animated: false) { _, _ in
+        ic.presentTemplate(t, animated: true, completion: nil)
+      }
+    } else {
+      ic.presentTemplate(t, animated: true, completion: nil)
+    }
+  }
+
+  private func pushAsk(_ l: CPListTemplate, root: Bool) {
+    guard let ic = ic else { return }
+    if ic.presentedTemplate != nil { ic.dismissTemplate(animated: false, completion: nil) }
+    askList = l
+    if root, ic.templates.count > 1 {
+      ic.popToRootTemplate(animated: false) { _, _ in ic.pushTemplate(l, animated: true, completion: nil) }
+    } else {
+      ic.pushTemplate(l, animated: true, completion: nil)
+    }
+  }
+
+  private func pick(_ action: String) {
+    askList = nil
+    ic?.popToRootTemplate(animated: true, completion: nil)
+    CarBridgeIOS.shared.action(action)
+  }
+
+  private func row(_ text: String, _ detail: String? = nil, _ h: @escaping () -> Void) -> CPListItem {
+    let i = CPListItem(text: text, detailText: detail)
+    i.handler = { _, done in
+      h()
+      done()
+    }
+    return i
+  }
+
+  /// Opções achadas pela busca por voz: o toque volta como "foundpick:N".
+  func showFound(_ m: [String: Any]) {
+    let items = (m["items"] as? [[String: Any]] ?? []).prefix(6)
+    if items.isEmpty { return }
+    let rows = items.enumerated().map { (i, x) in
+      row(x["n"] as? String ?? "", x["s"] as? String) { [weak self] in self?.pick("foundpick:\(i)") }
+    }
+    pushAsk(CPListTemplate(title: m["title"] as? String ?? "UauGo", sections: [CPListSection(items: rows)]),
+            root: true)
+  }
+
+  private static func money(_ c: Int) -> String { String(format: "R$ %d,%02d", c / 100, c % 100) }
+
+  /// Corrigir o valor do pedágio (sem digitar): "tollpick:<centavos>".
+  func showTollEdit(title: String, cents: Int, page: Int = 0) {
+    let steps = [10, 20, 30, 50, 100, 200]
+    var rows: [CPListItem] = []
+    switch page {
+    case 0:
+      if cents > 0 {
+        rows.append(row(tx("✅ Confirm ", "✅ Confirmar ", "✅ Confirmar ") + Self.money(cents)) { [weak self] in
+          self?.pick("tollpick:\(cents)")
+        })
+      }
+      rows.append(row(tx("⬇️ Lower value", "⬇️ Valor menor", "⬇️ Valor menor")) { [weak self] in
+        self?.showTollEdit(title: title, cents: cents, page: 1)
+      })
+      rows.append(row(tx("⬆️ Higher value", "⬆️ Valor maior", "⬆️ Valor mayor")) { [weak self] in
+        self?.showTollEdit(title: title, cents: cents, page: 2)
+      })
+      rows.append(row(tx("🆓 Free (exempt)", "🆓 Isento (grátis)", "🆓 Exento (gratis)")) { [weak self] in
+        self?.pick("tollpick:0")
+      })
+    case 1:
+      for st in steps where cents - st > 0 {
+        rows.append(row(Self.money(cents - st)) { [weak self] in self?.pick("tollpick:\(cents - st)") })
+      }
+    default:
+      for st in steps {
+        rows.append(row(Self.money(cents + st)) { [weak self] in self?.pick("tollpick:\(cents + st)") })
+      }
+    }
+    let t = page == 0 ? (title.isEmpty ? tx("Toll", "Pedágio", "Peaje") : title)
+      : tx("Toll value", "Valor do pedágio", "Valor del peaje")
+    pushAsk(CPListTemplate(title: t, sections: [CPListSection(items: rows)]), root: page == 0)
+  }
+
+  /// Confirmar/corrigir velocidade ou radar: "speedpick:N" (0 = radar não existe).
+  func showSpeedEdit(title: String, current: Int?, radar: Bool, page: Int) {
+    var rows: [CPListItem] = []
+    if page == 0 {
+      if let c = current {
+        rows.append(row(tx("✅ Confirm \(c) km/h", "✅ Confirmar \(c) km/h", "✅ Confirmar \(c) km/h")) { [weak self] in
+          self?.pick("speedpick:\(c)")
+        })
+      }
+      if radar {
+        rows.append(row(tx("🚫 Radar does not exist", "🚫 Radar não existe", "🚫 El radar no existe")) { [weak self] in
+          self?.pick("speedpick:0")
+        })
+      }
+      rows.append(row(tx("Correct to 20 – 60 km/h", "Corrigir para 20 a 60 km/h", "Corregir a 20 – 60 km/h")) { [weak self] in
+        self?.showSpeedEdit(title: title, current: current, radar: radar, page: 1)
+      })
+      rows.append(row(tx("Correct to 70 – 120 km/h", "Corrigir para 70 a 120 km/h", "Corregir a 70 – 120 km/h")) { [weak self] in
+        self?.showSpeedEdit(title: title, current: current, radar: radar, page: 2)
+      })
+    } else {
+      for v in page == 1 ? [20, 30, 40, 50, 60] : [70, 80, 90, 100, 110, 120] {
+        rows.append(row("\(v) km/h") { [weak self] in self?.pick("speedpick:\(v)") })
+      }
+    }
+    let t = page == 0 ? title : tx("Correct speed", "Corrigir velocidade", "Corregir velocidad")
+    pushAsk(CPListTemplate(title: t, sections: [CPListSection(items: rows)]), root: page == 0)
   }
 
   private func showMore() {
@@ -511,13 +708,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     ic?.pushTemplate(list, animated: true, completion: nil)
   }
 
+  /// Aviso do celular (chuva à frente, trânsito, metade do caminho...): faixa
+  /// laranja no próprio mapa por 10 s. 03/12: o aviso do CarPlay
+  /// (CPNavigationAlert) não aparecia quando já havia outro na tela.
   func toast(_ text: String) {
-    let ok = CPAlertAction(title: "OK", style: .default) { [weak self] _ in
-      self?.mapTemplate.dismissNavigationAlert(animated: true, completion: { _ in })
-    }
-    let a = CPNavigationAlert(titleVariants: [text], subtitleVariants: [], image: nil,
-                              primaryAction: ok, secondaryAction: nil, duration: 4)
-    mapTemplate.present(navigationAlert: a, animated: true)
+    mapVC.showToast(text)
   }
 
   func applyRoute(_ pts: [CLLocationCoordinate2D]) {
@@ -650,6 +845,8 @@ final class CarPlayMapViewController: UIViewController {
   private let limitLabel = UILabel()
   private let bannerLabel = PaddedLabel()
   private let hintLabel = PaddedLabel()
+  private let toastLabel = PaddedLabel()
+  private var toastTimer: Timer?
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -701,7 +898,7 @@ final class CarPlayMapViewController: UIViewController {
     limitLabel.isHidden = true
     view.addSubview(limitLabel)
 
-    for l in [bannerLabel, hintLabel] {
+    for l in [bannerLabel, hintLabel, toastLabel] {
       l.translatesAutoresizingMaskIntoConstraints = false
       l.font = .systemFont(ofSize: 16, weight: .bold)
       l.numberOfLines = 2
@@ -714,6 +911,11 @@ final class CarPlayMapViewController: UIViewController {
     bannerLabel.textColor = .black
     hintLabel.backgroundColor = UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 0.92)
     hintLabel.textColor = .white
+    toastLabel.backgroundColor = UIColor(red: 1, green: 122 / 255, blue: 26 / 255, alpha: 0.96)
+    toastLabel.textColor = .white
+    toastLabel.font = .systemFont(ofSize: 17, weight: .heavy)
+    toastLabel.numberOfLines = 3
+    toastLabel.textAlignment = .center
 
     let g = view.safeAreaLayoutGuide
     NSLayoutConstraint.activate([
@@ -730,6 +932,9 @@ final class CarPlayMapViewController: UIViewController {
       bannerLabel.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
       bannerLabel.trailingAnchor.constraint(lessThanOrEqualTo: g.trailingAnchor, constant: -10),
       bannerLabel.bottomAnchor.constraint(equalTo: speedBox.topAnchor, constant: -8),
+      toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
+      toastLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
+      toastLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, constant: -24),
       hintLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       hintLabel.centerYAnchor.constraint(equalTo: g.centerYAnchor),
       hintLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, constant: -40),
@@ -806,7 +1011,7 @@ final class CarPlayMapViewController: UIViewController {
 
   /// Foto/ícone do veículo (moto, carro...) escolhido no app.
   func setVehicleImage(_ img: UIImage?) {
-    vehicleImg = img.map { Self.resized($0, side: 56) }
+    vehicleImg = img.map { Self.resized($0, side: 76) }
     paintVehicle()
   }
 
@@ -847,8 +1052,9 @@ final class CarPlayMapViewController: UIViewController {
   /// Zoom pela velocidade (como no Android Auto): mais longe na rodovia,
   /// mais perto na cidade e perto de uma conversão.
   private var autoZoom: Float {
-    let base: Float = speedKmh >= 90 ? 14.6 : speedKmh >= 50 ? 15.4 : 16.2
-    return min(19, max(10, base + zoomOffset + (nearTurn ? 1.2 : 0)))
+    // 03/12: mais afastado (o Ricardo achou perto demais).
+    let base: Float = speedKmh >= 90 ? 13.4 : speedKmh >= 50 ? 14.2 : 15.0
+    return min(19, max(10, base + zoomOffset + (nearTurn ? 1.0 : 0)))
   }
 
   private func move() {
@@ -962,6 +1168,16 @@ final class CarPlayMapViewController: UIViewController {
     speedLabel.text = "\(kmh)\nkm/h"
     limitLabel.isHidden = limit <= 0 || web != nil
     limitLabel.text = "\(limit)"
+  }
+
+  func showToast(_ text: String) {
+    toastLabel.text = text
+    toastLabel.isHidden = text.isEmpty
+    view.bringSubviewToFront(toastLabel)
+    toastTimer?.invalidate()
+    toastTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
+      self?.toastLabel.isHidden = true
+    }
   }
 
   func setBanner(_ banner: String?, alert: String?) {

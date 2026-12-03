@@ -216,6 +216,9 @@ class VoiceCommandService {
       if (call.method == 'destPartial') destHeard.value = call.arguments as String;
     });
     destHeard.value = '';
+    // A fala em curso termina antes; as próximas esperam a escuta acabar.
+    await VoiceService.instance.waitQuiet();
+    VoiceService.instance.hold.value = true;
     destListening.value = true;
     lastDenied = false;
     try {
@@ -232,6 +235,7 @@ class VoiceCommandService {
       return null;
     } finally {
       destListening.value = false;
+      VoiceService.instance.hold.value = false;
       if (wasListening) await start();
     }
   }
@@ -267,6 +271,9 @@ class VoiceCommandService {
       }
     });
     destHeard.value = '';
+    // A fala em curso termina antes; as próximas esperam a escuta acabar.
+    await VoiceService.instance.waitQuiet();
+    VoiceService.instance.hold.value = true;
     destListening.value = true;
     lastDenied = false;
     try {
@@ -284,6 +291,7 @@ class VoiceCommandService {
       return null;
     } finally {
       destListening.value = false;
+      VoiceService.instance.hold.value = false;
       if (wasListening) await start();
     }
   }

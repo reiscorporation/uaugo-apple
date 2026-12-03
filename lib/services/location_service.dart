@@ -94,7 +94,12 @@ class LocationService {
         // GPS e não voltava (cabe ao app religar): CarPlay "travado" em 0 km/h.
         pauseLocationUpdatesAutomatically: false,
         showBackgroundLocationIndicator: background,
-        allowBackgroundLocationUpdates: background,
+        // 03/12: sempre liberado para segundo plano. O iOS não deixa LIGAR o
+        // GPS com o app fora da tela (permissão "durante o uso"): religado ao
+        // bloquear o celular ou ao conectar o CarPlay com ele no bolso, o GPS
+        // não voltava e o CarPlay travava (nem recalculava a rota). Assim o
+        // mesmo GPS segue; sem carro/comboio o app o desliga ao sair da tela.
+        allowBackgroundLocationUpdates: true,
       );
     } else {
       settings = LocationSettings(accuracy: accuracy, distanceFilter: 0);

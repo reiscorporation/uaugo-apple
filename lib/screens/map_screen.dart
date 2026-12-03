@@ -240,6 +240,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (mounted && _sim == null && !_inBackground) _startGps();
   }
 
+  /// Fora da tela, o GPS precisa seguir: no iPhone o que já está ligado
+  /// continua (o iOS não deixa religar com o app fora da tela); no Android
+  /// liga no serviço.
+  void _keepGpsGoing() {
+    if (Platform.isIOS && _gpsSub != null) {
+      _bgGps = true;
+      return;
+    }
+    _startGps();
+  }
+
   /// Desliga o GPS (e o serviço com a notificação fixa).
   void _stopGps() {
     _gpsSub?.cancel();
@@ -249,7 +260,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Em segundo plano: desliga o GPS se o piloto está parado há muito tempo.
   void _checkIdleInBackground(Position p) {
-    if (!_inBackground || LiveSos.active.value != null) {
+    // Com o carro conectado o GPS nunca desliga (parado no trânsito com o
+    // celular bloqueado, o CarPlay/Android Auto ficava sem posição).
+    if (!_inBackground || LiveSos.active.value != null || CarService.instance.connected.value) {
       _idleSince = null;
       return;
     }
@@ -294,7 +307,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // carro conectou com o celular já guardado): passa para o serviço em
       // vez de desligar. Sem isso o GPS parava e a rota não recalculava no
       // carro (relato de testador, 12/11).
-      if (left && !_bgGps) _keepGpsInBackground ? _startGps() : _stopGps();
+      if (left && !_bgGps) _keepGpsInBackground ? _keepGpsGoing() : _stopGps();
       // De volta à tela: religa, ou troca de modo se a situação mudou.
       if (state == AppLifecycleState.resumed &&
           (_gpsSub == null || _bgGps != _keepGpsInBackground)) {
@@ -8531,7 +8544,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // de segundo plano (01/12) e o GPS no serviço.
     _syncBackgroundWork();
     if (_sim == null && _inBackground && _bgGps != _keepGpsInBackground) {
-      _keepGpsInBackground ? _startGps() : _stopGps();
+      _keepGpsInBackground ? _keepGpsGoing() : _stopGps();
     }
     if (CarService.instance.connected.value && _trip != null &&
         (_navigating || _carPaused)) {
@@ -8547,7 +8560,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Carro conectou/desconectou: GPS no serviço (segue com o celular
     // bloqueado) ou volta ao normal, mesmo com o app fora da tela.
     if (_sim == null && _bgGps != _keepGpsInBackground) {
-      (_keepGpsInBackground || !_inBackground) ? _startGps() : _stopGps();
+      if (_keepGpsInBackground && _inBackground) {
+        _keepGpsGoing();
+      } else {
+        (_keepGpsInBackground || !_inBackground) ? _startGps() : _stopGps();
+      }
     }
     if (!CarService.instance.connected.value) return;
     if (_routeRecs.length >= 2) CarService.instance.route(_routeRecs, force: true);
