@@ -65,5 +65,20 @@ test("cabines vizinhas viram uma praça e recebem o preço federal", () => {
 test("pontos de pedágio do arquivo de POIs", () => {
   // lombada (1), pedágio (3), pedágio moto isenta (4); diferenças acumuladas.
   const d = [-2500000, -4900000, 1, 100, 100, 3, 100, 100, 4];
-  assert.deepStrictEqual(t.boothsFromPois(d), [[-24.999, -48.999, false], [-24.998, -48.998, true]]);
+  assert.deepStrictEqual(t.boothsFromPois(d),
+    [[-24.999, -48.999, false, false], [-24.998, -48.998, true, false]]);
+  // tl = cabines só em alça de acesso (03/12).
+  assert.deepStrictEqual(t.boothsFromPois(d, [-2342699, -4676024, 3]).slice(2),
+    [[-23.42699, -46.76024, false, true]]);
+});
+
+test("praça só de alça de acesso tem raio menor (Rodoanel x Bandeirantes, 03/12)", () => {
+  const osm = t.clusterBooths([
+    [-23.42699, -46.76024, false, true], // alça do Rodoanel
+    [-25.1, -49.1, false, false], [-25.1005, -49.1002, false, true], // praça com alça
+  ]);
+  const { plazas } = t.mergePlazas(osm, []);
+  assert.strictEqual(plazas[0].radius, 15);
+  assert.strictEqual(plazas[1].radius, 40);
+  assert.strictEqual(plazas[0].link, undefined);
 });

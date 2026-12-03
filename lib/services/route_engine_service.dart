@@ -19,6 +19,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
 import '../l10n/i18n.dart';
+import '../logic/ahead_path.dart';
 import '../logic/geo.dart';
 import '../logic/navigation.dart';
 import '../logic/risk_areas.dart';
@@ -155,6 +156,50 @@ class RouteEngineService {
           best.hasToll, best.summary, alternatives ? alts : const []);
     } catch (e) {
       debugPrint('Motor: rota falhou: $e');
+      return null;
+    }
+  }
+
+  /// "Rota implícita" (sem rota traçada): a via em que o piloto está, até a
+  /// 1ª manobra que sai dela (ahead_path.dart). Null = sem rede ou o motor
+  /// não achou caminho (o app volta às regras de direção).
+  static Future<List<(double, double)>?> aheadPath(
+      double lat, double lng, double heading) async {
+    if (!enabled) return null;
+    try {
+      final moto = (await ProfileService.load()).style.isMoto;
+      final costing = moto ? 'motorcycle' : 'auto';
+      final (tLat, tLng) = pointAhead(lat, lng, heading, aheadTargetMeters);
+      final body = {
+        'locations': [
+          {'lat': lat, 'lon': lng, 'type': 'break', 'heading': heading.round() % 360,
+            'heading_tolerance': 45},
+          // Destino no mesmo sentido: cai na pista do piloto, não na contrária.
+          {'lat': tLat, 'lon': tLng, 'type': 'break', 'heading': heading.round() % 360,
+            'heading_tolerance': 45},
+        ],
+        'costing': costing,
+        'directions_options': {'units': 'kilometers'},
+      };
+      final res = await http
+          .post(Uri.parse('$url/route'),
+              headers: {'Content-Type': 'application/json', ..._auth},
+              body: jsonEncode(body))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      final trip = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['trip'] as Map;
+      final leg = (trip['legs'] as List).first as Map;
+      final shape = [
+        for (final q in decodePolyline6(leg['shape'] as String)) (q.latitude, q.longitude)
+      ];
+      final mans = [
+        for (final m in (leg['maneuvers'] as List).cast<Map>())
+          ((m['type'] as num).toInt(), (m['begin_shape_index'] as num).toInt())
+      ];
+      final cut = cutAtFirstTurn(shape, mans);
+      return cut.length >= 2 ? cut : null;
+    } catch (e) {
+      debugPrint('Motor: via à frente falhou: $e');
       return null;
     }
   }

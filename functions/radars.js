@@ -360,6 +360,31 @@ async function mapLimit(items, limit, fn) {
 
 // ------------------------------------------------------------ montagem
 
+/**
+ * Radar sem sentido numa via de mão única ganha o sentido dela (03/12: na
+ * Bandeirantes, sentido São Paulo, o app falava o radar da pista contrária,
+ * a ~30 m). Tabela data/radares-sentido.json, gerada pelo motor do UauGo com
+ * scripts/radares-sentido.js. Com o sentido, mergeDuplicates também deixa de
+ * juntar num só os radares das duas pistas. Devolve quantos ganharam sentido.
+ */
+function applyRoadDirections(items, table = null) {
+  let dirs = table;
+  if (!dirs) {
+    try {
+      dirs = require("./data/radares-sentido.json");
+    } catch (e) {
+      return 0;
+    }
+  }
+  let n = 0;
+  for (const r of items) {
+    if (r[4] >= 0) continue;
+    const h = dirs[`${r[0]},${r[1]}`];
+    if (Number.isFinite(h)) { r[4] = h; n++; }
+  }
+  return n;
+}
+
 async function buildRadarData({ log = console.log, today = new Date(), extra = [] } = {}) {
   const base = await loadFixedRadars();
   log(`Pardal: ${base.items.length} radares`);
@@ -375,6 +400,8 @@ async function buildRadarData({ log = console.log, today = new Date(), extra = [
   // listas oficiais das prefeituras (extra, montado em index.js).
   for (const r of extra) { items.push(r.item); official.push(!!r.official); }
   if (extra.length) log(`Pilotos e prefeituras: ${extra.length} radares`);
+  const fixed = applyRoadDirections(items);
+  if (fixed) log(`Sentido pela via (mão única): ${fixed} radares`);
   const radars = mergeDuplicates(items, official);
   log(`Radares depois de juntar repetidos: ${radars.length}`);
 
@@ -461,6 +488,7 @@ module.exports = {
   loadOsmRadars,
   osmRadarItem,
   mergeDuplicates,
+  applyRoadDirections,
   buildRadarData,
   // exportados para testes
   parseCsv, sheetCsvUrl, findCurrentPrfSheet, stretchGeometry, encodePolyline, brNum,

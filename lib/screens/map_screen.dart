@@ -46,6 +46,7 @@ import '../services/analytics_service.dart';
 import '../widgets/place_search.dart';
 import '../services/saved_places_service.dart';
 import '../services/shared_place_service.dart';
+import '../logic/ahead_path.dart';
 import '../logic/geo.dart';
 import '../models/bike.dart';
 import '../models/expedition.dart';
@@ -535,6 +536,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Trip? _trip;
   SimulatedDrive? _sim;
   RouteWalker? _walker;
+
+  // Sem rota: a via em que o piloto está, à frente (ahead_path.dart). Os
+  // avisos valem só sobre ela, como se fosse a rota; no túnel a estimativa
+  // de posição segue o desenho dela (03/12).
+  RouteWalker? _aheadPath;
+  ({double along, double offset, double bearing})? _aheadProj;
+  bool _aheadBusy = false;
+  DateTime _aheadAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _rerouting = false;
   DateTime _lastReroute = DateTime.fromMillisecondsSinceEpoch(0);
   double _zoomOffset = 0; // botões + e − (somam ao zoom de acompanhamento)
@@ -1054,6 +1063,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // Simulação também: o rumo dela é exato e separa as duas pistas de
         // um retorno na mesma avenida.
         heading: p.speed > 3 && p.heading >= 0 ? p.heading : null);
+    _refreshAhead(p);
     if (_inBackground) {
       _me = p;
       // Com o carro, o grupo continua vendo a posição (01/12).
@@ -1387,11 +1397,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
     // Navegando com rota: só radares sobre a rota (a pista do piloto) e à
     // frente, com a distância medida pela rota. Sem rota: regras de direção.
-    final w = _walker;
-    final useRoute =
-        w != null && (_navigating || _sim != null) && !_offRoute;
-    final rider = useRoute ? _proj : null;
-    final onRoute = rider != null && rider.offset < 60;
+    // Sem rota, a via à frente faz o papel dela (03/12: radar da pista
+    // contrária na Bandeirantes). Sem nenhum dos dois: regras de direção.
+    final path = _alertPath();
+    final w = path?.$1;
+    final riderAlong = path?.$2 ?? 0;
+    final onRoute = path != null;
     if (onRoute) ViasService.instance.ensure(p.latitude, p.longitude);
 
     // Distância do 1º aviso e quantas vezes avisar (Configurações). Radar de
@@ -1412,7 +1423,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       double? d;
       if (onRoute && w != null) {
         d = radarAheadOnRoute(r,
-            project: w.project, riderAlong: rider.along, range: range);
+            project: w.project, riderAlong: riderAlong, range: range);
         if (d != null && !_radarOnRouteRoad(r, w)) d = null;
       } else if (shouldAlertRadar(r,
           lat: p.latitude,
@@ -1560,6 +1571,60 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Timer? _rainTimer;
   DateTime _lastRainAlert = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Navegando sobre a rota (não fora dela).
+  bool get _routeActive =>
+      _walker != null && (_navigating || _sim != null) && !_offRoute;
+
+  /// O traçado que vale para os avisos agora e a posição do piloto nele: a
+  /// rota (navegando, sobre ela) ou, sem rota, a via à frente. Null = nenhum
+  /// (sem rede ou longe da via): ficam as regras de direção.
+  (RouteWalker, double)? _alertPath() {
+    final w = _walker, pr = _proj;
+    if (_routeActive) {
+      return w != null && pr != null && pr.offset < 60 ? (w, pr.along) : null;
+    }
+    final a = _aheadPath, ap = _aheadProj;
+    return a != null && ap != null && ap.offset < 30 ? (a, ap.along) : null;
+  }
+
+  /// Sem rota: mantém a via à frente (pede ao motor de novo quando o piloto
+  /// sai dela ou chega perto do fim). Navegando, não usa.
+  void _refreshAhead(Position p) {
+    if (_routeActive || _sim != null) {
+      _aheadPath = null;
+      _aheadProj = null;
+      _snapper.drPath = null;
+      return;
+    }
+    final a = _aheadPath;
+    final moving = _speedMs > 3;
+    _aheadProj = a?.project(p.latitude, p.longitude,
+        around: (_aheadProj?.offset ?? 1e9) < 200 ? _aheadProj!.along : null,
+        heading: moving ? _bearing : null);
+    if (_aheadBusy || _speedMs < 4 || p.accuracy > 30 || !RouteEngineService.enabled) {
+      return;
+    }
+    final ap = _aheadProj;
+    if (a != null && ap != null && ap.offset <= 30 && ap.along < a.length - 800) return;
+    final now = DateTime.now();
+    if (now.difference(_aheadAt) < const Duration(seconds: 8)) return;
+    _aheadAt = now;
+    _aheadBusy = true;
+    RouteEngineService.aheadPath(p.latitude, p.longitude, _bearing).then((pts) {
+      _aheadBusy = false;
+      if (!mounted || pts == null || _routeActive) return;
+      final w = RouteWalker(pts);
+      final me = _me ?? p;
+      final pr = w.project(me.latitude, me.longitude, heading: _bearing);
+      if (pr.offset > 40) return;
+      _aheadPath = w;
+      _aheadProj = pr;
+      _snapper.drPath = w;
+    }, onError: (Object _) {
+      _aheadBusy = false;
+    });
+  }
+
   /// O ponto está à frente, no caminho da moto? (na rota, se houver; senão
   /// no cone de ±35° da direção e até [side] m para o lado)
   bool _onMyWay(Position p, double lat, double lng, {double side = 20}) {
@@ -1597,9 +1662,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (done >= thresholds.length) continue;
       final d = distanceMeters(p.latitude, p.longitude, poi.lat, poi.lng);
       if (d > thresholds.first) continue;
-      // Lombada: bem junto do caminho (a outra pista fica a mais de 8 m) e,
-      // em pista de mão única, só no sentido dela.
-      if (!_onMyWay(p, poi.lat, poi.lng, side: bump ? 8 : 60)) continue;
+      // Sobre o traçado (rota ou, sem rota, a via à frente): só o que está
+      // nas coordenadas dele, à frente (03/12: pedágio da alça do Rodoanel,
+      // a 30–66 m da Bandeirantes, era anunciado). Lombada até 8 m (a outra
+      // pista fica mais longe), pedágio até 15 m, posto policial até 30 m.
+      final path = _alertPath();
+      if (path != null) {
+        if (aheadOnPath(path.$1, path.$2, poi.lat, poi.lng,
+                side: bump ? 8 : toll ? 15 : 30, range: thresholds.first + 50) ==
+            null) {
+          continue;
+        }
+      } else if (!_onMyWay(p, poi.lat, poi.lng, side: bump ? 8 : 60)) {
+        // Sem traçado (sem rede): cone à frente. Lombada: bem junto do
+        // caminho e, em pista de mão única, só no sentido dela.
+        continue;
+      }
       if (bump && !sameDirection(poi.heading, _bearing, _speedMs)) continue;
       final next = nextAlert(d, done, thresholds);
       if (next == null) continue;

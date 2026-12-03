@@ -97,7 +97,7 @@ void main() {
     expect(s2.raw!.lat, at(500, 9).$1);
   });
 
-  test('D. túnel: sem GPS, continua andando pela velocidade (até 60 s)', () {
+  test('D. túnel: sem GPS, continua andando pela rota (até 4 min, 03/12)', () {
     final w = straight();
     final s = RoadSnapper()..route = w;
     for (var i = 0; i < 10; i++) {
@@ -114,12 +114,17 @@ void main() {
     expect(offRoute(w, d), lessThan(0.5));
     // 31 s depois da última leitura (9 s), a 20 m/s ≈ 620 m
     expect(d.along! - enter, closeTo(20 * 31, 25));
-    // Passou de 60 s: para de estimar
+    // Sobre a rota segue além de 60 s (túnel longo)...
     for (var k = 41; k <= 80; k++) {
       s.tick(sec(k));
     }
+    expect(s.display!.along! - enter, closeTo(20 * 71, 40));
+    // ...e para depois de 4 min sem leitura.
+    for (var k = 81; k <= 250; k++) {
+      s.tick(sec(k));
+    }
     final frozen = s.display!.along!;
-    expect(s.tick(sec(90)), isNull);
+    expect(s.tick(sec(260)), isNull);
     expect(s.display!.along!, frozen);
   });
 

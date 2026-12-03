@@ -30,16 +30,19 @@ function query(uf) {
   return `[out:json][timeout:600];
 area["ISO3166-2"="BR-${uf}"][admin_level=4]->.a;
 node["traffic_calming"~"^(bump|hump|table|cushion)$"](area.a)->.b;
+node["barrier"="toll_booth"](area.a)->.t;
 (
   .b;
+  .t;
   node["amenity"="police"](area.a);
   way["amenity"="police"](area.a);
-  node["barrier"="toll_booth"](area.a);
   node["highway"="traffic_signals"](area.a);
 );
 out center tags;
 way(bn.b)["highway"]["oneway"];
-out body geom;`;
+out body geom;
+way(bn.t)["highway"];
+out body;`;
 }
 
 async function fetchUf(uf) {
@@ -99,8 +102,25 @@ function nodeHeadings(elements) {
   return out;
 }
 
+/**
+ * Cabines de pedágio que só estão em alça de acesso (motorway_link etc.):
+ * 03/12, na Bandeirantes km 23 o app falou o pedágio das alças do Rodoanel,
+ * a 30–66 m da pista. Vão numa lista à parte ("tl"): versões do app que não
+ * a conhecem não avisam; a tabela de pedágios (tolls.js) usa com raio menor.
+ */
+function linkOnlyNodes(elements) {
+  const onLink = new Set(), onMain = new Set();
+  for (const w of elements) {
+    if (w.type !== "way" || w.geometry || !w.nodes || !w.tags?.highway) continue;
+    const set = /_link$/.test(w.tags.highway) ? onLink : onMain;
+    for (const n of w.nodes) set.add(n);
+  }
+  return new Set([...onLink].filter((n) => !onMain.has(n)));
+}
+
 function compact(elements) {
   const heads = nodeHeadings(elements);
+  const linkOnly = linkOnlyNodes(elements);
   const pts = [];
   const sig = [];
   for (const e of elements) {
@@ -124,7 +144,8 @@ function compact(elements) {
     else if (t.amenity === "police" &&
       ROAD_POLICE.test(`${t.name || ""} ${t.operator || ""} ${t.official_name || ""}`)) type = 2;
     if (!type) continue;
-    pts.push([Math.round(lat * 1e5), Math.round(lng * 1e5), type, heads.get(e.id) ?? -1]);
+    pts.push([Math.round(lat * 1e5), Math.round(lng * 1e5), type, heads.get(e.id) ?? -1,
+      (type === 3 || type === 4) && e.type === "node" && linkOnly.has(e.id)]);
   }
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   sig.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -146,9 +167,11 @@ function compact(elements) {
     return out;
   };
   const bumpPts = pts.filter((p) => p[2] === 1);
-  const rest = pts.filter((p) => p[2] !== 1);
+  const linkTolls = pts.filter((p) => p[4]);
+  const rest = pts.filter((p) => p[2] !== 1 && !p[4]);
   return {
     d: delta(rest, true),
+    tl: delta(linkTolls, true),
     b: delta(bumpPts, true),
     // Sentido de cada lombada, na mesma ordem de "b" (-1 = os dois). Campo à
     // parte: versões antigas do app ignoram.
@@ -156,7 +179,8 @@ function compact(elements) {
     s: delta(sig, false),
     bumps: bumpPts.length,
     police: rest.filter((p) => p[2] === 2).length,
-    tolls: rest.filter((p) => p[2] !== 2).length,
+    tolls: rest.filter((p) => p[2] !== 2).length + linkTolls.length,
+    linkTolls: linkTolls.length,
     signals: sig.length,
     bbox: pts.length || sig.length ? box.map((v) => +v.toFixed(2)) : null,
   };
@@ -172,21 +196,23 @@ async function buildPois({ previous = {}, save, budgetMs = 420000, log = console
   const week = 6 * 24 * 3600 * 1000;
   const due = UFS
     // Refaz também os gerados antes dos pedágios/semáforos existirem.
-    .filter((uf) => !ufs[uf] || ufs[uf].tolls === undefined || ufs[uf].signals === undefined ||
+    // linkTolls: 03/12, pedágios de alça à parte.
+    .filter((uf) => !ufs[uf] || ufs[uf].linkTolls === undefined || ufs[uf].signals === undefined ||
       Date.now() - (ufs[uf].version || 0) > week)
     .sort((a, b) => (ufs[a]?.version || 0) - (ufs[b]?.version || 0));
   let changed = 0;
   for (const uf of due) {
     if (Date.now() - start > budgetMs) break;
     try {
-      const { d, b, bh, s, bumps, police, tolls, signals, bbox } = compact(await fetchUf(uf));
+      const { d, tl, b, bh, s, bumps, police, tolls, linkTolls, signals, bbox } =
+        compact(await fetchUf(uf));
       const gz = (o) => zlib.gzipSync(JSON.stringify({ v: 2, uf, ...o }), { level: 9 });
-      const main = gz({ d }), bumpGz = gz({ d: b, bh }), sigGz = gz({ s });
+      const main = gz({ d, tl }), bumpGz = gz({ d: b, bh }), sigGz = gz({ s });
       await save("pois", uf, main);
       await save("lombadas", uf, bumpGz);
       await save("semaforos", uf, sigGz);
       ufs[uf] = {
-        bbox, bumps, police, tolls, signals, version: Date.now(),
+        bbox, bumps, police, tolls, linkTolls, signals, version: Date.now(),
         bytes: main.length, bumpBytes: bumpGz.length, signalBytes: sigGz.length,
       };
       changed++;
@@ -201,4 +227,4 @@ async function buildPois({ previous = {}, save, budgetMs = 420000, log = console
   return { ufs, changed };
 }
 
-module.exports = { buildPois, compact, nodeHeadings, ROAD_POLICE };
+module.exports = { buildPois, compact, nodeHeadings, linkOnlyNodes, ROAD_POLICE };

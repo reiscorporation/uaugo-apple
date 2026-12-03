@@ -228,13 +228,14 @@ function priceFederal(rec, eq, month) {
 /** Cabines do OSM -> praças (cabines a até 400 m viram uma praça). */
 function clusterBooths(points) {
   const plazas = [];
-  for (const [lat, lng, motoFree] of points) {
+  for (const [lat, lng, motoFree, link = false] of points) {
     const near = plazas.find((p) => p.pts.some(([a, b]) => distanceMeters(lat, lng, a, b) < 400));
     if (near) {
       near.pts.push([lat, lng]);
       near.motoFree = near.motoFree || motoFree;
+      near.link = near.link && link;
     } else {
-      plazas.push({ pts: [[lat, lng]], motoFree });
+      plazas.push({ pts: [[lat, lng]], motoFree, link });
     }
   }
   return plazas;
@@ -242,7 +243,10 @@ function clusterBooths(points) {
 
 /** Junta as praças do OSM com os preços federais (até 2 km de distância). */
 function mergePlazas(osm, federal) {
-  const out = osm.map((p) => ({ ...p, car: null, moto: p.motoFree ? 0 : null, radius: 40 }));
+  // Praça só de alça de acesso: raio de 15 m (a pista principal passa a
+  // 30–60 m; com 40 m a rota pela Bandeirantes "passava" no pedágio do Rodoanel).
+  const out = osm.map(({ link, ...p }) =>
+    ({ ...p, car: null, moto: p.motoFree ? 0 : null, radius: link ? 15 : 40 }));
   let matched = 0;
   for (const f of federal) {
     let best = null, bestD = 2000;
@@ -264,14 +268,21 @@ function mergePlazas(osm, federal) {
   return { plazas: out, matched };
 }
 
-/** Pontos de pedágio de um arquivo compacto de pois.js. */
-function boothsFromPois(d) {
+/**
+ * Pontos de pedágio de um arquivo compacto de pois.js: [d] = lista principal;
+ * [tl] = cabines só em alça de acesso (marcadas com link = true).
+ */
+function boothsFromPois(d, tl = []) {
   const out = [];
-  let lat = 0, lng = 0;
-  for (let i = 0; i + 2 < d.length; i += 3) {
-    lat += d[i];
-    lng += d[i + 1];
-    if (d[i + 2] === 3 || d[i + 2] === 4) out.push([lat / 1e5, lng / 1e5, d[i + 2] === 4]);
+  for (const [list, link] of [[d || [], false], [tl || [], true]]) {
+    let lat = 0, lng = 0;
+    for (let i = 0; i + 2 < list.length; i += 3) {
+      lat += list[i];
+      lng += list[i + 1];
+      if (list[i + 2] === 3 || list[i + 2] === 4) {
+        out.push([lat / 1e5, lng / 1e5, list[i + 2] === 4, link]);
+      }
+    }
   }
   return out;
 }

@@ -11,12 +11,13 @@
 //   deslocamento e posição ao longo da rota compatível com a velocidade). Sem
 //   confiança, segue a rota pela velocidade (dead reckoning) e só aceita "saiu
 //   da rota" depois de várias leituras boas fora dela. Sem GPS (túnel), estima
-//   a posição por até 60 s e, quando o sinal volta, corrige aos poucos.
+//   a posição pela velocidade média dos últimos 30 s: sobre a rota (ou, sem
+//   rota, sobre a via à frente, drPath) por até 4 min seguindo o desenho da
+//   via; fora de traçado, por até 60 s. Quando o sinal volta, corrige aos poucos.
 // Quem usa: MapScreen (_shownPoint, rumo da câmera e o relógio de 1 s).
 // Onde mexer: as constantes no começo da classe RoadSnapper.
-// Limite: só conhece a geometria da ROTA ATIVA. Sem rota, o SDK do Google
-//   Maps não fornece a malha de ruas no celular; aí não encaixa em rua
-//   nenhuma, só filtra leituras ruins e mantém a continuidade.
+// Limite: com GPS, só encaixa na geometria da ROTA ATIVA; sem rota, mostra a
+//   leitura filtrada (a via à frente só entra na estimativa sem GPS).
 // ============================================================================
 
 import 'dart:math';
@@ -110,6 +111,13 @@ class RoadSnapper {
   /// Estima no máximo por este tempo; depois o veículo fica parado onde está.
   static const maxDeadReckoning = Duration(seconds: 60);
 
+  /// Sobre um traçado conhecido (rota ou via à frente), a estimativa segue
+  /// a via e pode ir mais longe: túnel de 3 km a 80 km/h leva 135 s (03/12).
+  static const maxDeadReckoningOnPath = Duration(minutes: 4);
+
+  /// Janela da velocidade média usada na estimativa (s).
+  static const avgSpeedWindow = 30;
+
   /// Diferença máxima entre a direção do veículo e a da via (graus): acima
   /// disso o trecho é de outro sentido (retorno, alça, pista contrária).
   static const maxHeadingDiff = 70.0;
@@ -125,6 +133,14 @@ class RoadSnapper {
   static const jumpMeters = 300.0;
 
   RouteWalker? _route;
+
+  /// Sem rota: a via em que o piloto está, à frente (ahead_path.dart). Só a
+  /// estimativa sem GPS (túnel) usa; a exibição com GPS não muda.
+  RouteWalker? drPath;
+
+  /// Velocidades boas dos últimos [avgSpeedWindow] s (média para o túnel:
+  /// a última leitura antes de perder o sinal costuma ser a pior).
+  final _speeds = <(DateTime, double)>[];
   GpsFix? _raw;
   DisplayPosition? _display;
   DateTime? _lastFixAt;
@@ -155,6 +171,13 @@ class RoadSnapper {
 
   /// Velocidade estimada (m/s).
   double get speed => _speed;
+
+  /// Velocidade da estimativa sem GPS: a média dos últimos 30 s com
+  /// leituras boas (ou a última, se não houver média).
+  double get drSpeed {
+    if (_speeds.length < 3) return _speed;
+    return _speeds.fold(0.0, (a, s) => a + s.$2) / _speeds.length;
+  }
 
   /// Rota ativa (null = sem rota ou fora dela por decisão do app).
   RouteWalker? get route => _route;
@@ -357,13 +380,19 @@ class RoadSnapper {
     final d = _display, last = _lastFixAt;
     if (d == null || last == null) return null;
     final silence = now.difference(last);
-    if (silence < gpsSilence || silence > maxDeadReckoning) return null;
-    if (_speed < stillSpeed) return null;
+    final w = _route, along = d.along;
+    final path = w == null || along == null ? drPath : null;
+    final pathPr = path?.project(d.lat, d.lng, heading: d.bearing);
+    final onPath = (w != null && along != null) ||
+        (pathPr != null && pathPr.offset < 40 && pathPr.along < path!.length - 1);
+    final limit = onPath ? maxDeadReckoningOnPath : maxDeadReckoning;
+    if (silence < gpsSilence || silence > limit) return null;
+    final v = drSpeed;
+    if (v < stillSpeed) return null;
     final dt = (now.difference(d.time).inMilliseconds / 1000).clamp(0.0, 5.0);
     if (dt <= 0) return null;
-    final step = _speed * dt;
+    final step = v * dt;
     _drMeters += step;
-    final w = _route, along = d.along;
     if (w != null && along != null) {
       final a = (along + step).clamp(0.0, w.length).toDouble();
       final q = w.at(a);
@@ -373,6 +402,17 @@ class RoadSnapper {
           bearing: q.bearing,
           source: PositionSource.deadReckoning,
           along: a,
+          time: now);
+    }
+    // Sem rota, sobre a via à frente: segue o desenho dela (curva do túnel).
+    if (path != null && pathPr != null && onPath) {
+      final a = min(pathPr.along + step, path.length);
+      final q = path.at(a);
+      return _display = DisplayPosition(
+          lat: q.lat,
+          lng: q.lng,
+          bearing: q.bearing,
+          source: PositionSource.deadReckoning,
           time: now);
     }
     final b = _bearing ?? d.bearing;
@@ -412,6 +452,11 @@ class RoadSnapper {
       _speed = f.speed;
     } else if (measured != null) {
       _speed = measured;
+    }
+    if (good) {
+      _speeds.add((f.time, _speed));
+      _speeds.removeWhere(
+          (s) => f.time.difference(s.$1).inSeconds > avgSpeedWindow);
     }
     // Sem nenhum dos dois (pouco histórico, leitura ruim): mantém a última
     // estimativa; zerar aqui parava o veículo na saída do túnel.

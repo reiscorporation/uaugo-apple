@@ -833,7 +833,7 @@ exports.updateTolls = onSchedule(
       try {
         const [buf] = await bucket.file(`public/pois/${uf}.json.gz`).download();
         const json = JSON.parse(zlib.gunzipSync(buf).toString());
-        booths.push(...boothsFromPois(json.d || json));
+        booths.push(...boothsFromPois(json.d || json, json.tl));
       } catch (e) {
         console.log(`Pedágios: sem POIs de ${uf} (${e.message})`);
       }
@@ -1095,7 +1095,7 @@ exports.tollPrices = onHttpRequest({ region, invoker: "public", timeoutSeconds: 
         try {
           const [buf] = await bucket.file(`public/pois/${uf}.json.gz`).download();
           const json = JSON.parse(zlib.gunzipSync(buf).toString());
-          byUf.push(boothsFromPois(json.d || json));
+          byUf.push(boothsFromPois(json.d || json, json.tl));
         } catch (_) {
           byUf.push([]);
         }
