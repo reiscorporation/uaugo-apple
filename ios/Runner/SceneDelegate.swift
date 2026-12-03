@@ -882,7 +882,8 @@ final class CarPlayMapViewController: UIViewController {
     speedBox.translatesAutoresizingMaskIntoConstraints = false
     speedBox.backgroundColor = .clear
     let hex = UIBezierPath()
-    let w: CGFloat = 96, h: CGFloat = 96
+    // 03/12 (foto na moto): 96 cobria o veículo na tela pequena; 64.
+    let w: CGFloat = Self.hexSide, h: CGFloat = Self.hexSide
     hex.move(to: CGPoint(x: w * 0.14, y: 0))
     hex.addLine(to: CGPoint(x: w * 0.86, y: 0))
     hex.addLine(to: CGPoint(x: w, y: h / 2))
@@ -892,7 +893,9 @@ final class CarPlayMapViewController: UIViewController {
     hex.close()
     let glass = CAShapeLayer()
     glass.path = hex.cgPath
-    glass.fillColor = UIColor(red: 14 / 255, green: 24 / 255, blue: 36 / 255, alpha: 0.62).cgColor
+    // Marinho da marca quase opaco (o vidro transparente ficava cinza sobre o
+    // mapa claro).
+    glass.fillColor = UIColor(red: 15 / 255, green: 27 / 255, blue: 45 / 255, alpha: 0.9).cgColor
     glass.strokeColor = UIColor(red: 244 / 255, green: 251 / 255, blue: 1, alpha: 0.85).cgColor
     glass.lineWidth = 2
     speedBox.layer.addSublayer(glass)
@@ -910,12 +913,12 @@ final class CarPlayMapViewController: UIViewController {
     limitLabel.translatesAutoresizingMaskIntoConstraints = false
     limitLabel.textColor = UIColor(white: 0.07, alpha: 1)
     limitLabel.backgroundColor = .white
-    limitLabel.font = .systemFont(ofSize: 22, weight: .heavy)
+    limitLabel.font = .systemFont(ofSize: 16, weight: .heavy)
     limitLabel.adjustsFontSizeToFitWidth = true
     limitLabel.minimumScaleFactor = 0.6
     limitLabel.textAlignment = .center
-    limitLabel.layer.cornerRadius = 30
-    limitLabel.layer.borderWidth = 7
+    limitLabel.layer.cornerRadius = 20
+    limitLabel.layer.borderWidth = 5
     limitLabel.layer.borderColor = UIColor(red: 216 / 255, green: 38 / 255, blue: 43 / 255, alpha: 1).cgColor
     limitLabel.clipsToBounds = true
     limitLabel.isHidden = true
@@ -948,19 +951,19 @@ final class CarPlayMapViewController: UIViewController {
     NSLayoutConstraint.activate([
       speedBox.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
       speedBox.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -10),
-      speedBox.widthAnchor.constraint(equalToConstant: 96),
-      speedBox.heightAnchor.constraint(equalToConstant: 96),
+      speedBox.widthAnchor.constraint(equalToConstant: Self.hexSide),
+      speedBox.heightAnchor.constraint(equalToConstant: Self.hexSide),
       speedLabel.centerXAnchor.constraint(equalTo: speedBox.centerXAnchor),
       speedLabel.centerYAnchor.constraint(equalTo: speedBox.centerYAnchor),
-      speedLabel.widthAnchor.constraint(equalToConstant: 76),
-      // Placa como no celular: 76 à direita do hexágono, 24 acima dele.
-      limitLabel.leadingAnchor.constraint(equalTo: speedBox.leadingAnchor, constant: 76),
-      limitLabel.topAnchor.constraint(equalTo: speedBox.topAnchor, constant: -24),
-      limitLabel.widthAnchor.constraint(equalToConstant: 60),
-      limitLabel.heightAnchor.constraint(equalToConstant: 60),
+      speedLabel.widthAnchor.constraint(equalToConstant: Self.hexSide - 14),
+      // Placa como no celular: no canto de cima à direita do hexágono.
+      limitLabel.leadingAnchor.constraint(equalTo: speedBox.leadingAnchor, constant: Self.hexSide - 14),
+      limitLabel.topAnchor.constraint(equalTo: speedBox.topAnchor, constant: -16),
+      limitLabel.widthAnchor.constraint(equalToConstant: 40),
+      limitLabel.heightAnchor.constraint(equalToConstant: 40),
       bannerLabel.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
       bannerLabel.trailingAnchor.constraint(lessThanOrEqualTo: g.trailingAnchor, constant: -10),
-      bannerLabel.bottomAnchor.constraint(equalTo: speedBox.topAnchor, constant: -32),
+      bannerLabel.bottomAnchor.constraint(equalTo: speedBox.topAnchor, constant: -24),
       toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       toastLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
       toastLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, constant: -24),
@@ -983,6 +986,9 @@ final class CarPlayMapViewController: UIViewController {
     layout3d()
   }
 
+  /// Lado do hexágono do velocímetro (pt).
+  static let hexSide: CGFloat = 64
+
   /// O veículo fica na área livre (fora do cartão de manobra do CarPlay) e
   /// mais para baixo, com a estrada à frente ocupando a tela (como no
   /// Android Auto). Norte para cima: um pouco abaixo do meio.
@@ -991,7 +997,10 @@ final class CarPlayMapViewController: UIViewController {
     let s = view.safeAreaInsets
     let h = max(0, view.bounds.height - s.top - s.bottom)
     let extra = h * (northUp ? 0.3 : 0.5)
-    map.padding = UIEdgeInsets(top: s.top + extra, left: s.left, bottom: s.bottom, right: s.right)
+    // À esquerda fica o velocímetro: o veículo vai para o meio do resto
+    // (03/12: o velocímetro cobria o veículo na tela pequena da moto).
+    map.padding = UIEdgeInsets(top: s.top + extra, left: s.left + Self.hexSide + 30,
+                               bottom: s.bottom, right: s.right + 50)
   }
 
   /// Noite pela regra do celular (pôr do sol / opção do app).
@@ -1140,6 +1149,10 @@ final class CarPlayMapViewController: UIViewController {
     w.isOpaque = false
     w.backgroundColor = UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 1)
     w.scrollView.isScrollEnabled = false
+    // A página ocupa a tela toda (como no Android Auto). Sem isso o iOS
+    // encolhia a página para a área livre e o 3D aparecia numa faixa
+    // estreita ao lado do cartão de manobra (foto de 03/12).
+    w.scrollView.contentInsetAdjustmentBehavior = .never
     w.isHidden = true // aparece quando a cena estiver pronta
     view.insertSubview(w, aboveSubview: map)
     web = w
@@ -1212,11 +1225,11 @@ final class CarPlayMapViewController: UIViewController {
       : (speedBlinkRed ? UIColor(red: 1, green: 75 / 255, blue: 75 / 255, alpha: 1)
                        : UIColor(red: 1, green: 210 / 255, blue: 63 / 255, alpha: 1))
     let t = NSMutableAttributedString(string: "\(kmhNow)", attributes: [
-      .font: UIFont.monospacedDigitSystemFont(ofSize: 44, weight: .heavy),
+      .font: UIFont.monospacedDigitSystemFont(ofSize: 28, weight: .heavy),
       .foregroundColor: color,
     ])
     t.append(NSAttributedString(string: "\nKM/H", attributes: [
-      .font: UIFont.systemFont(ofSize: 10, weight: .semibold),
+      .font: UIFont.systemFont(ofSize: 8, weight: .semibold),
       .foregroundColor: ink.withAlphaComponent(0.85),
       .kern: 2,
     ]))
