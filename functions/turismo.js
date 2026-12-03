@@ -190,8 +190,14 @@ async function buildTurismo({ previous = {}, save, budgetMs = 1500000, log = con
 
 /* ------------------------- Preços da ANP ------------------------- */
 
-const ANP_PAGE = "https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/" +
-  "levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas";
+// 03/12: a ANP mudou a página de ".../precos/" para ".../arquivos-precos/"
+// (a antiga dá 404). Tenta a nova e, se sumir, a antiga.
+const ANP_PAGES = [
+  "https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/arquivos-precos/" +
+    "levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas",
+  "https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/" +
+    "levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas",
+];
 
 const UF_NOME = {
   "ACRE": "AC", "ALAGOAS": "AL", "AMAZONAS": "AM", "AMAPA": "AP", "BAHIA": "BA",
@@ -297,13 +303,21 @@ function parseCadastro(text) {
 
 /** Endereço da planilha semanal mais recente de preços por posto. */
 async function latestAnpUrl() {
-  const html = await (await fetch(ANP_PAGE, {
-    headers: { "user-agent": "Mozilla/5.0 (UauGo; contato HelpAITech)" },
-    signal: AbortSignal.timeout(60000),
-  })).text();
-  const links = [...html.matchAll(/href="([^"]*revendas_lpc_[^"]*\.xlsx)"/gi)].map((m) => m[1]);
-  if (!links.length) throw new Error("planilha da ANP não encontrada");
-  return links[0];
+  for (const page of ANP_PAGES) {
+    try {
+      const res = await fetch(page, {
+        headers: { "user-agent": "Mozilla/5.0 (UauGo; contato HelpAITech)" },
+        signal: AbortSignal.timeout(60000),
+      });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const links = [...html.matchAll(/href="([^"]*revendas_lpc_[^"]*\.xlsx)"/gi)].map((m) => m[1]);
+      if (links.length) return links[0];
+    } catch (_) {
+      // tenta a próxima
+    }
+  }
+  throw new Error("planilha da ANP não encontrada");
 }
 
 /** Planilha da ANP → postos por estado (com os preços de cada produto). */
