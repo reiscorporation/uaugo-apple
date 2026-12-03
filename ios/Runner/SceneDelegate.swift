@@ -212,6 +212,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     ic = interfaceController
     interfaceController.delegate = self
     carWindow = window
+    // 03/12 (foto): cartão da manobra escuro (era vermelho) e menor (só a via).
+    mapTemplate.guidanceBackgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1)
+    mapTemplate.tripEstimateStyle = .dark
     gps.delegate = self
     gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
     gps.activityType = .automotiveNavigation
@@ -353,7 +356,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     zoomOut.image = Self.badge("minus")
     let more = CPMapButton { [weak self] _ in self?.showMore() }
     more.image = Self.badge("ellipsis")
-    mapTemplate.mapButtons = in3d ? [view3d, more] : [view3d, zoomIn, zoomOut, more]
+    // 03/12 (foto): com 4 botões a coluna subia até o painel do próprio
+    // CarPlay e ficava por baixo dele; o zoom foi para o menu "mais".
+    _ = (zoomIn, zoomOut)
+    mapTemplate.mapButtons = [view3d, more]
   }
 
   /// Botão redondo nas cores do UauGo (marinho #0F1B2D com desenho branco,
@@ -548,6 +554,21 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       done()
     }
     var items = [exit, north]
+    if !shows3d {
+      let zin = CPListItem(text: tx("➕ Zoom in", "➕ Aproximar o mapa", "➕ Acercar el mapa"), detailText: nil)
+      zin.handler = { [weak self] _, done in
+        self?.ic?.popTemplate(animated: true, completion: nil)
+        self?.mapVC.zoom(by: 1)
+        done()
+      }
+      let zout = CPListItem(text: tx("➖ Zoom out", "➖ Afastar o mapa", "➖ Alejar el mapa"), detailText: nil)
+      zout.handler = { [weak self] _, done in
+        self?.ic?.popTemplate(animated: true, completion: nil)
+        self?.mapVC.zoom(by: -1)
+        done()
+      }
+      items += [zin, zout]
+    }
     if b.groupOn {
       let convoy = CPListItem(text: tx("👥 Solo / convoy view", "👥 Ver solo / comboio", "👥 Ver solo / grupo"),
                               detailText: nil)
@@ -825,7 +846,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     if text + kind != maneuverKey {
       maneuverKey = text + kind
       let mv = CPManeuver()
-      mv.instructionVariants = [text]
+      mv.instructionVariants = [Self.shortInstruction(text)]
       mv.symbolImage = Self.symbol(kind)
       mv.initialTravelEstimates = est
       maneuver = mv
@@ -847,6 +868,30 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     trip = nil
     maneuver = nil
     maneuverKey = ""
+  }
+
+  /// Só o nome da via ("Curva acentuada à esquerda para permanecer na Avenida
+  /// Leão Treze" -> "Av. Leão Treze"): a seta já mostra a manobra e o cartão
+  /// do CarPlay fica com 1 linha. Sem via no texto (chegada, saída), fica igual.
+  static func shortInstruction(_ t: String) -> String {
+    var base = t
+    if let r = base.range(of: " em direção", options: .caseInsensitive) {
+      base = String(base[..<r.lowerBound])
+    }
+    let kinds = "Avenida|Av\\.|Rua|R\\.|Rodovia|Rod\\.|Estrada|Estr\\.|Alameda|Travessa|Praça|Viaduto|Marginal|Ponte|Túnel|Largo|Anel Viário|Contorno|Acesso|Via"
+    var road: String?
+    if let r = base.range(of: "\\b(\(kinds))\\s.+$", options: .regularExpression) {
+      road = String(base[r])
+    } else if let r = base.range(of: "\\b[A-Z]{2}-\\d{2,3}.*$", options: .regularExpression) {
+      road = String(base[r])
+    }
+    guard var out = road else { return t }
+    for (a, b) in [("Avenida ", "Av. "), ("Rodovia ", "Rod. "), ("Estrada ", "Estr. "), ("Alameda ", "Al. "),
+                   ("Travessa ", "Tv. "), ("Doutor ", "Dr. "), ("Professor ", "Prof. "),
+                   ("Presidente ", "Pres. "), ("Engenheiro ", "Eng. "), ("Governador ", "Gov. ")] {
+      out = out.replacingOccurrences(of: a, with: b)
+    }
+    return out.trimmingCharacters(in: .whitespaces)
   }
 
   /// Distância na placa com a grandeza certa: metros até 1 km (de 10 em 10,
@@ -1018,7 +1063,9 @@ final class CarPlayMapViewController: UIViewController {
 
     let g = view.safeAreaLayoutGuide
     NSLayoutConstraint.activate([
-      speedBox.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
+      // 03/12 (foto): embaixo à direita, ao lado dos botões do CarPlay (longe
+      // do cartão da manobra).
+      speedBox.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66),
       speedBox.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -10),
       speedBox.widthAnchor.constraint(equalToConstant: Self.hexSide),
       speedBox.heightAnchor.constraint(equalToConstant: Self.hexSide),
@@ -1026,12 +1073,12 @@ final class CarPlayMapViewController: UIViewController {
       speedLabel.centerYAnchor.constraint(equalTo: speedBox.centerYAnchor),
       speedLabel.widthAnchor.constraint(equalToConstant: Self.hexSide - 14),
       // Placa como no celular: no canto de cima à direita do hexágono.
-      limitLabel.leadingAnchor.constraint(equalTo: speedBox.leadingAnchor, constant: Self.hexSide - 14),
+      limitLabel.trailingAnchor.constraint(equalTo: speedBox.leadingAnchor, constant: 14),
       limitLabel.topAnchor.constraint(equalTo: speedBox.topAnchor, constant: -16),
       limitLabel.widthAnchor.constraint(equalToConstant: 40),
       limitLabel.heightAnchor.constraint(equalToConstant: 40),
-      bannerLabel.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
-      bannerLabel.trailingAnchor.constraint(lessThanOrEqualTo: g.trailingAnchor, constant: -10),
+      bannerLabel.leadingAnchor.constraint(greaterThanOrEqualTo: g.leadingAnchor, constant: 10),
+      bannerLabel.trailingAnchor.constraint(equalTo: speedBox.trailingAnchor),
       bannerLabel.bottomAnchor.constraint(equalTo: speedBox.topAnchor, constant: -24),
       toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       toastLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
@@ -1075,8 +1122,13 @@ final class CarPlayMapViewController: UIViewController {
     let extra = h * (northUp ? 0.25 : 0.35)
     // À esquerda fica o velocímetro: o veículo vai para o meio do resto
     // (03/12: o velocímetro cobria o veículo na tela pequena da moto).
-    map.padding = UIEdgeInsets(top: s.top + extra, left: s.left + Self.hexSide + 30,
-                               bottom: s.bottom, right: s.right + 50)
+    // 03/12 (foto): o veículo não depende mais do cartão da manobra (antes ia
+    // para o resto da tela à direita dele e sumia atrás dos botões): fica a
+    // 60% da largura da tela, abaixo do cartão.
+    let w = view.bounds.width
+    let right: CGFloat = 66 // botões do CarPlay
+    let left = max(0, 2 * w * 0.6 - w + right)
+    map.padding = UIEdgeInsets(top: s.top + extra, left: left, bottom: s.bottom, right: right)
   }
 
   /// Noite pela regra do celular (pôr do sol / opção do app).
@@ -1289,10 +1341,15 @@ final class CarPlayMapViewController: UIViewController {
         if let js = last[k] { w.evaluateJavaScript(js, completionHandler: nil) }
       }
       layout3d()
+      // 03/12 (foto): no CarPlay o velocímetro é o do próprio app (por cima do
+      // 3D); manobra e chegada já ficam no cartão do CarPlay. O painel da
+      // página ficava escondido sob o cartão.
+      w.evaluateJavaScript("(function(){var s=document.createElement('style');" +
+        "s.textContent='#hud{display:none!important}';document.head.appendChild(s);})()",
+        completionHandler: nil)
       w.evaluateJavaScript("sim3d.setActive(true)", completionHandler: nil)
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
         self?.web?.isHidden = self?.covered ?? false
-        self?.speedBox.isHidden = true // a cena tem o próprio velocímetro
       }
     } else if m == "map" {
       onMap?()
@@ -1327,7 +1384,7 @@ final class CarPlayMapViewController: UIViewController {
   func setSpeed(_ kmh: Int, limit: Int) {
     kmhNow = kmh
     paintSpeed()
-    limitLabel.isHidden = limit <= 0 || web != nil
+    limitLabel.isHidden = limit <= 0
     limitLabel.text = "\(limit)"
   }
 
