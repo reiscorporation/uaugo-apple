@@ -4,6 +4,7 @@ import Flutter
 import GoogleMaps
 import MapKit
 import UIKit
+import WebKit
 
 class SceneDelegate: FlutterSceneDelegate {
 
@@ -23,6 +24,12 @@ final class CarBridgeIOS {
   private(set) var route: [CLLocationCoordinate2D] = []
   /// Em expedição (comboio): SOS vai ao grupo e o mapa troca solo/comboio.
   private(set) var groupOn = false
+  /// Vista do carro: 0 = mapa, 2 = 3D (a mesma regra do Android Auto).
+  var mode3d = 0
+  /// Último comando de cada tipo da cena 3D (a página nova recebe ao abrir).
+  private(set) var sim3dLast: [String: String] = [:]
+  /// Foto/ícone do veículo do piloto (a mesma do mapa do celular).
+  private(set) var vehicleImage: UIImage?
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     let ch = FlutterMethodChannel(name: "uaugo/car", binaryMessenger: messenger)
@@ -64,6 +71,26 @@ final class CarBridgeIOS {
         (id: $0["id"] as? String ?? "", name: $0["n"] as? String ?? "", info: $0["s"] as? String ?? "")
       }
       carPlay?.showResults(list)
+      result(nil)
+    case "vehicleImage":
+      if let d = call.arguments as? FlutterStandardTypedData, let img = UIImage(data: d.data) {
+        vehicleImage = img
+        carPlay?.vehicleImageChanged()
+      }
+      result(nil)
+    case "mode3d":
+      if let m = call.arguments as? Int {
+        mode3d = m
+        carPlay?.update3d()
+      }
+      result(nil)
+    case "sim3d":
+      // Comando da cena 3D (a mesma do celular), em JavaScript.
+      if let js = call.arguments as? String {
+        let key = js.components(separatedBy: "(").first ?? js
+        sim3dLast[key] = js
+        carPlay?.run3d(js)
+      }
       result(nil)
     case "group":
       // Faixa do comboio (Android Auto); aqui só importa se está no comboio.
@@ -143,7 +170,50 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     b.carPlay = self
     b.setConnected(true)
     applyRoute(b.route)
+    mapVC.setVehicleImage(b.vehicleImage)
+    mapVC.onMap = { [weak self] in self?.set3d(false) }
     if !b.last.isEmpty { apply(b.last) }
+  }
+
+  func vehicleImageChanged() { mapVC.setVehicleImage(CarBridgeIOS.shared.vehicleImage) }
+
+  /// 3D só navegando com rota (como no Android Auto).
+  private var shows3d: Bool {
+    CarBridgeIOS.shared.mode3d == 2 && CarBridgeIOS.shared.route.count >= 2 && session != nil
+  }
+
+  func update3d() {
+    mapVC.set3d(shows3d, dark: CarBridgeIOS.shared.last["dark"] as? Bool ?? false)
+    refreshButtons()
+  }
+
+  func run3d(_ js: String) { mapVC.run3d(js) }
+
+  private func set3d(_ on: Bool) {
+    let b = CarBridgeIOS.shared
+    if on && (b.route.count < 2 || session == nil) {
+      toast(tx("3D opens when navigating", "O 3D abre ao navegar", "El 3D se abre al navegar"))
+      return
+    }
+    b.mode3d = on ? 2 : 0
+    b.action(on ? "view:3d" : "view:map")
+    update3d()
+  }
+
+  // Arrastar o mapa com o dedo (tela de toque): o mapa fica onde o motorista
+  // deixou e volta sozinho para o veículo 5 s depois (como no Android Auto).
+  private var lastPan = CGPoint.zero
+
+  func mapTemplateDidBeginPanGesture(_ mapTemplate: CPMapTemplate) { lastPan = .zero }
+
+  func mapTemplate(_ mapTemplate: CPMapTemplate, didUpdatePanGestureWithTranslation translation: CGPoint,
+                   velocity: CGPoint) {
+    mapVC.pan(by: CGPoint(x: translation.x - lastPan.x, y: translation.y - lastPan.y))
+    lastPan = translation
+  }
+
+  func mapTemplate(_ mapTemplate: CPMapTemplate, didEndPanGestureWithVelocity velocity: CGPoint) {
+    lastPan = .zero
   }
 
   func templateApplicationScene(
@@ -192,22 +262,50 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     mapTemplate.leadingNavigationBarButtons = [search, sos]
     mapTemplate.trailingNavigationBarButtons = [alert, radar]
 
+    // No mapa (máx. 4): 3D/mapa, zoom + e − e "mais" (encerrar navegação,
+    // norte para cima, ver o comboio).
+    let in3d = shows3d
+    let view3d = CPMapButton { [weak self] _ in self?.set3d(!(self?.shows3d ?? false)) }
+    view3d.image = UIImage(systemName: in3d ? "map.fill" : "cube.fill")
     let zoomIn = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: 1) }
     zoomIn.image = UIImage(systemName: "plus.magnifyingglass")
     let zoomOut = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: -1) }
     zoomOut.image = UIImage(systemName: "minus.magnifyingglass")
-    let third: CPMapButton
-    if group {
-      third = CPMapButton { _ in CarBridgeIOS.shared.action("toggleview") }
-      third.image = UIImage(systemName: "person.3.fill")
-    } else {
-      third = CPMapButton { [weak self] _ in self?.toggleNorthUp() }
-      third.image = UIImage(systemName: "location.north.line.fill")
+    let more = CPMapButton { [weak self] _ in self?.showMore() }
+    more.image = UIImage(systemName: "ellipsis.circle.fill")
+    mapTemplate.mapButtons = in3d ? [view3d, more] : [view3d, zoomIn, zoomOut, more]
+  }
+
+  private func showMore() {
+    let b = CarBridgeIOS.shared
+    let exit = CPListItem(text: tx("⛔ End navigation", "⛔ Encerrar navegação", "⛔ Terminar navegación"),
+                          detailText: nil)
+    exit.handler = { [weak self] _, done in
+      self?.ic?.popTemplate(animated: false, completion: nil)
+      self?.confirmExit()
+      done()
     }
-    let exit = CPMapButton { [weak self] _ in self?.confirmExit() }
-    exit.image = UIImage(systemName: "xmark.circle.fill")?
-      .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
-    mapTemplate.mapButtons = [zoomIn, zoomOut, third, exit]
+    let north = CPListItem(text: mapVC.isNorthUp
+                             ? tx("🧭 Map follows the car", "🧭 Mapa na direção do carro", "🧭 Mapa en la dirección del auto")
+                             : tx("🧭 North up", "🧭 Norte para cima", "🧭 Norte arriba"), detailText: nil)
+    north.handler = { [weak self] _, done in
+      self?.ic?.popTemplate(animated: true, completion: nil)
+      self?.toggleNorthUp()
+      done()
+    }
+    var items = [exit, north]
+    if b.groupOn {
+      let convoy = CPListItem(text: tx("👥 Solo / convoy view", "👥 Ver solo / comboio", "👥 Ver solo / grupo"),
+                              detailText: nil)
+      convoy.handler = { [weak self] _, done in
+        self?.ic?.popTemplate(animated: true, completion: nil)
+        b.action("toggleview")
+        done()
+      }
+      items.append(convoy)
+    }
+    let list = CPListTemplate(title: "UauGo", sections: [CPListSection(items: items)])
+    ic?.pushTemplate(list, animated: true, completion: nil)
   }
 
   private func toggleNorthUp() {
@@ -431,6 +529,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let lat = (m["lat"] as? NSNumber)?.doubleValue ?? 0
     let lng = (m["lng"] as? NSNumber)?.doubleValue ?? 0
     let bearing = (m["bearing"] as? NSNumber)?.doubleValue ?? 0
+    let speedKmh = (m["speedKmh"] as? NSNumber)?.intValue ?? 0
+    let toTurn = (m["meters"] as? NSNumber)?.doubleValue ?? 0
+    let turn = m["maneuver"] as? String ?? ""
+    mapVC.setDrive(speedKmh: speedKmh,
+                   nearTurn: !(m["text"] as? String ?? "").isEmpty && toTurn < 400 && !turn.isEmpty && turn != "straight")
     mapVC.setVehicle(CLLocationCoordinate2D(latitude: lat, longitude: lng), bearing: bearing)
     mapVC.setSpeed((m["speedKmh"] as? NSNumber)?.intValue ?? 0,
                    limit: (m["limitKmh"] as? NSNumber)?.intValue ?? 0)
@@ -461,6 +564,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       trip = t
       session = mapTemplate.startNavigationSession(for: t)
       maneuverKey = ""
+      update3d()
     }
     guard let s = session, let t = trip else { return }
 
@@ -484,8 +588,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   }
 
   func endNav() {
+    let had = session != nil
     session?.finishTrip()
     session = nil
+    if had { update3d() }
     trip = nil
     maneuver = nil
     maneuverKey = ""
@@ -520,9 +626,23 @@ final class CarPlayMapViewController: UIViewController {
   private var map: GMSMapView!
   private let line = GMSPolyline()
   private let me = GMSMarker()
-  private var zoom: Float = 17
+  /// Zoom do motorista (+/−), somado ao automático pela velocidade.
+  private var zoomOffset: Float = 0
+  private var speedKmh = 0
+  private var nearTurn = false
+  /// O motorista arrastou o mapa: a câmera fica parada até recentralizar.
+  private var panning = false
+  private var recenterWork: DispatchWorkItem?
+  private var vehicleImg: UIImage?
+  private var arrowIcon: UIImage?
+  /// Cena 3D (a mesma página do celular e do Android Auto), só enquanto aparece.
+  private var web: WKWebView?
+  private var webReady = false
+  /// Toque no minimapa do 3D: volta ao mapa.
+  var onMap: (() -> Void)?
   /// Norte para cima (escolha do motorista, guardada como no Android Auto).
   private var northUp = UserDefaults.standard.bool(forKey: "carNorthUp")
+  var isNorthUp: Bool { northUp }
   private var lastPos: CLLocationCoordinate2D?
   private var lastBearing: Double = 0
   private let speedBox = UIView()
@@ -551,10 +671,12 @@ final class CarPlayMapViewController: UIViewController {
     line.map = map
 
     let cfg = UIImage.SymbolConfiguration(pointSize: 30, weight: .bold)
-    me.icon = UIImage(systemName: "location.north.fill", withConfiguration: cfg)?
+    arrowIcon = UIImage(systemName: "location.north.fill", withConfiguration: cfg)?
       .withTintColor(UIColor(red: 1, green: 0.48, blue: 0.1, alpha: 1), renderingMode: .alwaysOriginal)
+    me.icon = vehicleImg ?? arrowIcon
     me.isFlat = true
     me.groundAnchor = CGPoint(x: 0.5, y: 0.5)
+    me.zIndex = 10
 
     // Velocímetro e limite no canto de baixo à esquerda.
     speedBox.translatesAutoresizingMaskIntoConstraints = false
@@ -623,9 +745,19 @@ final class CarPlayMapViewController: UIViewController {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    // O cartão das manobras do CarPlay fica por cima: o veículo vai para
-    // a área livre (safe area).
-    map?.padding = view.safeAreaInsets
+    applyPadding()
+    layout3d()
+  }
+
+  /// O veículo fica na área livre (fora do cartão de manobra do CarPlay) e
+  /// mais para baixo, com a estrada à frente ocupando a tela (como no
+  /// Android Auto). Norte para cima: um pouco abaixo do meio.
+  private func applyPadding() {
+    guard let map = map else { return }
+    let s = view.safeAreaInsets
+    let h = max(0, view.bounds.height - s.top - s.bottom)
+    let extra = h * (northUp ? 0.3 : 0.5)
+    map.padding = UIEdgeInsets(top: s.top + extra, left: s.left, bottom: s.bottom, right: s.right)
   }
 
   /// Noite pela regra do celular (pôr do sol / opção do app).
@@ -657,33 +789,178 @@ final class CarPlayMapViewController: UIViewController {
     guard map != nil, c.latitude != 0 || c.longitude != 0 else { return }
     lastPos = c
     lastBearing = bearing
+    // Veículo andando junto com a câmera (1 s entre as leituras do celular).
+    CATransaction.begin()
+    CATransaction.setAnimationDuration(1.0)
     me.position = c
+    CATransaction.commit()
+    paintVehicle()
     me.map = map
     move()
+  }
+
+  func setDrive(speedKmh: Int, nearTurn: Bool) {
+    self.speedKmh = speedKmh
+    self.nearTurn = nearTurn
+  }
+
+  /// Foto/ícone do veículo (moto, carro...) escolhido no app.
+  func setVehicleImage(_ img: UIImage?) {
+    vehicleImg = img.map { Self.resized($0, side: 56) }
+    paintVehicle()
+  }
+
+  /// Com a imagem do veículo: em pé (o mapa gira com o piloto). Sem ela, a
+  /// seta apontando para onde o piloto vai.
+  private func paintVehicle() {
+    if let img = vehicleImg {
+      if me.icon !== img { me.icon = img }
+      me.isFlat = false
+      me.rotation = 0
+    } else {
+      if me.icon !== arrowIcon { me.icon = arrowIcon }
+      me.isFlat = true
+      me.rotation = lastBearing // seta deitada no mapa, na direção do piloto
+    }
+  }
+
+  private static func resized(_ img: UIImage, side: CGFloat) -> UIImage {
+    let k = side / max(img.size.width, img.size.height, 1)
+    let size = CGSize(width: img.size.width * k, height: img.size.height * k)
+    return UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
   }
 
   func toggleNorthUp() -> Bool {
     northUp.toggle()
     UserDefaults.standard.set(northUp, forKey: "carNorthUp")
+    applyPadding()
+    paintVehicle()
     move()
     return northUp
   }
 
   func zoom(by d: Float) {
-    zoom = min(20, max(12, zoom + d))
+    zoomOffset = min(3, max(-4, zoomOffset + d))
     move()
   }
 
+  /// Zoom pela velocidade (como no Android Auto): mais longe na rodovia,
+  /// mais perto na cidade e perto de uma conversão.
+  private var autoZoom: Float {
+    let base: Float = speedKmh >= 90 ? 14.6 : speedKmh >= 50 ? 15.4 : 16.2
+    return min(19, max(10, base + zoomOffset + (nearTurn ? 1.2 : 0)))
+  }
+
   private func move() {
-    guard let c = lastPos, let map = map else { return }
-    let cam = GMSCameraPosition(target: c, zoom: zoom, bearing: northUp ? 0 : lastBearing,
-                                viewingAngle: northUp ? 0 : 45)
+    guard !panning, let c = lastPos, let map = map else { return }
+    let cam = GMSCameraPosition(target: c, zoom: autoZoom, bearing: northUp ? 0 : lastBearing,
+                                viewingAngle: northUp ? 0 : 55)
+    CATransaction.begin()
+    CATransaction.setAnimationDuration(1.0)
+    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
     map.animate(to: cam)
+    CATransaction.commit()
+  }
+
+  /// Dedo arrastando o mapa: move a câmera e volta ao veículo 5 s depois.
+  func pan(by d: CGPoint) {
+    guard let map = map, web == nil else { return }
+    panning = true
+    map.moveCamera(GMSCameraUpdate.scrollBy(x: -d.x, y: -d.y))
+    recenterWork?.cancel()
+    let w = DispatchWorkItem { [weak self] in self?.recenter() }
+    recenterWork = w
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: w)
+  }
+
+  func recenter() {
+    recenterWork?.cancel()
+    recenterWork = nil
+    panning = false
+    move()
+  }
+
+  // MARK: 3D
+
+  func set3d(_ on: Bool, dark: Bool) {
+    if on == (web != nil) { return }
+    if !on {
+      web?.configuration.userContentController.removeScriptMessageHandler(forName: "Sim3D")
+      web?.removeFromSuperview()
+      web = nil
+      webReady = false
+      speedBox.isHidden = false
+      return
+    }
+    let uc = WKUserContentController()
+    uc.add(Sim3DHandler(self), name: "Sim3D")
+    // A página fala com "Sim3D.postMessage" (canal do celular e do Android Auto).
+    uc.addUserScript(WKUserScript(
+      source: "window.Sim3D={postMessage:function(m){window.webkit.messageHandlers.Sim3D.postMessage(String(m));}};",
+      injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    let cfg = WKWebViewConfiguration()
+    cfg.userContentController = uc
+    let w = WKWebView(frame: view.bounds, configuration: cfg)
+    w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    w.isOpaque = false
+    w.backgroundColor = UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 1)
+    w.scrollView.isScrollEnabled = false
+    w.isHidden = true // aparece quando a cena estiver pronta
+    view.insertSubview(w, aboveSubview: map)
+    web = w
+    webReady = false
+    appDarkFor3d = dark
+    let dir = Bundle.main.bundleURL.appendingPathComponent("Frameworks/App.framework/flutter_assets/assets/sim3d")
+    var comps = URLComponents(url: dir.appendingPathComponent("index.html"), resolvingAgainstBaseURL: false)
+    comps?.fragment = "car"
+    if let url = comps?.url { w.loadFileURL(url, allowingReadAccessTo: dir) }
+  }
+
+  private var appDarkFor3d = false
+
+  func run3d(_ js: String) {
+    guard webReady, let w = web, !js.hasPrefix("sim3d.setDark") else { return }
+    w.evaluateJavaScript(js, completionHandler: nil)
+  }
+
+  fileprivate func on3dMessage(_ m: String) {
+    guard let w = web else { return }
+    if m == "ready" {
+      webReady = true
+      w.evaluateJavaScript("sim3d.setDark(\(appDarkFor3d || traitCollection.userInterfaceStyle == .dark))",
+                           completionHandler: nil)
+      // Rota antes das vias: a página posiciona as vias sobre a rota.
+      let last = CarBridgeIOS.shared.sim3dLast
+      let first = ["sim3d.setLang", "sim3d.setVehicle", "sim3d.setRoute"]
+      let tail = ["sim3d.update", "sim3d.hud"]
+      let mid = last.keys.filter { !first.contains($0) && !tail.contains($0) && !$0.hasPrefix("sim3d.setDark")
+        && !$0.hasPrefix("sim3d.setActive") && !$0.hasPrefix("sim3d.layout") }.sorted()
+      for k in first + mid + tail {
+        if let js = last[k] { w.evaluateJavaScript(js, completionHandler: nil) }
+      }
+      layout3d()
+      w.evaluateJavaScript("sim3d.setActive(true)", completionHandler: nil)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        self?.web?.isHidden = false
+        self?.speedBox.isHidden = true // a cena tem o próprio velocímetro
+      }
+    } else if m == "map" {
+      onMap?()
+    }
+  }
+
+  /// Painel da página dentro da área livre (fora do cartão de manobra).
+  private func layout3d() {
+    guard webReady, let w = web else { return }
+    let s = view.safeAreaInsets
+    let js = "sim3d.layout({l:\(Int(s.left) + 8),r:\(Int(s.right) + 8),b:\(Int(s.bottom) + 8),t:64," +
+      "mr:\(Int(s.right) + 10),mt:\(Int(s.top) + 10)})"
+    w.evaluateJavaScript(js, completionHandler: nil)
   }
 
   func setSpeed(_ kmh: Int, limit: Int) {
     speedLabel.text = "\(kmh)\nkm/h"
-    limitLabel.isHidden = limit <= 0
+    limitLabel.isHidden = limit <= 0 || web != nil
     limitLabel.text = "\(limit)"
   }
 
@@ -739,6 +1016,16 @@ final class CarPlayMapViewController: UIViewController {
 }
 
 /// Rótulo com folga interna.
+/// Recebe as mensagens da página 3D sem prender a tela (WKUserContentController
+/// segura o handler com referência forte).
+final class Sim3DHandler: NSObject, WKScriptMessageHandler {
+  weak var owner: CarPlayMapViewController?
+  init(_ o: CarPlayMapViewController) { owner = o }
+  func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+    if let m = message.body as? String { owner?.on3dMessage(m) }
+  }
+}
+
 final class PaddedLabel: UILabel {
   override func drawText(in rect: CGRect) {
     super.drawText(in: rect.inset(by: UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)))
