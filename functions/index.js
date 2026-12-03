@@ -806,9 +806,14 @@ exports.updateCombustivel = onSchedule(
   async () => {
     const metaRef = db.doc("meta/combustivel");
     const previous = (await metaRef.get()).data() || {};
-    const r = await buildCombustivel({ previousUrl: previous.url, save: savePublic });
+    const r = await buildCombustivel({
+      previousUrl: previous.url, previousCadHash: previous.cadHash, save: savePublic,
+    });
     if (!r.changed) return;
-    await metaRef.set({ url: r.url, semana: r.semana, ufs: r.ufs, builtAt: new Date().toISOString() });
+    await metaRef.set({
+      url: r.url, cadHash: r.cadHash || null, semana: r.semana, ufs: r.ufs,
+      builtAt: new Date().toISOString(),
+    });
   }
 );
 

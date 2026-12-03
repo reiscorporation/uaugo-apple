@@ -16,9 +16,12 @@
  *               ou "" para posto de bandeira comum
  *         extras: b = bandeira, r = rua, n = número, c = cidade, x = 1 se tem
  *               restaurante/lanchonete no OSM
- *   public/combustivel/<UF>.json.gz = { v, uf, semana, p }
+ *   public/combustivel/<UF>.json.gz = { v, uf, semana, p, c }
  *     p = postos da ANP: [nome, rua, número, bairro, cidade, bandeira,
- *         { produto: preço }, data]
+ *         { produto: preço }, data, cnpj]
+ *     c = cadastro de todos os postos autorizados pela ANP (dados abertos,
+ *         03/12): [razão social, cnpj, rua, número, bairro, cep, cidade,
+ *         bandeira (distribuidora), autorização, autorizado desde]
  */
 
 const zlib = require("zlib");
@@ -257,6 +260,41 @@ function readXlsx(buf) {
   return rows;
 }
 
+/** Cadastro dos revendedores varejistas (todos os postos autorizados). */
+const ANP_CADASTRO = "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/" +
+  "arquivos-dados-cadastrais-dos-revendedores-varejistas-de-combustiveis-automotivos/" +
+  "dados-cadastrais-revendedores-varejistas-combustiveis-automoveis.csv";
+
+/** "AVENIDA JOSE RUI LINO,  500" -> ["AVENIDA JOSE RUI LINO", "500"]. */
+function splitEndereco(e) {
+  const m = String(e || "").match(/^(.*?),\s*([^,]*)$/);
+  return m ? [m[1].trim(), m[2].trim()] : [String(e || "").trim(), ""];
+}
+
+/** CSV do cadastro (separado por ";") -> postos por estado. */
+function parseCadastro(text) {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  const h = lines[0].replace(/^\uFEFF/, "").split(";").map((x) => semAcento(x));
+  const ix = (n) => h.indexOf(n);
+  const I = {
+    aut: ix("AUTORIZACAO"), desde: ix("DATAPUBLICACAO"), razao: ix("RAZAOSOCIAL"), cnpj: ix("CNPJ"),
+    end: ix("ENDERECO"), bairro: ix("BAIRRO"), cep: ix("CEP"), uf: ix("UF"), mun: ix("MUNICIPIO"),
+    band: ix("BANDEIRA"),
+  };
+  if (I.cnpj < 0 || I.uf < 0) throw new Error("cabeçalho do cadastro da ANP não encontrado");
+  const byUf = {};
+  for (const l of lines.slice(1)) {
+    const r = l.split(";");
+    const uf = String(r[I.uf] || "").trim().toUpperCase();
+    if (!UFS.includes(uf) || !r[I.cnpj]) continue;
+    const [rua, num] = splitEndereco(r[I.end]);
+    (byUf[uf] ||= []).push([String(r[I.razao] || "").trim(), String(r[I.cnpj]).trim(), rua, num,
+      String(r[I.bairro] || "").trim(), String(r[I.cep] || "").trim(), String(r[I.mun] || "").trim(),
+      String(r[I.band] || "").trim(), String(r[I.aut] || "").trim(), String(r[I.desde] || "").trim()]);
+  }
+  return byUf;
+}
+
 /** Endereço da planilha semanal mais recente de preços por posto. */
 async function latestAnpUrl() {
   const html = await (await fetch(ANP_PAGE, {
@@ -296,7 +334,7 @@ function parseAnp(rows) {
       const data = d > 30000 ? new Date(Date.UTC(1899, 11, 30) + d * 86400000).toISOString().slice(0, 10) : String(r[I.data] || "");
       s = [String(r[I.fantasia] || r[I.razao] || "").trim(), String(r[I.rua] || "").trim(),
         String(r[I.num] || "").trim(), String(r[I.bairro] || "").trim(), String(r[I.mun] || "").trim(),
-        String(r[I.band] || "").trim(), {}, data];
+        String(r[I.band] || "").trim(), {}, data, String(r[I.cnpj]).replace(/\D/g, "")];
       st.set(r[I.cnpj], s);
       (byUf[uf] ||= []).push(s);
     }
@@ -305,24 +343,39 @@ function parseAnp(rows) {
   return { semana: String(semana).replace(/^.*?:\s*/, ""), byUf };
 }
 
-/** Baixa a semana mais recente da ANP e grava um arquivo por estado. */
-async function buildCombustivel({ previousUrl, save, log = console.log }) {
+/**
+ * Baixa a semana mais recente da ANP e o cadastro dos postos e grava um
+ * arquivo por estado. Só grava quando a semana ou o cadastro mudou.
+ */
+async function buildCombustivel({ previousUrl, previousCadHash, save, log = console.log }) {
+  const ua = { "user-agent": "Mozilla/5.0 (UauGo; contato HelpAITech)" };
   const url = await latestAnpUrl();
-  if (url === previousUrl) return { url, changed: 0 };
-  const res = await fetch(url, {
-    headers: { "user-agent": "Mozilla/5.0 (UauGo; contato HelpAITech)" },
-    signal: AbortSignal.timeout(120000),
-  });
+  // Cadastro: se falhar, segue só com os preços (como antes).
+  let cad = null, cadHash = previousCadHash || null;
+  try {
+    const rc = await fetch(ANP_CADASTRO, { headers: ua, signal: AbortSignal.timeout(120000) });
+    if (!rc.ok) throw new Error(`HTTP ${rc.status}`);
+    const text = Buffer.from(await rc.arrayBuffer()).toString("utf8");
+    const hash = require("crypto").createHash("sha1").update(text).digest("hex");
+    if (hash !== previousCadHash || url !== previousUrl) cad = parseCadastro(text);
+    cadHash = hash;
+  } catch (e) {
+    log(`Cadastro da ANP indisponível (${e.message})`);
+  }
+  if (url === previousUrl && !cad) return { url, cadHash, changed: 0 };
+  const res = await fetch(url, { headers: ua, signal: AbortSignal.timeout(120000) });
   if (!res.ok) throw new Error(`ANP HTTP ${res.status}`);
   const { semana, byUf } = parseAnp(readXlsx(Buffer.from(await res.arrayBuffer())));
   const ufs = {};
-  for (const [uf, p] of Object.entries(byUf)) {
-    const gz = zlib.gzipSync(JSON.stringify({ v: 1, uf, semana, p }), { level: 9 });
+  for (const uf of new Set([...Object.keys(byUf), ...Object.keys(cad || {})])) {
+    const p = byUf[uf] || [], c = cad?.[uf] || [];
+    const gz = zlib.gzipSync(JSON.stringify({ v: 2, uf, semana, p, c }), { level: 9 });
     await save("combustivel", uf, gz);
-    ufs[uf] = { postos: p.length, bytes: gz.length, version: Date.now() };
+    ufs[uf] = { postos: p.length, cadastro: c.length, bytes: gz.length, version: Date.now() };
   }
-  log(`ANP ${semana}: ${Object.values(byUf).reduce((n, p) => n + p.length, 0)} postos em ${Object.keys(ufs).length} estados`);
-  return { url, semana, ufs, changed: Object.keys(ufs).length };
+  const n = (o) => Object.values(o || {}).reduce((t, l) => t + l.length, 0);
+  log(`ANP ${semana}: ${n(byUf)} postos com preço, ${n(cad)} no cadastro, ${Object.keys(ufs).length} estados`);
+  return { url, cadHash, semana, ufs, changed: Object.keys(ufs).length };
 }
 
-module.exports = { buildTurismo, buildCombustivel, compact, parseAnp, readXlsx, redeOf, kindOf, query, fetchUf, REDES };
+module.exports = { buildTurismo, buildCombustivel, compact, parseAnp, parseCadastro, splitEndereco, readXlsx, redeOf, kindOf, query, fetchUf, REDES };

@@ -38,6 +38,10 @@ class NaRotaService {
 
   final Map<String, ({List<Atracao> a, List<PostoRota> f})> _turismo = {};
   final Map<String, List<PrecoAnp>> _anp = {};
+
+  /// Cadastro da ANP por estado, separado por cidade (normalizada).
+  final Map<String, Map<String, List<CadastroAnp>>> _cad = {};
+  final Map<String, CadastroAnp> _cadCnpj = {};
   final Map<String, String> _semana = {};
   final Map<String, DetalheAtracao> _detalhes = {};
   final Map<String, String?> _cidades = {};
@@ -107,6 +111,13 @@ class NaRotaService {
           if (p != null) {
             _anp[e.key] = [for (final l in (p['p'] as List? ?? const [])) PrecoAnp.fromList(l as List)];
             _semana[e.key] = p['semana'] as String? ?? '';
+            final porCidade = <String, List<CadastroAnp>>{};
+            for (final l in (p['c'] as List? ?? const [])) {
+              final c = CadastroAnp.fromList(l as List);
+              (porCidade[normaliza(c.cidade)] ??= []).add(c);
+              _cadCnpj[c.cnpj] = c;
+            }
+            _cad[e.key] = porCidade;
           }
         }
       }().catchError((Object err) => debugPrint('Na rota ${e.key}: $err')));
@@ -140,7 +151,15 @@ class NaRotaService {
         final d = distM(lat, lng, f.lat, f.lng);
         if (d > km * 1000) continue;
         // Cidade da parada só vale para postos perto dela (até 8 km).
-        f.preco = casaPreco(f, d < 8000 ? cidade?.split(',').first : null, anp);
+        final cid = d < 8000 ? cidade?.split(',').first : null;
+        f.preco = casaPreco(f, cid, anp);
+        // Cadastro: pelo CNPJ do preço; senão, pelo endereço na mesma cidade.
+        final cn = f.preco?.cnpj ?? '';
+        final c = normaliza(f.cidade ?? cid ?? '');
+        f.cadastro = (cn.isNotEmpty ? _cadCnpj[cn] : null) ??
+            (c.isEmpty
+                ? null
+                : casaCadastro(f, cid, [for (final m in _cad.values) ...?m[c]]));
         out.add(f..distM = d);
       }
     }
@@ -178,6 +197,9 @@ class NaRotaService {
 
   Future<void> salvaTurismoPorConhecidas(bool v) async =>
       (await SharedPreferences.getInstance()).setBool('naRotaTurismoConhecidas', v);
+
+  /// Cadastro da ANP de um posto da pesquisa de preços (pelo CNPJ).
+  CadastroAnp? cadastroDe(PrecoAnp a) => a.cnpj.isEmpty ? null : _cadCnpj[a.cnpj];
 
   /// Semana da pesquisa da ANP carregada (para mostrar a data).
   String get semanaAnp => _semana.values.firstOrNull ?? '';

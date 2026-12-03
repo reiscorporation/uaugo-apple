@@ -1049,6 +1049,7 @@ class _NaRotaScreenState extends State<NaRotaScreen>
                             .where((x) => x.trim().isNotEmpty).join(', ')),
                       ),
                       ..._dadosAnp(a),
+                      if (_svc.cadastroDe(a) case final c?) ..._dadosCadastro(c),
                     ]),
                   ),
                 ),
@@ -1123,6 +1124,36 @@ class _NaRotaScreenState extends State<NaRotaScreen>
     ];
   }
 
+  /// Cadastro do posto na ANP: razão social, CNPJ, distribuidora e desde
+  /// quando é autorizado.
+  List<Widget> _dadosCadastro(CadastroAnp c) {
+    Widget linha(IconData i, String t, [String? sub]) => ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          leading: Icon(i),
+          title: Text(t),
+          subtitle: sub == null ? null : Text(sub),
+        );
+    return [
+      const Divider(height: 1),
+      ListTile(
+        dense: true,
+        leading: const Icon(Icons.verified_outlined),
+        title: Text(tr('Cadastro na ANP'), style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(tr('Posto autorizado pela ANP')),
+      ),
+      if (c.razao.isNotEmpty) linha(Icons.business_outlined, c.razao, 'CNPJ ${c.cnpjFormatado}'),
+      if (c.bandeira.isNotEmpty) linha(Icons.local_shipping_outlined, tr('Distribuidora: {0}', [c.bandeira])),
+      if (c.autorizacao.isNotEmpty)
+        linha(Icons.badge_outlined, tr('Autorização {0}', [c.autorizacao]),
+            c.desde.isEmpty ? null : tr('desde {0}', [c.desde])),
+      if (c.rua.isNotEmpty)
+        linha(Icons.place_outlined, [c.rua, c.numero, c.bairro].where((x) => x.isNotEmpty).join(', '),
+            [c.cidade, if (c.cep.isNotEmpty) 'CEP ${c.cepFormatado}'].join(' · ')),
+      const SizedBox(height: 8),
+    ];
+  }
+
   Widget _posto(PostoRota p) {
     final g = p.preco?.gasolina, e = p.preco?.precos['e'];
     return ListTile(
@@ -1187,12 +1218,13 @@ class _NaRotaScreenState extends State<NaRotaScreen>
             ),
             // Dados da ANP quando o posto foi achado na pesquisa semanal.
             if (p.preco case final a?) ..._dadosAnp(a)
-            else
+            else if (p.cadastro == null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: Text(tr('Este posto não aparece na pesquisa semanal da ANP.'),
                     style: Theme.of(ctx).textTheme.bodySmall),
               ),
+            if (p.cadastro case final c?) ..._dadosCadastro(c),
           ]),
           ),
         ),

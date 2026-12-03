@@ -174,6 +174,9 @@ class PostoRota {
   double distM = 0;
   PrecoAnp? preco;
 
+  /// Cadastro do posto na ANP (razão social, CNPJ, autorização), se achado.
+  CadastroAnp? cadastro;
+
   PostoRota(this.lat, this.lng, this.rede, this.nome,
       {this.bandeira, this.rua, this.numero, this.cidade, this.restaurante = false});
 
@@ -194,11 +197,14 @@ class PostoRota {
 class PrecoAnp {
   final String nome, rua, numero, bairro, cidade, bandeira, data;
 
+  /// Só dígitos (arquivos de 03/12 em diante; antes, '').
+  final String cnpj;
+
   /// Preço por produto: g (gasolina), ga (aditivada), e (etanol), d, d10, gnv.
   final Map<String, double> precos;
 
   PrecoAnp(this.nome, this.rua, this.numero, this.bairro, this.cidade, this.bandeira, this.precos,
-      this.data);
+      this.data, [this.cnpj = '']);
 
   factory PrecoAnp.fromList(List l) => PrecoAnp(
       l[0] as String,
@@ -208,9 +214,36 @@ class PrecoAnp {
       l[4] as String,
       l[5] as String,
       {for (final e in (l[6] as Map).entries) e.key as String: (e.value as num).toDouble()},
-      l.length > 7 ? l[7] as String : '');
+      l.length > 7 ? l[7] as String : '',
+      l.length > 8 ? l[8] as String : '');
 
   double? get gasolina => precos['g'];
+}
+
+/// Posto no cadastro de revendedores da ANP (todos os autorizados, sem
+/// preço e sem posição).
+class CadastroAnp {
+  final String razao, cnpj, rua, numero, bairro, cep, cidade, bandeira, autorizacao, desde;
+
+  CadastroAnp(this.razao, this.cnpj, this.rua, this.numero, this.bairro, this.cep, this.cidade,
+      this.bandeira, this.autorizacao, this.desde);
+
+  factory CadastroAnp.fromList(List l) {
+    String s(int i) => l.length > i ? '${l[i] ?? ''}' : '';
+    return CadastroAnp(s(0), s(1), s(2), s(3), s(4), s(5), s(6), s(7), s(8), s(9));
+  }
+
+  /// "02245018000189" -> "02.245.018/0001-89".
+  String get cnpjFormatado {
+    final d = cnpj.replaceAll(RegExp(r'\D'), '');
+    if (d.length != 14) return cnpj;
+    return '${d.substring(0, 2)}.${d.substring(2, 5)}.${d.substring(5, 8)}/'
+        '${d.substring(8, 12)}-${d.substring(12)}';
+  }
+
+  /// "13780000" -> "13780-000".
+  String get cepFormatado =>
+      cep.length == 8 ? '${cep.substring(0, 5)}-${cep.substring(5)}' : cep;
 }
 
 /// Texto sem acento, maiúsculo, só letras e números (para comparar nomes).
@@ -236,28 +269,39 @@ Set<String> _palavras(String s) =>
 
 /// Acha na ANP o mesmo posto do mapa: mesma cidade e (rua parecida ou nome
 /// parecido). Sem cidade conhecida, não arrisca.
-PrecoAnp? casaPreco(PostoRota p, String? cidade, List<PrecoAnp> anp) {
+PrecoAnp? casaPreco(PostoRota p, String? cidade, List<PrecoAnp> anp) =>
+    _casa(p, cidade, anp, (a) => (a.cidade, a.rua, a.numero, a.nome), 2);
+
+/// Acha no cadastro da ANP o mesmo posto do mapa. O cadastro tem todos os
+/// postos (muitos por cidade): exige rua + número ou rua + nome, nunca só
+/// o nome.
+CadastroAnp? casaCadastro(PostoRota p, String? cidade, List<CadastroAnp> cad) =>
+    _casa(p, cidade, cad, (a) => (a.cidade, a.rua, a.numero, a.razao), 4);
+
+T? _casa<T>(PostoRota p, String? cidade, List<T> l,
+    (String, String, String, String) Function(T) campos, int minimo) {
   final c = normaliza(p.cidade ?? cidade ?? '');
   if (c.isEmpty) return null;
-  PrecoAnp? best;
+  T? best;
   var bestScore = 0;
   final ruaP = _palavras(p.rua ?? ''), nomeP = _palavras(p.nome);
-  for (final a in anp) {
-    if (normaliza(a.cidade) != c) continue;
+  for (final a in l) {
+    final (cid, rua, numero, nome) = campos(a);
+    if (normaliza(cid) != c) continue;
     var score = 0;
-    final ruaA = _palavras(a.rua);
+    final ruaA = _palavras(rua);
     if (ruaP.isNotEmpty && ruaP.intersection(ruaA).length >= math.min(2, ruaP.length)) {
       score += 2;
-      if (p.numero != null && normaliza(a.numero) == normaliza(p.numero!)) score += 2;
+      if (p.numero != null && normaliza(numero) == normaliza(p.numero!)) score += 2;
     }
-    final nomeA = _palavras(a.nome);
+    final nomeA = _palavras(nome);
     if (nomeP.isNotEmpty && nomeP.intersection(nomeA).isNotEmpty) score += 2;
     if (score > bestScore) {
       bestScore = score;
       best = a;
     }
   }
-  return bestScore >= 2 ? best : null;
+  return bestScore >= minimo ? best : null;
 }
 
 /// Endereço de busca de hotéis do Google numa cidade, para uma noite (só o

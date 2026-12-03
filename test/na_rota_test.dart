@@ -96,4 +96,20 @@ void main() {
     expect(ordenaAtracoes(l, conhecidas: false).map((a) => a.nome), ['Praça', 'Mirante', 'Theatro']);
     expect(ordenaAtracoes(l, conhecidas: true).map((a) => a.nome), ['Theatro', 'Mirante', 'Praça']);
   });
+
+  test('cadastro da ANP: exige rua + número ou rua + nome (03/12)', () {
+    final cad = [
+      CadastroAnp('AUTO POSTO JUNQUEIRA LTDA', '02245018000189', 'RUA BARAO DO RIO BRANCO', '800',
+          'CENTRO', '13780000', 'DIVINOLANDIA', 'TAURUS', 'PR/SP0021607', '07/02/2002'),
+      CadastroAnp('POSTO SHELL CENTRO LTDA', '11111111000111', 'AVENIDA BRASIL', '10',
+          'CENTRO', '13780000', 'DIVINOLANDIA', 'RAIZEN', 'PR/SP1', '01/01/2010'),
+    ];
+    final ok = PostoRota(0, 0, '', 'Posto Junqueira',
+        rua: 'Rua Barão do Rio Branco', numero: '800', cidade: 'Divinolândia');
+    expect(casaCadastro(ok, null, cad)?.cnpjFormatado, '02.245.018/0001-89');
+    // Só o nome parecido não basta (muitos postos por cidade).
+    final soNome = PostoRota(0, 0, '', 'Shell', cidade: 'Divinolândia');
+    expect(casaCadastro(soNome, null, cad), isNull);
+    expect(cad.first.cepFormatado, '13780-000');
+  });
 }
