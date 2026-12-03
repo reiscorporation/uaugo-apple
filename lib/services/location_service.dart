@@ -90,7 +90,9 @@ class LocationService {
         accuracy: accuracy,
         activityType: ActivityType.automotiveNavigation,
         distanceFilter: eco ? 20 : 0,
-        pauseLocationUpdatesAutomatically: !background,
+        // 03/12: nunca pausar sozinho. Parado no semáforo o iOS pausava o
+        // GPS e não voltava (cabe ao app religar): CarPlay "travado" em 0 km/h.
+        pauseLocationUpdatesAutomatically: false,
         showBackgroundLocationIndicator: background,
         allowBackgroundLocationUpdates: background,
       );

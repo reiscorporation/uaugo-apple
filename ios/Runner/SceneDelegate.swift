@@ -21,6 +21,8 @@ final class CarBridgeIOS {
   private(set) var connected = false
   private(set) var last: [String: Any] = [:]
   private(set) var route: [CLLocationCoordinate2D] = []
+  /// Em expedição (comboio): SOS vai ao grupo e o mapa troca solo/comboio.
+  private(set) var groupOn = false
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     let ch = FlutterMethodChannel(name: "uaugo/car", binaryMessenger: messenger)
@@ -62,6 +64,14 @@ final class CarBridgeIOS {
         (id: $0["id"] as? String ?? "", name: $0["n"] as? String ?? "", info: $0["s"] as? String ?? "")
       }
       carPlay?.showResults(list)
+      result(nil)
+    case "group":
+      // Faixa do comboio (Android Auto); aqui só importa se está no comboio.
+      let on = (call.arguments as? [String: Any])?["on"] as? Bool ?? false
+      if on != groupOn {
+        groupOn = on
+        carPlay?.refreshButtons()
+      }
       result(nil)
     case "closeAlerts":
       // O alerta / a busca falada deu certo: volta ao mapa.
@@ -156,25 +166,110 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     }
   }
 
+  /// Botões como os do Android Auto (03/12: no CarPlay faltavam e sumiam
+  /// durante a navegação). Em cima à esquerda: lupa e SOS; à direita: alerta
+  /// e radar móvel. No mapa (máx. 4): zoom +/−, norte para cima (ou ver o
+  /// comboio, na expedição) e encerrar a navegação (pergunta antes).
   private func setupButtons() {
+    // Sempre visíveis (o padrão do CarPlay esconde a barra navegando).
+    mapTemplate.automaticallyHidesNavigationBar = false
+    mapTemplate.hidesButtonsWithNavigationBar = false
+    refreshButtons()
+  }
+
+  func refreshButtons() {
+    let group = CarBridgeIOS.shared.groupOn
+    let search = CPBarButton(image: UIImage(systemName: "magnifyingglass")!) { [weak self] _ in
+      self?.showSearch()
+    }
+    let sos = CPBarButton(title: "SOS") { [weak self] _ in self?.showSos() }
     let alert = CPBarButton(title: tx("Alert", "Alerta", "Alerta")) { [weak self] _ in
       self?.showAlerts()
     }
     let radar = CPBarButton(title: tx("Radar", "Radar", "Radar")) { _ in
       CarBridgeIOS.shared.action("radar")
     }
-    // Lupa (26/11): paradas no caminho; com os comandos de voz ligados, o
-    // celular já ouve o que procurar (como no Android Auto e no celular).
-    let search = CPBarButton(image: UIImage(systemName: "magnifyingglass")!) { [weak self] _ in
-      self?.showSearch()
-    }
-    mapTemplate.leadingNavigationBarButtons = [alert]
-    mapTemplate.trailingNavigationBarButtons = [radar, search]
+    mapTemplate.leadingNavigationBarButtons = [search, sos]
+    mapTemplate.trailingNavigationBarButtons = [alert, radar]
+
     let zoomIn = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: 1) }
     zoomIn.image = UIImage(systemName: "plus.magnifyingglass")
     let zoomOut = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: -1) }
     zoomOut.image = UIImage(systemName: "minus.magnifyingglass")
-    mapTemplate.mapButtons = [zoomIn, zoomOut]
+    let third: CPMapButton
+    if group {
+      third = CPMapButton { _ in CarBridgeIOS.shared.action("toggleview") }
+      third.image = UIImage(systemName: "person.3.fill")
+    } else {
+      third = CPMapButton { [weak self] _ in self?.toggleNorthUp() }
+      third.image = UIImage(systemName: "location.north.line.fill")
+    }
+    let exit = CPMapButton { [weak self] _ in self?.confirmExit() }
+    exit.image = UIImage(systemName: "xmark.circle.fill")?
+      .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
+    mapTemplate.mapButtons = [zoomIn, zoomOut, third, exit]
+  }
+
+  private func toggleNorthUp() {
+    let on = mapVC.toggleNorthUp()
+    toast(on ? tx("North up", "Norte para cima", "Norte arriba")
+             : tx("Map follows the car", "Mapa na direção do carro", "Mapa en la dirección del auto"))
+  }
+
+  /// Encerrar a navegação: pergunta antes (toque sem querer encerrava).
+  private func confirmExit() {
+    let keep = CPAlertAction(title: tx("Keep going", "Continuar", "Continuar"), style: .cancel) {
+      [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: nil)
+    }
+    let end = CPAlertAction(title: tx("End", "Encerrar", "Terminar"), style: .destructive) {
+      [weak self] _ in
+      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      CarBridgeIOS.shared.action("stop")
+    }
+    let a = CPAlertTemplate(titleVariants: [tx("End navigation?", "Encerrar a navegação?",
+                                               "¿Terminar la navegación?")], actions: [keep, end])
+    ic?.presentTemplate(a, animated: true, completion: nil)
+  }
+
+  /// SOS como no Android Auto: no comboio, confirma e avisa o grupo; sozinho,
+  /// abre a lista de emergência (localização ao vivo e telefones).
+  private func showSos() {
+    if CarBridgeIOS.shared.groupOn {
+      let no = CPAlertAction(title: tx("Cancel", "Cancelar", "Cancelar"), style: .cancel) {
+        [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: nil)
+      }
+      let yes = CPAlertAction(title: tx("Send SOS", "Enviar SOS", "Enviar SOS"), style: .destructive) {
+        [weak self] _ in
+        self?.ic?.dismissTemplate(animated: true, completion: nil)
+        CarBridgeIOS.shared.action("sos")
+      }
+      let a = CPAlertTemplate(titleVariants: [tx("Send SOS to the group?", "Enviar SOS ao comboio?",
+                                                 "¿Enviar SOS al grupo?")], actions: [no, yes])
+      ic?.presentTemplate(a, animated: true, completion: nil)
+      return
+    }
+    let live = CPListItem(text: tx("🆘 Send SOS (live location)", "🆘 Enviar SOS (localização ao vivo)",
+                                   "🆘 Enviar SOS (ubicación en vivo)"), detailText: nil)
+    live.handler = { [weak self] _, done in
+      CarBridgeIOS.shared.action("soslive")
+      self?.toast(self?.tx("Live location on", "Localização ao vivo ligada", "Ubicación en vivo activada") ?? "")
+      self?.backToMap()
+      done()
+    }
+    func call(_ num: String, _ en: String, _ pt: String) -> CPListItem {
+      let it = CPListItem(text: "📞 \(num) · \(tx(en, pt, en))", detailText: nil)
+      it.handler = { _, done in
+        if let u = URL(string: "tel:\(num)") { UIApplication.shared.open(u) }
+        done()
+      }
+      return it
+    }
+    let list = CPListTemplate(title: tx("Emergency", "Emergência", "Emergencia"), sections: [
+      CPListSection(items: [live]),
+      CPListSection(items: [call("192", "Ambulance", "SAMU"), call("193", "Fire dept.", "Bombeiros"),
+                            call("190", "Police", "Polícia"), call("191", "Highway police", "PRF")]),
+    ])
+    ic?.pushTemplate(list, animated: true, completion: nil)
   }
 
   private var resultsList: CPListTemplate?
@@ -426,6 +521,8 @@ final class CarPlayMapViewController: UIViewController {
   private let line = GMSPolyline()
   private let me = GMSMarker()
   private var zoom: Float = 17
+  /// Norte para cima (escolha do motorista, guardada como no Android Auto).
+  private var northUp = UserDefaults.standard.bool(forKey: "carNorthUp")
   private var lastPos: CLLocationCoordinate2D?
   private var lastBearing: Double = 0
   private let speedBox = UIView()
@@ -565,6 +662,13 @@ final class CarPlayMapViewController: UIViewController {
     move()
   }
 
+  func toggleNorthUp() -> Bool {
+    northUp.toggle()
+    UserDefaults.standard.set(northUp, forKey: "carNorthUp")
+    move()
+    return northUp
+  }
+
   func zoom(by d: Float) {
     zoom = min(20, max(12, zoom + d))
     move()
@@ -572,7 +676,8 @@ final class CarPlayMapViewController: UIViewController {
 
   private func move() {
     guard let c = lastPos, let map = map else { return }
-    let cam = GMSCameraPosition(target: c, zoom: zoom, bearing: lastBearing, viewingAngle: 45)
+    let cam = GMSCameraPosition(target: c, zoom: zoom, bearing: northUp ? 0 : lastBearing,
+                                viewingAngle: northUp ? 0 : 45)
     map.animate(to: cam)
   }
 
