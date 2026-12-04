@@ -547,8 +547,11 @@ class _HomeScreenState extends State<HomeScreen> {
       // Também a última do mapa: com o celular bloqueado (destino pedido no
       // carro) o Android não entrega a posição atual.
       for (final p in [await Geolocator.getLastKnownPosition(), LocationService.last]) {
+        // 04/12 (iPhone): a última posição guardada pelo sistema pode ser a
+        // da rede (centenas de metros de erro) e a rota saía de outro bairro.
+        // Atalho só com posição precisa; senão pede o GPS agora.
         if (p != null &&
-            p.accuracy <= 5000 && !(p.altitude > 9000 && p.accuracy > 100) && // 02/12: leitura absurda
+            p.accuracy <= 80 && !(p.altitude > 9000 && p.accuracy > 100) && // 02/12: leitura absurda
             DateTime.now().difference(p.timestamp).inMinutes < 2 &&
             (me == null || p.timestamp.isAfter(me.timestamp))) {
           me = p;
@@ -558,8 +561,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (uid != null && me == null) {
       try {
         me = await Geolocator.getCurrentPosition(
-            locationSettings:
-                const LocationSettings(timeLimit: Duration(seconds: 10)));
+            locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.best,
+                timeLimit: Duration(seconds: 10)));
       } catch (_) {
         me = await Geolocator.getLastKnownPosition() ?? LocationService.last;
       }
