@@ -593,6 +593,27 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       done()
     }
     var items = [exit, north]
+    // 03/12: no CarPlay o toque no velocímetro não chega ao app (a tela é só
+    // imagem); a correção do limite da via fica aqui ("roadspeed", o mesmo
+    // do toque no velocímetro do Android Auto).
+    let road = CPListItem(text: tx("🚦 Fix road speed limit", "🚦 Corrigir velocidade da via",
+                                   "🚦 Corregir velocidad de la vía"), detailText: nil)
+    road.handler = { [weak self] _, done in
+      self?.ic?.popTemplate(animated: false, completion: nil)
+      b.action("roadspeed")
+      done()
+    }
+    items.insert(road, at: 0)
+    if let bn = b.last["banner"] as? String, !bn.isEmpty {
+      let fix = CPListItem(text: tx("📸 Fix this warning", "📸 Corrigir este aviso", "📸 Corregir este aviso"),
+                           detailText: bn)
+      fix.handler = { [weak self] _, done in
+        self?.ic?.popTemplate(animated: false, completion: nil)
+        b.action("bannertap")
+        done()
+      }
+      items.insert(fix, at: 1)
+    }
     if !shows3d {
       let mv = CPListItem(text: tx("✋ Move the map", "✋ Mover o mapa", "✋ Mover el mapa"), detailText: nil)
       mv.handler = { [weak self] _, done in
