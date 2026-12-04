@@ -190,6 +190,10 @@ workflows:
             export ROUTE_ENGINE_KEY=$(python3 -c 'import json;print(json.load(open("/tmp/motor.json"))["ROUTE_ENGINE_KEY"])')
             rm -f /tmp/motor.json
           fi
+          # Sem espaços/quebras e sem "/" no fim (colado no Codemagic com 1 a mais).
+          ROUTE_ENGINE=$(printf %s "$ROUTE_ENGINE" | tr -d '[:space:]' | sed 's:/*$::')
+          ROUTE_ENGINE_KEY=$(printf %s "$ROUTE_ENGINE_KEY" | tr -d '[:space:]')
+          echo "Motor: endereço ${#ROUTE_ENGINE} caracteres, chave ${#ROUTE_ENGINE_KEY}"
           if [ -n "$ROUTE_ENGINE" ] && [ -n "$ROUTE_ENGINE_KEY" ]; then
             MOTOR="--dart-define=ROUTE_ENGINE=$ROUTE_ENGINE --dart-define=ROUTE_ENGINE_KEY=$ROUTE_ENGINE_KEY"
             echo "Motor próprio ligado"
