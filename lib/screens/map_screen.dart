@@ -5446,14 +5446,28 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// Desenho do "Você" (o mesmo do marcador), gerado uma vez por veículo.
+  /// Com o norte para cima o mapa não gira: o desenho usa a vista do
+  /// veículo no sentido em que ele anda (8 vistas). Antes era sempre a vista
+  /// de trás, e indo para o sul a moto parecia andar de ré (iPhone, 04/12).
   void _ensureMePng() {
-    final key = '${widget.userName}|${_myBike.cacheKey}';
+    final north = AppSettings.instance.northUp.value && _view == _MapView.solo;
+    final dir = !north || _myBike.photoUrl != null
+        ? 0
+        : screenDir(_snapper.display?.bearing ?? _bearing, _mapBearing.value);
+    final key = '${widget.userName}|${_myBike.cacheKey}|$dir';
     if (key == _mePngKey) return;
     _mePngKey = key;
-    bikeMarkerPng(name: widget.userName, bike: _myBike, isMe: true).then((b) {
+    final cached = _mePngCache[key];
+    if (cached != null) {
+      _mePng = cached;
+      return;
+    }
+    bikeMarkerPng(name: widget.userName, bike: _myBike, isMe: true, dir: dir).then((b) {
+      _mePngCache[key] = b;
       if (mounted && key == _mePngKey) setState(() => _mePng = b);
     }).catchError((_) {});
   }
+  final Map<String, Uint8List> _mePngCache = {};
 
   /// Vista solo seguindo o veículo: o app desenha o "Você".
   bool get _meDrawnByApp =>
