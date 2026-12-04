@@ -298,6 +298,45 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     lastPan = .zero
   }
 
+  // 03/12: o testador não conseguia arrastar o mapa na tela da moto (ela não
+  // manda o arrasto ao app). "Mover o mapa" no menu "…" abre as setas do
+  // próprio CarPlay; cada toque anda 1/3 da tela. Fechando as setas (ou 8 s
+  // sem tocar), o mapa volta sozinho para o veículo.
+  private var panIdle: DispatchWorkItem?
+
+  func startPanning() {
+    guard !shows3d else { return }
+    mapTemplate.showPanningInterface(animated: true)
+    armPanIdle()
+  }
+
+  private func armPanIdle() {
+    panIdle?.cancel()
+    let w = DispatchWorkItem { [weak self] in
+      guard let self = self else { return }
+      if self.mapTemplate.isPanningInterfaceVisible { self.mapTemplate.dismissPanningInterface(animated: true) }
+      self.mapVC.recenter()
+    }
+    panIdle = w
+    DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
+  }
+
+  func mapTemplate(_ mapTemplate: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
+    let b = mapVC.view.bounds
+    var d = CGPoint.zero
+    if direction.contains(.up) { d.y += b.height / 3 }
+    if direction.contains(.down) { d.y -= b.height / 3 }
+    if direction.contains(.left) { d.x += b.width / 3 }
+    if direction.contains(.right) { d.x -= b.width / 3 }
+    mapVC.pan(by: d, holdSeconds: 9, animated: true)
+    armPanIdle()
+  }
+
+  func mapTemplateDidDismissPanningInterface(_ mapTemplate: CPMapTemplate) {
+    panIdle?.cancel()
+    mapVC.recenter()
+  }
+
   func templateApplicationScene(
     _ templateApplicationScene: CPTemplateApplicationScene,
     didDisconnect interfaceController: CPInterfaceController,
@@ -554,6 +593,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       done()
     }
     var items = [exit, north]
+    if !shows3d {
+      let mv = CPListItem(text: tx("✋ Move the map", "✋ Mover o mapa", "✋ Mover el mapa"), detailText: nil)
+      mv.handler = { [weak self] _, done in
+        self?.ic?.popTemplate(animated: true) { _, _ in self?.startPanning() }
+        done()
+      }
+      items.append(mv)
+    }
     if !shows3d {
       let zin = CPListItem(text: tx("➕ Zoom in", "➕ Aproximar o mapa", "➕ Acercar el mapa"), detailText: nil)
       zin.handler = { [weak self] _, done in
@@ -1235,14 +1282,15 @@ final class CarPlayMapViewController: UIViewController {
   }
 
   /// Dedo arrastando o mapa: move a câmera e volta ao veículo 5 s depois.
-  func pan(by d: CGPoint) {
+  func pan(by d: CGPoint, holdSeconds: Double = 5, animated: Bool = false) {
     guard let map = map, web == nil else { return }
     panning = true
-    map.moveCamera(GMSCameraUpdate.scrollBy(x: -d.x, y: -d.y))
+    let u = GMSCameraUpdate.scrollBy(x: -d.x, y: -d.y)
+    if animated { map.animate(with: u) } else { map.moveCamera(u) }
     recenterWork?.cancel()
     let w = DispatchWorkItem { [weak self] in self?.recenter() }
     recenterWork = w
-    DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: w)
+    DispatchQueue.main.asyncAfter(deadline: .now() + holdSeconds, execute: w)
   }
 
   func recenter() {
