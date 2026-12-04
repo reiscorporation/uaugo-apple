@@ -2052,6 +2052,44 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     return _stopAlongs[_stops[i].id];
   }
 
+  /// Linha reta até o destino. Pela rota, até o FIM da rota (encaixado na
+  /// rua do endereço); o ponto do Google pode ficar no meio do lote/prédio.
+  double _straightToDest(Position p, Stop s, {required bool byRoute}) {
+    final w = _walker;
+    if (byRoute && w != null && w.points.isNotEmpty) {
+      final (la, lo) = w.points.last;
+      return Geolocator.distanceBetween(p.latitude, p.longitude, la, lo);
+    }
+    final toPin = Geolocator.distanceBetween(p.latitude, p.longitude, s.lat, s.lng);
+    if (w == null || w.points.isEmpty) return toPin;
+    final (la, lo) = w.points.last;
+    return min(toPin, Geolocator.distanceBetween(p.latitude, p.longitude, la, lo));
+  }
+
+  Object? _lastTurnKey;
+  double? _lastTurnAlongV;
+
+  /// Posição no traçado da última manobra antes do destino (a curva que
+  /// entra na rua do endereço). Null = sem manobras (vale só a distância).
+  double? _lastTurnAlong() {
+    final w = _walker;
+    if (w == null || _stops.length < 2) return null;
+    final steps = _stops.last.steps;
+    final key = (w, steps.length, _stops.last.id);
+    if (key == _lastTurnKey) return _lastTurnAlongV;
+    _lastTurnKey = key;
+    _lastTurnAlongV = null;
+    for (final st in steps.reversed) {
+      final pr = w.project(st.lat, st.lng);
+      if (pr.offset > 30) continue;
+      if (pr.along < w.length - 3) {
+        _lastTurnAlongV = pr.along;
+        break;
+      }
+    }
+    return _lastTurnAlongV;
+  }
+
   /// Avisa por voz a 2 km da próxima parada do roteiro e ao chegar. As
   /// distâncias são medidas PELA ROTA quando possível (logic/navigation.dart:
   /// distanceToStop / hasArrived); antes eram em linha reta e, em curvas,
@@ -2072,11 +2110,20 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           riderOffset: pr?.offset,
           stopAlong: stopAlong);
       final d = dist.meters < 0 ? straight : dist.meters;
-      if (hasArrived(
-          straight: straight,
-          riderAlong: pr?.along,
-          riderOffset: pr?.offset,
-          stopAlong: stopAlong)) {
+      final isDest = i == _stops.length - 1;
+      final arrived = isDest
+          ? hasArrivedDestination(
+              straight: _straightToDest(p, s, byRoute: dist.byRoute),
+              riderAlong: pr?.along,
+              riderOffset: pr?.offset,
+              stopAlong: stopAlong,
+              lastTurnAlong: _lastTurnAlong())
+          : hasArrived(
+              straight: straight,
+              riderAlong: pr?.along,
+              riderOffset: pr?.offset,
+              stopAlong: stopAlong);
+      if (arrived) {
         // Ao chegar numa parada, ela e as anteriores contam como visitadas.
         for (final prev in _stops.take(i + 1)) {
           _stopArrived.add(prev.id);

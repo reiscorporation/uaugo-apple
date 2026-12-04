@@ -19,6 +19,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
 import '../l10n/i18n.dart';
+import '../logic/address_street.dart';
 import '../logic/ahead_path.dart';
 import '../logic/geo.dart';
 import '../logic/navigation.dart';
@@ -97,6 +98,16 @@ class RouteEngineService {
     try {
       final moto = (await ProfileService.load()).style.isMoto;
       final costing = moto ? 'motorcycle' : 'auto';
+      // Destino encaixado na rua do endereço (não na rua mais próxima do
+      // ponto do Google, que na esquina pode ser a outra).
+      if (points.length >= 2) {
+        final end = points.last;
+        final street = AddressHints.streetAt(end.latitude, end.longitude);
+        if (street != null) {
+          final snap = await snapToStreet(end.latitude, end.longitude, street, costing);
+          if (snap != null) points = [...points.take(points.length - 1), snap];
+        }
+      }
       final body = {
         'locations': [
           for (var i = 0; i < points.length; i++)
@@ -156,6 +167,51 @@ class RouteEngineService {
           best.hasToll, best.summary, alternatives ? alts : const []);
     } catch (e) {
       debugPrint('Motor: rota falhou: $e');
+      return null;
+    }
+  }
+
+  static final _snaps = <String, LatLng?>{};
+
+  /// Ponto da via chamada [street] mais perto de (lat, lng), até 80 m.
+  /// Null = nenhuma via com esse nome por perto (fica o ponto original).
+  static Future<LatLng?> snapToStreet(
+      double lat, double lng, String street, String costing) async {
+    final key = '$lat,$lng,$street,$costing';
+    if (_snaps.containsKey(key)) return _snaps[key];
+    try {
+      final res = await http
+          .post(Uri.parse('$url/locate'),
+              headers: {'Content-Type': 'application/json', ..._auth},
+              body: jsonEncode({
+                'locations': [
+                  {'lat': lat, 'lon': lng, 'radius': 80}
+                ],
+                'costing': costing,
+                'verbose': true,
+              }))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200) return null;
+      final j = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+      final edges = ((j.first as Map)['edges'] as List? ?? const []).cast<Map>();
+      LatLng? best;
+      var bestD = double.infinity;
+      for (final e in edges) {
+        final names = ((e['edge_info'] as Map?)?['names'] as List? ?? const [])
+            .map((n) => n is Map ? '${n['value']}' : '$n');
+        if (!names.any((n) => sameStreet(street, n))) continue;
+        final d = (e['distance'] as num?)?.toDouble() ?? 0;
+        if (d < bestD) {
+          bestD = d;
+          best = LatLng((e['correlated_lat'] as num).toDouble(),
+              (e['correlated_lon'] as num).toDouble());
+        }
+      }
+      _snaps[key] = best;
+      if (_snaps.length > 100) _snaps.remove(_snaps.keys.first);
+      return best;
+    } catch (e) {
+      debugPrint('Motor: encaixe na rua falhou: $e');
       return null;
     }
   }

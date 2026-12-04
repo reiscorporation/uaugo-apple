@@ -13,6 +13,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../logic/navigation.dart';
 import 'bike.dart';
 import '../l10n/i18n.dart';
+import '../logic/address_street.dart';
 
 typedef Doc = DocumentSnapshot<Map<String, dynamic>>;
 
@@ -249,7 +250,10 @@ class Stop {
     this.legDistanceM = 0,
     this.legDurationS = 0,
     this.steps = const [],
-  });
+  }) {
+    // Rua do endereço: o motor encaixa o destino nela (logic/address_street).
+    if (address.isNotEmpty) AddressHints.remember(lat, lng, address);
+  }
 
   factory Stop.fromDoc(Doc doc) {
     final d = doc.data() ?? {};

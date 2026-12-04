@@ -591,3 +591,40 @@ bool hasArrived({
       ? d.meters <= arriveRouteMeters && straight <= arriveRouteMaxStraight
       : d.meters <= arriveStraightMeters;
 }
+
+// 04/12: destino final só no número e na rua (Arkeus: o app dizia "você
+// chegou" ainda na Av. Itatiaia, 27 m antes de virar na R. São José).
+
+/// Destino pela rota: no máximo isto do que falta de estrada...
+const arriveDestRouteMeters = 15.0;
+
+/// ...e isto em linha reta até o fim da rota (a porta, na rua do endereço).
+const arriveDestStraight = 30.0;
+
+/// Passou um pouco do ponto (o GPS adianta ou o piloto passou da porta).
+const arriveDestPassedStraight = 45.0;
+
+/// Fora da rota (ou sem traçado): só bem perto, em linha reta.
+const arriveDestOffRoute = 25.0;
+
+/// Chegou no DESTINO FINAL? Pela rota, só depois da última curva (já na rua
+/// do endereço), a até 15 m do fim da rota e 30 m dele em linha reta
+/// ([straight] = até o fim da rota, que fica na rua do endereço).
+bool hasArrivedDestination({
+  required double straight,
+  double? riderAlong,
+  double? riderOffset,
+  double? stopAlong,
+  double? lastTurnAlong,
+}) {
+  final d = distanceToStop(
+      straight: straight,
+      riderAlong: riderAlong,
+      riderOffset: riderOffset,
+      stopAlong: stopAlong);
+  if (!d.byRoute) return straight <= arriveDestOffRoute;
+  final onLastStreet = lastTurnAlong == null || riderAlong! >= lastTurnAlong + 5;
+  if (!onLastStreet) return false;
+  return d.meters <= arriveDestRouteMeters &&
+      straight <= (d.meters < 0 ? arriveDestPassedStraight : arriveDestStraight);
+}

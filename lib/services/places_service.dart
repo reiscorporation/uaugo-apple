@@ -18,6 +18,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import '../logic/address_abbrev.dart';
 import '../logic/find_places.dart';
 import '../l10n/i18n.dart';
+import '../logic/address_street.dart';
 
 /// Sugestão da busca (ainda sem coordenadas).
 class PlaceSuggestion {
@@ -273,12 +274,15 @@ class PlacesService {
       if (loc == null) return null;
       // O nome é o da sugestão (o servidor não pede o nome ao Google:
       // fica mais barato).
-      return PlaceDetails(
+      final pd = PlaceDetails(
         s.title,
         (d['formattedAddress'] ?? s.subtitle) as String,
         (loc['latitude'] as num).toDouble(),
         (loc['longitude'] as num).toDouble(),
       );
+      // Rua do endereço: o motor encaixa o destino nela.
+      AddressHints.remember(pd.lat, pd.lng, pd.address);
+      return pd;
     } catch (_) {
       return null;
     }
