@@ -161,6 +161,12 @@ workflows:
     triggering:
       events: []   # só quando disparar manualmente no Codemagic
     scripts:
+      - name: Motor
+        script: |
+          # 04/12: mostra só o tamanho (nunca o valor) das variáveis do motor.
+          echo "ROUTE_ENGINE: ${#ROUTE_ENGINE} caracteres; ROUTE_ENGINE_KEY: ${#ROUTE_ENGINE_KEY}; MOTOR_URL: ${#MOTOR_URL}"
+          # SO_CHECAR=1 no disparo: para aqui (nada é compilado nem publicado).
+          if [ "$SO_CHECAR" = "1" ]; then echo "Só checagem"; exit 1; fi
       - name: Assinatura
         script: |
           pip3 install -q pyjwt cryptography requests
