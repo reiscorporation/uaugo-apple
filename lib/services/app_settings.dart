@@ -20,21 +20,18 @@ import '../l10n/i18n.dart';
 
 export '../logic/map_style.dart' show MapTheme;
 
-/// Como escolher a "melhor rota". Quem calcula é o Google (Directions);
-/// o app escolhe entre as opções que ele devolve.
+/// Como escolher a "melhor rota". Quem calcula é o motor do UauGo; o app
+/// escolhe entre as opções que ele devolve. 04/12: os textos não citam mais
+/// o Google (o iPhone mostrava "a rota que o Google indica").
 enum RoutePreference {
-  fastest('Mais rápida', 'A rota que o Google indica (menor tempo)',
-      'A rota de menor tempo'),
-  shortest('Mais curta', 'Entre as alternativas do Google, a de menos km',
-      'A rota com menos km');
+  fastest('Mais rápida', 'A rota de menor tempo'),
+  shortest('Mais curta', 'A rota com menos km');
 
-  const RoutePreference(this._label, this._description, this._engineDescription);
+  const RoutePreference(this._label, this._description);
   final String _label;
   String get label => tr(_label);
   final String _description;
-  final String _engineDescription;
-  String get description =>
-      tr(routeEngineOn ? _engineDescription : _description);
+  String get description => tr(_description);
 }
 
 /// 02/12: versão gerada com o motor próprio do UauGo (sem Google nas rotas).

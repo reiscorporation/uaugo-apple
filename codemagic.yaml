@@ -175,7 +175,7 @@ workflows:
           # BUILD_NUMBER = contador de compilações do Codemagic (sempre sobe)
           # 02/12: motor próprio (rotas sem Google). Endereço e chave vêm no
           # disparo da compilação (variáveis ROUTE_ENGINE e ROUTE_ENGINE_KEY),
-          # nunca no repositório. Sem elas, rotas do Google como antes.
+          # nunca no repositório. Sem elas, o build falha (nada de Google).
           MOTOR=""
           # Ou: MOTOR_URL = endereço temporário (na VPS) com o JSON das duas.
           if [ -n "$MOTOR_URL" ]; then
@@ -187,6 +187,11 @@ workflows:
           if [ -n "$ROUTE_ENGINE" ] && [ -n "$ROUTE_ENGINE_KEY" ]; then
             MOTOR="--dart-define=ROUTE_ENGINE=$ROUTE_ENGINE --dart-define=ROUTE_ENGINE_KEY=$ROUTE_ENGINE_KEY"
             echo "Motor próprio ligado"
+          else
+            # 04/12: sem o motor o app caía no Google (rotas e textos "pelo
+            # Google Maps" no iPhone). Agora o build para em vez disso.
+            echo "ERRO: ROUTE_ENGINE/ROUTE_ENGINE_KEY vazias (grupo Motor). Build cancelado para não sair com rotas do Google."
+            exit 1
           fi
           flutter build ipa --release $MOTOR \
             --build-number=$BUILD_NUMBER \
