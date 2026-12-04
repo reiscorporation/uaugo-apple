@@ -1677,8 +1677,15 @@ final class VoiceBridgeIOS {
       let paused = (call.arguments as? [String: Any])?["paused"] as? Bool ?? false
       contPaused = paused
       if paused {
-        // 03/12: o microfone continua ligado (só descarta o que ouvir).
-        contEndTask()
+        if CarBridgeIOS.shared.carPlay != nil {
+          // 03/12: no CarPlay o microfone continua ligado (só descarta o que
+          // ouvir): com o celular travado o iPhone não deixa religar.
+          contEndTask()
+        } else {
+          // Só no celular: como era antes (a voz escolhida saía certa).
+          contHalt()
+          contRestoreVoice()
+        }
       } else {
         contBegin()
       }
