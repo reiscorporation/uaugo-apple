@@ -163,11 +163,32 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted && SharedPlaceService.instance.pending.value != null) await _onShared();
   }
 
+  /// Esperando a tela inicial ficar livre para tratar um destino recebido.
+  bool _sharedWaiting = false;
+
   /// Endereço recebido de outro app ("Abrir com UauGo" / "Compartilhar"):
   /// vai direto para o "Para onde?" com o destino.
   Future<void> _onShared() async {
     if (!mounted || SharedPlaceService.instance.pending.value == null) return;
     debugPrint('Destino recebido: na frente=${ModalRoute.of(context)?.isCurrent}, ocupado=$_busy');
+    // 04/12 (vídeo do testador no Android Auto): destino escolhido na lupa
+    // ou dito por voz com o "Dirigir agora" aberto. O mapa se fecha e manda o
+    // destino, mas a tela inicial ainda não estava na frente (animação de
+    // saída) e o pedido era recusado ("Termine o que está aberto..."). Espera
+    // até 4 s a tela ficar livre antes de recusar.
+    if (_sharedWaiting) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true) || _busy) {
+      _sharedWaiting = true;
+      try {
+        for (var i = 0; i < 16; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+          if (!mounted || SharedPlaceService.instance.pending.value == null) return;
+          if (!_busy && (ModalRoute.of(context)?.isCurrent ?? true)) break;
+        }
+      } finally {
+        _sharedWaiting = false;
+      }
+    }
     final byVoice = SharedPlaceService.instance.fromVoice;
     SharedPlaceService.instance.fromVoice = false;
     // Em outra tela (ex.: navegando): não interrompe o que está acontecendo.
