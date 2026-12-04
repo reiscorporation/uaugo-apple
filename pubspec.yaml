@@ -1,7 +1,7 @@
 name: comboio
 description: App para expedições de moto em comboio.
 publish_to: 'none'
-version: 1.2.58+90
+version: 1.2.59+91
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -60,6 +60,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/
+    # Subpastas não entram sozinhas (03/12: Crashlytics "Unable to load asset"
+    # nas prévias dos ícones de Natal/Páscoa desde a 1.2.44).
+    - assets/branding/sazonais/
     - assets/legal/
     - assets/sim3d/
     - assets/vehicles/
