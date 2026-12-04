@@ -296,10 +296,20 @@ class VoiceService {
           usageType: AndroidUsageType.assistanceNavigationGuidance,
           audioFocus: AndroidAudioFocus.gainTransientMayDuck,
         ),
-        iOS: AudioContextIOS(
-          category: AVAudioSessionCategory.playback,
-          options: const {AVAudioSessionOptions.duckOthers},
-        ),
+        iOS: OfflineVoiceService.recordMode
+            ? AudioContextIOS(
+                category: AVAudioSessionCategory.playAndRecord,
+                options: {
+                  AVAudioSessionOptions.mixWithOthers,
+                  AVAudioSessionOptions.defaultToSpeaker,
+                  AVAudioSessionOptions.allowBluetoothA2DP,
+                  if (OfflineVoiceService.recordBt) AVAudioSessionOptions.allowBluetooth,
+                },
+              )
+            : AudioContextIOS(
+                category: AVAudioSessionCategory.playback,
+                options: const {AVAudioSessionOptions.duckOthers},
+              ),
       ));
       await p.setReleaseMode(ReleaseMode.stop);
       await p.play(AssetSource('sounds/glug.wav'));
@@ -331,8 +341,10 @@ class VoiceService {
   /// iPhone com a escuta contínua ligada: a voz não desliga o áudio ao fim
   /// de cada frase (03/12: isso derrubava o microfone do comunicador e, com o
   /// celular travado, o iPhone não deixava religar).
-  Future<void> keepAudioOn(bool on) async {
+  Future<void> keepAudioOn(bool on, {bool bluetooth = false}) async {
     if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    OfflineVoiceService.recordMode = on;
+    OfflineVoiceService.recordBt = bluetooth;
     try {
       await _tts.autoStopSharedSession(!on);
     } catch (_) {}

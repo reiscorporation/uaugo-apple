@@ -31,6 +31,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/voice_commands.dart';
+import 'car_service.dart';
 import 'voice_service.dart';
 import '../l10n/i18n.dart';
 
@@ -319,7 +320,8 @@ class VoiceCommandService {
       });
       _listening = true;
       VoiceService.instance.speaking.addListener(_onSpeaking);
-      await VoiceService.instance.keepAudioOn(true);
+      await VoiceService.instance.keepAudioOn(true,
+          bluetooth: helmetMic.value || CarService.instance.connected.value);
     } catch (e) {
       debugPrint('Comandos de voz não iniciaram: $e');
     }

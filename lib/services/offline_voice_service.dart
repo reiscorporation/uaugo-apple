@@ -170,11 +170,20 @@ class OfflineVoiceService {
   /// Canal em uso no player: true = navegação, false = assistente.
   bool? _playerNav;
 
+  /// iPhone com a escuta contínua ligada (03/12): o áudio fica no modo de
+  /// gravação o tempo todo; o player usa o mesmo modo (mesmas opções do
+  /// lado nativo), senão trocar o modo derrubava o microfone e às vezes a
+  /// própria voz, que caía na voz do celular (voz de mulher).
+  static bool recordMode = false;
+  static bool recordBt = false;
+  bool? _playerRec;
+
   /// [nav] false: resposta ao piloto (canal do assistente, 01/12, aviso da
   /// Play: o de navegação é só para orientação de trajeto).
   Future<void> _preparePlayer({bool nav = true}) async {
-    if (_playerReady && _playerNav == nav) return;
+    if (_playerReady && _playerNav == nav && _playerRec == recordMode) return;
     _playerNav = nav;
+    _playerRec = recordMode;
     await _player.setAudioContext(AudioContext(
       android: AudioContextAndroid(
         contentType: AndroidContentType.speech,
@@ -182,13 +191,23 @@ class OfflineVoiceService {
         audioFocus: AndroidAudioFocus.gainTransientMayDuck,
       ),
       // iPhone: modo de fala do GPS (abaixa a música e interrompe podcast).
-      iOS: AudioContextIOS(
-        category: AVAudioSessionCategory.playback,
-        options: const {
-          AVAudioSessionOptions.duckOthers,
-          AVAudioSessionOptions.interruptSpokenAudioAndMixWithOthers,
-        },
-      ),
+      iOS: recordMode
+          ? AudioContextIOS(
+              category: AVAudioSessionCategory.playAndRecord,
+              options: {
+                AVAudioSessionOptions.mixWithOthers,
+                AVAudioSessionOptions.defaultToSpeaker,
+                AVAudioSessionOptions.allowBluetoothA2DP,
+                if (recordBt) AVAudioSessionOptions.allowBluetooth,
+              },
+            )
+          : AudioContextIOS(
+              category: AVAudioSessionCategory.playback,
+              options: const {
+                AVAudioSessionOptions.duckOthers,
+                AVAudioSessionOptions.interruptSpokenAudioAndMixWithOthers,
+              },
+            ),
     ));
     await _player.setReleaseMode(ReleaseMode.stop);
     _playerReady = true;
@@ -223,7 +242,16 @@ class OfflineVoiceService {
       if (wav == null) return false;
       await _preparePlayer(nav: nav);
       final done = _player.onPlayerComplete.first;
-      await _player.play(DeviceFileSource(wav));
+      try {
+        await _player.play(DeviceFileSource(wav));
+      } catch (e) {
+        // 03/12: uma falha de áudio no meio (troca de modo, CarPlay) fazia
+        // cair na voz do celular; tenta mais uma vez com o player refeito.
+        debugPrint('Voz do UauGo: tentando de novo ($e)');
+        _playerReady = false;
+        await _preparePlayer(nav: nav);
+        await _player.play(DeviceFileSource(wav));
+      }
       // Parada no meio (stop) também libera a espera.
       await Future.any([done, stopped]);
       return true;
