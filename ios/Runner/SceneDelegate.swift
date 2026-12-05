@@ -212,9 +212,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     ic = interfaceController
     interfaceController.delegate = self
     carWindow = window
-    // 03/12 (foto): cartão da manobra escuro (era vermelho) e menor (só a via).
-    mapTemplate.guidanceBackgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1)
-    mapTemplate.tripEstimateStyle = .dark
+    // 04/12 (foto de referência do Ricardo): cartão da manobra VERDE (letra
+    // branca) e o da chegada BRANCO, igual ao celular e ao Android Auto.
+    mapTemplate.guidanceBackgroundColor = UIColor(red: 0x1E / 255.0, green: 0x6B / 255.0, blue: 0x3C / 255.0, alpha: 1)
+    mapTemplate.tripEstimateStyle = .light
     gps.delegate = self
     gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
     gps.activityType = .automotiveNavigation

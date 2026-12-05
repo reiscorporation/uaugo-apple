@@ -67,7 +67,6 @@ import '../widgets/vehicle_sprite.dart' show screenDir;
 import '../widgets/emoji_marker.dart';
 import '../widgets/compass_button.dart';
 import '../widgets/speedometer.dart';
-import '../widgets/upcoming_steps.dart';
 import '../logic/itinerary.dart' show formatDistance, formatDuration, formatTime;
 import '../logic/navigation.dart';
 import '../logic/radars.dart';
@@ -457,7 +456,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// 24/11: próximos passos minimizados (deitado). O mapa ocupa a largura
   /// toda e os botões da borda vão junto; uma aba fina na direita restaura.
   /// Estático: vale até fechar o app, mesmo saindo e voltando ao mapa.
-  static bool _stepsMin = false;
   Offset? _touchStart;
   double _bearing = 0;
   Position? _bearingFrom;
@@ -6038,19 +6036,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             ? (landscape ? 52 : 64)
             : (landscape || _justDriving ? 52 : 90),
         titleSpacing: 12,
-        // 23/11 (pedido do Ricardo): navegando, barra BRANCA com letra preta.
-        // Em pé: a próxima manobra. Deitado (passos no painel da direita): a
-        // Chegada e os dados, em letra grande.
-        backgroundColor: _turnInfo() != null ? Colors.white : null,
-        foregroundColor: _turnInfo() != null ? Colors.black : null,
+        // 04/12 (pedido do Ricardo, foto de referência): navegando, barra
+        // VERDE com letra branca (a próxima manobra), em pé e deitado, igual
+        // ao Android Auto e ao CarPlay. A chegada fica no cartão branco.
+        backgroundColor: _turnInfo() != null ? _navGreen : null,
+        foregroundColor: _turnInfo() != null ? Colors.white : null,
         systemOverlayStyle:
-            _turnInfo() != null ? SystemUiOverlayStyle.dark : null,
+            _turnInfo() != null ? SystemUiOverlayStyle.light : null,
         // Toque no título: resumo da viagem (tempo, km, custo).
         title: _turnInfo() != null
             ? GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _showTripSummary,
-                child: _splitOn(landscape) && !_stepsMin ? _arrivalTitle() : _turnTitle(landscape),
+                child: _turnTitle(landscape),
               )
             : GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -6285,9 +6283,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         Positioned.fill(child: Padding(
           padding: EdgeInsets.only(
             left: _sideInset(MediaQuery.viewPaddingOf(context).left),
-            // Com o painel dos passos à direita (23/11), a barra do Android
-            // fica do lado do painel: os botões encostam na borda do mapa.
-            right: _splitOn(landscape) ? 0 : _sideInset(MediaQuery.viewPaddingOf(context).right),
+            right: _sideInset(MediaQuery.viewPaddingOf(context).right),
             bottom: MediaQuery.viewPaddingOf(context).bottom,
           ),
           child: Stack(children: [
@@ -6299,10 +6295,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           left: landscape ? _bannerSide(140) : 8,
           right: landscape ? _bannerSide(136) : 8, // deitado: livra as 2 colunas de botões (52 + 6 + 52 + folga)
           child: Column(key: _kTopBanners, mainAxisSize: MainAxisSize.min, children: [
-            // Chegada e dados: cartão branco no topo do mapa (23/11).
-            // Em pé: cartão de chegada. Deitado, a chegada vai na barra de
-            // cima e os passos no painel da direita (23/11).
-            if (_turnInfo() != null && (!_splitOn(landscape) || _stepsMin)) _arrivalCard(),
+            // Chegada e dados: cartão branco no topo do mapa, em pé e deitado
+            // (04/12: o painel dos próximos passos saiu).
+            if (_turnInfo() != null) _arrivalCard(),
             // Sem internet: selo pequeno (o mapa do Google sai e fica a
             // estrada desenhada da rota). Não recebe toque; some sozinho.
             if (!_online3d)
@@ -6601,7 +6596,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           Positioned(left: 8, bottom: landscape ? 4 : 16,
               right: landscape ? null : 8,
               width: landscape
-                  ? min(MediaQuery.of(context).size.width * (_splitOn(landscape) && !_stepsMin ? 0.4 : 0.6), 620)
+                  ? min(MediaQuery.of(context).size.width * 0.6, 620)
                   : null,
               child: KeyedSubtree(key: _kSimBar, child: _simControls())),
 
@@ -7018,76 +7013,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     ));
   }
 
-  /// Deitado com rota: mapa à esquerda (60%) e próximos passos (40%).
-  bool _splitOn(bool landscape) => landscape && _nav != null && _turnInfo() != null;
-
-  Widget _split(bool landscape, Widget map) {
-    // Sempre a mesma estrutura (Row > Expanded > mapa): ao girar o celular
-    // o mapa do Google é o MESMO, não é recriado. No iPhone, recriar o mapa
-    // no meio da simulação deixava o mapa travado (25/11).
-    if (!_splitOn(landscape)) return Row(children: [Expanded(child: map)]);
-    if (_stepsMin) {
-      // Minimizado: só uma aba fina (toque para restaurar).
-      return Row(children: [
-        Expanded(child: map),
-        Material(
-          color: Colors.white,
-          child: SafeArea(
-            left: false,
-            top: false,
-            child: Semantics(
-              button: true,
-              label: tr('Mostrar próximos passos'),
-              child: InkWell(
-                onTap: () => setState(() => _stepsMin = false),
-                child: const SizedBox(
-                  width: 44,
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(Icons.chevron_left, color: Colors.black87, size: 28),
-                    SizedBox(height: 6),
-                    Icon(Icons.format_list_numbered, color: Colors.black54, size: 22),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ]);
-    }
-    return Row(children: [
-      Expanded(flex: 6, child: map),
-      Expanded(
-        flex: 4,
-        child: Material(
-          color: Colors.white,
-          child: SafeArea(
-            left: false,
-            top: false,
-            child: Column(children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-                child: Row(children: [
-                  const Icon(Icons.format_list_numbered, color: Colors.black54, size: 20),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(tr('Próximos passos'),
-                      style: const TextStyle(
-                          color: Colors.black87, fontSize: 15, fontWeight: FontWeight.w800))),
-                  // 24/11: minimizar (o mapa e os botões ocupam a largura toda).
-                  IconButton(
-                    tooltip: tr('Minimizar próximos passos'),
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.chevron_right, color: Colors.black87, size: 28),
-                    onPressed: () => setState(() => _stepsMin = true),
-                  ),
-                ]),
-              ),
-              const Expanded(child: UpcomingSteps()),
-            ]),
-          ),
-        ),
-      ),
-    ]);
-  }
+  /// Mapa na tela toda, em pé e deitado. 04/12: o painel dos próximos
+  /// passos (deitado, 40% da direita) saiu; a manobra fica na barra verde e
+  /// a chegada no cartão branco, como no Android Auto e no CarPlay.
+  Widget _split(bool landscape, Widget map) =>
+      // Sempre a mesma estrutura (Row > Expanded > mapa): ao girar o celular
+      // o mapa é o MESMO, não é recriado (iPhone travava, 25/11).
+      Row(children: [Expanded(child: map)]);
 
   // ---- "UauGo, procurar posto": lugares no caminho
 
@@ -9903,92 +9835,97 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     CarService.instance.upcoming.value = list;
   }
 
-  /// Barra de cima navegando: seta e distância da próxima manobra e a rua.
-  /// 23/11: o mesmo desenho no mapa e no 3D, em pé e deitado; a chegada saiu
-  /// daqui para o cartão branco no topo do mapa ([_arrivalCard]).
+  /// Verde da barra da manobra (o mesmo do Android Auto e do CarPlay).
+  static const _navGreen = Color(0xFF1E6B3C);
+
+  /// Barra de cima navegando (VERDE, letra branca, 04/12): seta, a rua da
+  /// próxima manobra em letra grande e "em 800 m" embaixo. O mesmo desenho
+  /// no mapa e no 3D, em pé e deitado.
   Widget _turnTitle(bool landscape) {
     final t = _turnInfo()!;
+    final sub = [tr('em {0}', [t.dist]), if (t.stopTime != null) t.stopTime!].join(' · ');
     return IconTheme.merge(
-      data: const IconThemeData(color: Colors.black),
+      data: const IconThemeData(color: Colors.white),
       child: DefaultTextStyle.merge(
-        style: const TextStyle(color: Colors.black),
+        style: const TextStyle(color: Colors.white),
         child: Row(children: [
-          Icon(t.icon, size: landscape ? 30 : 38),
-          const SizedBox(width: 8),
-          Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(t.dist,
-                style: TextStyle(
-                    fontSize: landscape ? 19 : 23, fontWeight: FontWeight.w900, height: 1.1)),
-            if (t.stopTime != null)
-              Text(t.stopTime!,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-          ]),
+          Icon(t.icon, size: landscape ? 34 : 42),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(t.text,
-                maxLines: landscape ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w700, height: 1.15)),
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t.text,
+                      maxLines: landscape ? 1 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: landscape ? 18 : 20,
+                          fontWeight: FontWeight.w900,
+                          height: 1.1)),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: landscape ? 14 : 16,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2)),
+                ]),
           ),
         ]),
       ),
     );
   }
 
-  /// Deitado com o painel dos passos: a barra de cima (branca) mostra a
-  /// chegada e os dados em letra grande (23/11).
-  Widget _arrivalTitle() {
-    final text = (_isExpedition ? _expeditionSubtitle() : _etaText())
-        .replaceAll('\n', ' · ');
-    return Row(children: [
-      const Icon(Icons.sports_score, color: Colors.black, size: 28),
-      const SizedBox(width: 10),
-      Expanded(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(text,
-              maxLines: 1,
-              style: const TextStyle(
-                  color: Colors.black, fontSize: 22, fontWeight: FontWeight.w900)),
-        ),
-      ),
-    ]);
+  /// Tempo, km e hora de chegada separados para o cartão branco (null na
+  /// expedição/simulação: lá vai o texto de sempre).
+  ({String time, String km, String eta})? _etaParts() {
+    final w = _walker, p = _me, trip = _trip;
+    if (_isExpedition || widget.simulate || w == null || trip == null) return null;
+    final left = p == null ? w.length : _leftOn(w, p);
+    final secs = (left / (_etaSpeed ?? trip.averageSpeed)).round();
+    return (
+      time: formatDuration(secs),
+      km: formatDistance(left.round()),
+      eta: formatTime(DateTime.now().add(Duration(seconds: secs))),
+    );
   }
 
-  /// "Chegada e dados" (23/11): cartão BRANCO com letra PRETA no topo do
-  /// mapa: hora de chegada, tempo e quanto falta (na expedição, também o
-  /// código). Um componente só para mapa e 3D, em pé e deitado, celular e
-  /// tablet. Toque: resumo da viagem.
+  /// "Chegada e dados" (04/12, foto de referência): cartão BRANCO com o
+  /// tempo em verde e grande e "5,4 km · Chegada 15:41" embaixo (na
+  /// expedição, também o código). Um componente só para mapa e 3D, em pé e
+  /// deitado, celular e tablet. Toque: resumo da viagem.
   Widget _arrivalCard() {
-    final text = (_isExpedition ? _expeditionSubtitle() : _etaText())
-        .replaceAll('\n', ' · ');
+    final parts = _etaParts();
+    final Widget body = parts == null
+        ? Text((_isExpedition ? _expeditionSubtitle() : _etaText()).replaceAll('\n', ' · '),
+            maxLines: 1,
+            style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.w800))
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(parts.time,
+                maxLines: 1,
+                style: const TextStyle(
+                    color: _navGreen, fontSize: 22, fontWeight: FontWeight.w900, height: 1.1)),
+            Text(tr('{0} · Chegada {1}', [parts.km, parts.eta]),
+                maxLines: 1,
+                style: const TextStyle(
+                    color: Colors.black87, fontSize: 15, fontWeight: FontWeight.w700, height: 1.2)),
+          ]);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: Colors.white,
         elevation: 4,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           onTap: _showTripSummary,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Row(children: [
-              const Icon(Icons.sports_score, color: Colors.black, size: 22),
-              const SizedBox(width: 8),
               Expanded(
                 child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(text,
-                      maxLines: 1,
-                      style: const TextStyle(
-                          color: Colors.black,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800)),
-                ),
+                    fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: body),
               ),
             ]),
           ),

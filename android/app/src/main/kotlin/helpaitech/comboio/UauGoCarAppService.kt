@@ -64,6 +64,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
+
+/** Verde do cartão da manobra (o mesmo da barra do celular, 04/12). */
+private const val NAV_GREEN = 0xFF1E6B3C.toInt()
+
 class UauGoCarAppService : CarAppService() {
     // Teste (versão de depuração): aceita qualquer central. Na loja, só as
     // centrais conhecidas (lista do Google).
@@ -447,9 +451,9 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             }
             .build()
         val b = NavigationTemplate.Builder().setActionStrip(strip).setMapActionStrip(mapStrip)
-            // Cartão da manobra branco (pedido do Ricardo, 01/12: letra preta
-            // em fundo branco); o Android Auto escolhe a cor da letra.
-            .setBackgroundColor(androidx.car.app.model.CarColor.createCustom(Color.WHITE, Color.WHITE))
+            // 04/12 (foto de referência do Ricardo): cartão da manobra VERDE,
+            // igual ao celular; o Android Auto põe a letra branca.
+            .setBackgroundColor(androidx.car.app.model.CarColor.createCustom(NAV_GREEN, NAV_GREEN))
         // Manobra e chegada nos componentes do Android Auto (antes desenhadas
         // no mapa: aviso da Play de 25/11).
         CarState.nav?.let { n ->
@@ -460,8 +464,10 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                     .setManeuver(maneuverOf(n.maneuver)).build()
                 b.setNavigationInfo(RoutingInfo.Builder()
                     .setCurrentStep(step, distance(n.meters)).build())
+                // Cartão da chegada: o tempo que falta em verde (04/12).
                 b.setDestinationTravelEstimate(TravelEstimate.Builder(distance(n.remainingM), eta)
                     .setRemainingTimeSeconds(((etaMs - System.currentTimeMillis()) / 1000).coerceAtLeast(0))
+                    .setRemainingTimeColor(androidx.car.app.model.CarColor.GREEN)
                     .build())
             }
         }

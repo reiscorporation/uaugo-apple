@@ -197,4 +197,7 @@ const en6 = <String, String>{
   'Endereço do lugar': 'Place address',
   'Ponto escolhido no mapa': 'Point chosen on the map',
   'Chegar aqui': 'Arrive here',
+  // 04/12: barra verde e cartão branco da navegação.
+  'em {0}': 'in {0}',
+  '{0} · Chegada {1}': '{0} · Arrival {1}',
 };

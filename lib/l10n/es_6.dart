@@ -197,4 +197,7 @@ const es6 = <String, String>{
   'Endereço do lugar': 'Dirección del lugar',
   'Ponto escolhido no mapa': 'Punto elegido en el mapa',
   'Chegar aqui': 'Llegar aquí',
+  // 04/12: barra verde e cartão branco da navegação.
+  'em {0}': 'en {0}',
+  '{0} · Chegada {1}': '{0} · Llegada {1}',
 };
