@@ -185,4 +185,16 @@ const es6 = <String, String>{
   'Sexta-feira Santa': 'Viernes Santo',
   'A época acabou. Voltar ao ícone normal do UauGo?': 'La temporada terminó. ¿Volver al icono normal de UauGo?',
   'Que tal o ícone de {0} na sua tela inicial?': '¿Qué tal el icono de {0} en tu pantalla de inicio?',
+  // 04/12: onde chegar em shopping/hospital (arrival_picker).
+  'Portaria principal': 'Entrada principal',
+  'Entrada do estacionamento': 'Entrada del estacionamiento',
+  'Entrada de veículos (cancela)': 'Entrada de vehículos (barrera)',
+  'Estacionamento': 'Estacionamiento',
+  'Entrada': 'Entrada',
+  'Onde você quer chegar?': '¿Dónde quieres llegar?',
+  'Escolher no mapa': 'Elegir en el mapa',
+  'Toque no ponto exato onde quer chegar': 'Toca el punto exacto donde quieres llegar',
+  'Endereço do lugar': 'Dirección del lugar',
+  'Ponto escolhido no mapa': 'Punto elegido en el mapa',
+  'Chegar aqui': 'Llegar aquí',
 };

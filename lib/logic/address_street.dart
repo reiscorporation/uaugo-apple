@@ -106,14 +106,27 @@ class AddressHints {
   static String _key(double lat, double lng) =>
       '${lat.toStringAsFixed(5)},${lng.toStringAsFixed(5)}';
 
-  /// Guarda a rua do [address] no ponto (lat, lng).
+  /// Guarda a rua do [address] no ponto (lat, lng). Não troca o que já foi
+  /// dito para o ponto (ex.: [keepPoint] da entrada escolhida).
   static void remember(double lat, double lng, String address) {
+    final k = _key(lat, lng);
+    if (_byPos.containsKey(k)) return;
     final s = streetOf(address);
     if (s == null) return;
-    _byPos[_key(lat, lng)] = s;
+    _byPos[k] = s;
+    if (_byPos.length > 200) _byPos.remove(_byPos.keys.first);
+  }
+
+  /// Ponto escolhido a dedo (entrada do shopping, toque no mapa): a rota vai
+  /// até ele, sem encaixar na rua do endereço.
+  static void keepPoint(double lat, double lng) {
+    _byPos[_key(lat, lng)] = '';
     if (_byPos.length > 200) _byPos.remove(_byPos.keys.first);
   }
 
   /// Rua do endereço nesse ponto, se conhecida.
-  static String? streetAt(double lat, double lng) => _byPos[_key(lat, lng)];
+  static String? streetAt(double lat, double lng) {
+    final s = _byPos[_key(lat, lng)];
+    return s == null || s.isEmpty ? null : s;
+  }
 }

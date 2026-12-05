@@ -185,4 +185,16 @@ const en6 = <String, String>{
   'Sexta-feira Santa': 'Good Friday',
   'A época acabou. Voltar ao ícone normal do UauGo?': 'The season is over. Switch back to the normal UauGo icon?',
   'Que tal o ícone de {0} na sua tela inicial?': 'How about the {0} icon on your home screen?',
+  // 04/12: onde chegar em shopping/hospital (arrival_picker).
+  'Portaria principal': 'Main entrance',
+  'Entrada do estacionamento': 'Parking entrance',
+  'Entrada de veículos (cancela)': 'Vehicle entrance (gate)',
+  'Estacionamento': 'Parking',
+  'Entrada': 'Entrance',
+  'Onde você quer chegar?': 'Where do you want to arrive?',
+  'Escolher no mapa': 'Choose on the map',
+  'Toque no ponto exato onde quer chegar': 'Tap the exact spot where you want to arrive',
+  'Endereço do lugar': 'Place address',
+  'Ponto escolhido no mapa': 'Point chosen on the map',
+  'Chegar aqui': 'Arrive here',
 };

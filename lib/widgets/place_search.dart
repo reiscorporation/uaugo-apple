@@ -23,6 +23,7 @@ import '../services/voice_command_service.dart';
 import '../services/recent_places_service.dart';
 import '../services/saved_places_service.dart';
 import '../l10n/i18n.dart';
+import 'arrival_picker.dart';
 
 /// Busca de lugares por nome (como no Google Maps), com opção de usar a
 /// localização atual. Devolve um [PickedPlace] ao fechar.
@@ -164,9 +165,21 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
   }
 
   /// Escolheu um destino recente: fecha sem consultar o Google.
-  void _chooseRecent(RecentPlace p) {
+  Future<void> _chooseRecent(RecentPlace p) async {
     RecentPlacesService.instance.add(p);
-    Navigator.pop(context, PickedPlace(p.name, p.address, p.lat, p.lng));
+    await _finish(p.name, p.address, p.lat, p.lng);
+  }
+
+  /// Fecha com o lugar; em shopping, hospital, aeroporto... pergunta antes
+  /// onde chegar (portaria, estacionamento, ponto no mapa).
+  Future<void> _finish(String name, String address, double lat, double lng) async {
+    setState(() => _loading = true);
+    final a = await chooseArrival(context, name, lat, lng);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (a == null) return; // fechou sem escolher: continua na busca
+    Navigator.pop(context,
+        PickedPlace(a.label == null ? name : '$name · ${a.label}', address, a.lat, a.lng));
   }
 
   /// Escolheu uma sugestão: busca a posição e fecha a tela.
@@ -182,7 +195,7 @@ class _PlaceSearchPageState extends State<PlaceSearchPage> {
     }
     RecentPlacesService.instance
         .add(RecentPlace(d.name, d.address, d.lat, d.lng));
-    Navigator.pop(context, PickedPlace(d.name, d.address, d.lat, d.lng));
+    await _finish(d.name, d.address, d.lat, d.lng);
   }
 
   /// Coordenada (digitada ou colada): vira o lugar, com o nome da rua quando
