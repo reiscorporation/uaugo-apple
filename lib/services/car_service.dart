@@ -32,6 +32,9 @@ import '../l10n/i18n.dart';
 import 'app_settings.dart';
 import 'car_settings.dart';
 import 'places_service.dart';
+import 'entrances_service.dart';
+import '../logic/address_street.dart';
+import '../logic/entrances.dart';
 import 'osm_hours_service.dart';
 import 'recent_places_service.dart';
 import 'saved_places_service.dart';
@@ -81,6 +84,10 @@ class CarService {
         }
         if (a.startsWith('place:')) {
           _placeFromCar(a.substring(6));
+          return;
+        }
+        if (a.startsWith('arrivepick:')) {
+          _arrivePick(int.tryParse(a.substring(11)) ?? -1);
           return;
         }
         debugPrint('Carro: $a (mapa aberto: ${_actions.hasListener}, '
@@ -350,12 +357,62 @@ class CarService {
       return;
     }
     final name = s.title.replaceAll('(', ' ').replaceAll(')', ' ');
-    final a = 'navigate:geo:${d.lat},${d.lng}?q=${Uri.encodeComponent(name)}';
+    // Shopping, hospital, aeroporto...: pergunta a entrada, igual ao celular.
+    if (await _askArrival(name, d.lat, d.lng)) return;
+    _navigateTo(d.lat, d.lng, name);
+  }
+
+  void _navigateTo(double lat, double lng, String name) {
+    final a = 'navigate:geo:$lat,$lng?q=${Uri.encodeComponent(name)}';
     if (_actions.hasListener) {
       _actions.add(a);
     } else {
       _handleWithoutMap(a);
     }
+  }
+
+  /// "Onde você quer chegar?" no carro, à espera do toque ("arrivepick:N").
+  /// Sem "Escolher no mapa": tocar no mapa dirigindo não dá (fica no celular).
+  ({String name, List<({double lat, double lng, String? label})> opts})? _arrival;
+
+  /// Se o lugar for grande e tiver entradas no mapa, mostra a lista no carro
+  /// e devolve true (a rota sai do toque). False = segue para o endereço.
+  Future<bool> _askArrival(String name, double lat, double lng) async {
+    Venue? v;
+    try {
+      v = await EntrancesService.venueAt(lat, lng, name)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
+    if (v == null) return false;
+    final opts = entranceOptions(v);
+    if (opts.isEmpty) return false;
+    _arrival = (
+      name: name,
+      opts: [
+        for (final e in opts) (lat: e.lat, lng: e.lng, label: e.label),
+        (lat: lat, lng: lng, label: null),
+      ],
+    );
+    found(
+      tr('Onde você quer chegar?'),
+      [
+        for (final e in opts) (name: e.label, info: name),
+        (name: tr('Endereço do lugar'), info: name),
+      ],
+      pick: 'arrivepick',
+    );
+    return true;
+  }
+
+  void _arrivePick(int i) {
+    final a = _arrival;
+    _arrival = null;
+    if (a == null || i < 0 || i >= a.opts.length) return;
+    final o = a.opts[i];
+    if (o.label == null) return _navigateTo(o.lat, o.lng, a.name);
+    // Entrada escolhida: a chegada é nela, sem puxar para a rua do endereço.
+    AddressHints.keepPoint(o.lat, o.lng);
+    _navigateTo(o.lat, o.lng, '${a.name} · ${o.label}');
   }
 
   /// Lista para a tela do carro (busca de parada): id, nome e linha de baixo.
@@ -384,9 +441,12 @@ class CarService {
 
   /// Opções achadas pela busca por voz na tela do carro (01/12). O toque
   /// volta como "foundpick:N" (N = posição na lista).
-  void found(String title, List<({String name, String info})> list) =>
+  /// [pick]: prefixo da resposta ("arrivepick" = entrada do shopping...).
+  void found(String title, List<({String name, String info})> list,
+          {String pick = 'foundpick'}) =>
       _ch.invokeMethod('found', {
         'title': title,
+        'pick': pick,
         'items': [for (final r in list.take(6)) {'n': r.name, 's': r.info}],
       }).catchError((_) => null);
 

@@ -1070,9 +1070,9 @@ class FoundScreen(ctx: CarContext, private val q: CarState.Found) : Screen(ctx) 
             val row = Row.Builder().setTitle(name)
             if (info.isNotEmpty()) row.addText(info)
             row.setOnClickListener {
-                if (sendToApp(carContext, "foundpick:$i")) {
+                if (sendToApp(carContext, "${q.pick}:$i")) {
                     CarToast.makeText(carContext,
-                        if (CarState.route.size >= 2) tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
+                        if (q.pick == "foundpick" && CarState.route.size >= 2) tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
                         else tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…"),
                         CarToast.LENGTH_SHORT).show()
                 }

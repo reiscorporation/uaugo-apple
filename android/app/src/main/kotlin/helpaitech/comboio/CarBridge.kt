@@ -88,7 +88,8 @@ object CarState {
     @Volatile var askSink: ((Ask) -> Unit)? = null
     /** Lugares achados pela busca por voz (01/12): (título, [(nome, info)]).
      *  Antes só a voz falava; a tela do carro não mostrava as opções. */
-    data class Found(val title: String, val items: List<Pair<String, String>>)
+    /** [pick]: prefixo da resposta ("foundpick:N"; "arrivepick:N" = entrada do shopping...). */
+    data class Found(val title: String, val items: List<Pair<String, String>>, val pick: String = "foundpick")
     @Volatile var foundSink: ((Found) -> Unit)? = null
     /** Configurações do celular mostradas no ⚙ do carro (por seção). */
     data class CfgItem(val key: String, val title: String, val on: Boolean, val sub: String)
@@ -465,7 +466,7 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                         val x = e as? Map<*, *> ?: return@mapNotNull null
                         Pair(x["n"] as? String ?: return@mapNotNull null, x["s"] as? String ?: "")
                     }
-                    val q = CarState.Found(m?.get("title") as? String ?: "", l)
+                    val q = CarState.Found(m?.get("title") as? String ?: "", l, m?.get("pick") as? String ?: "foundpick")
                     if (l.isNotEmpty()) CarState.foundSink?.let { s -> Handler(Looper.getMainLooper()).post { s(q) } }
                     result.success(null)
                 }

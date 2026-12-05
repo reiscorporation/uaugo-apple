@@ -504,8 +504,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   func showFound(_ m: [String: Any]) {
     let items = (m["items"] as? [[String: Any]] ?? []).prefix(6)
     if items.isEmpty { return }
+    // "foundpick" (busca por voz) ou "arrivepick" (entrada do shopping...).
+    let prefix = m["pick"] as? String ?? "foundpick"
     let rows = items.enumerated().map { (i, x) in
-      row(x["n"] as? String ?? "", x["s"] as? String) { [weak self] in self?.pick("foundpick:\(i)") }
+      row(x["n"] as? String ?? "", x["s"] as? String) { [weak self] in self?.pick("\(prefix):\(i)") }
     }
     pushAsk(CPListTemplate(title: m["title"] as? String ?? "UauGo", sections: [CPListSection(items: rows)]),
             root: true)
