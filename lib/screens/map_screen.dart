@@ -6267,7 +6267,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           top: _topFree(context, landscape),
           // Deitado: no meio, entre a coluna do velocímetro e a dos botões.
           left: landscape ? _bannerSide(140) : 8,
-          right: landscape ? _bannerSide(136) : 8, // deitado: livra as 2 colunas de botões (52 + 6 + 52 + folga)
+          right: landscape
+              // 05/12: no 3D navegando, o minimapa fica à direita, no alto
+              // (igual ao Android Auto): a faixa termina antes dele.
+              ? _bannerSide(_hud3d && _turnInfo() != null ? 136 + 128 : 136)
+              : 8, // deitado: livra as 2 colunas de botões (52 + 6 + 52 + folga)
           child: Column(key: _kTopBanners, mainAxisSize: MainAxisSize.min, children: [
             // Sem internet: selo pequeno (o mapa do Google sai e fica a
             // estrada desenhada da rota). Não recebe toque; some sozinho.
@@ -7952,12 +7956,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // Barra do Android por cima da base da página: o guidão/capô fica
       // logo acima dela (23/11).
       inset: MediaQuery.viewPaddingOf(context).bottom,
-      // Deitado navegando (05/12): o velocímetro fica logo abaixo do cartão
-      // verde, à esquerda; o minimapa vai ao lado dele.
-      miniLeft: tr0 != null && lc != null &&
+      // Deitado navegando (05/12): o minimapa vai à direita, ao lado da
+      // coluna de botões, como no Android Auto (à esquerda ficava em cima do
+      // velocímetro e da estrada).
+      miniRight: tr0 != null && rc != null &&
               MediaQuery.of(context).orientation == Orientation.landscape
-          ? lc.right - web.left + 8
+          ? web.right - rc.left + 8
           : null,
+      // Logo abaixo do cartão verde (e da engrenagem), mesmo com aviso.
+      miniTop: tr0 == null ? null : tr0.bottom - web.top + 8,
     );
   }
 

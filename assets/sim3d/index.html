@@ -1965,12 +1965,15 @@ window.sim3d = {
     if (d.mr != null) carMini = { mr: d.mr, mt: d.mt };
     const cm = CAR ? carMini : null;
     if (cm) { mini.style.left = 'auto'; mini.style.right = cm.mr + 'px'; }
+    else if (d.mx != null) { mini.style.left = 'auto'; mini.style.right = d.mx + 'px'; }
     else { mini.style.right = ''; mini.style.left = (d.ml != null ? d.ml : 10) + 'px'; }
     // avisos do app no topo (radar, metade do trajeto...): desce para baixo deles
     // 25/11: só quando o aviso fica por cima dele. Deitado, a faixa vai no
     // meio e o minimapa descia à toa, por cima do velocímetro.
     const miniHit = d.tl == null || (d.tl < 10 + miniSize().d + 6 && d.tr > 10);
-    mini.style.top = (cm ? cm.mt : (miniHit ? Math.max(10, (d.t || 0) + 8) : 10)) + 'px';
+    // (à direita, mx: logo abaixo da linha de cima, my; a faixa de aviso termina antes)
+    mini.style.top = (cm ? cm.mt : d.mx != null && d.my != null ? d.my
+      : ((miniHit || d.mx != null) ? Math.max(10, (d.t || 0) + 8) : 10)) + 'px';
     document.getElementById('say').style.top = Math.max(10, (d.t || 0) + 8) + 'px';
     // Carro: Chegada no canto de baixo (entre o velocímetro e os botões) e a
     // manobra na largura dos botões, logo acima deles (17/11).
