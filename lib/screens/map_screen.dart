@@ -6032,8 +6032,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // pé e deitado. A chegada e os dados ficam no cartão branco no topo
         // do mapa (_arrivalCard). Sem rota: nome da viagem e o resumo.
         // Configurações e Sair ficam SEMPRE à direita, em todos os modos.
+        // Navegando, a altura acompanha o tamanho da letra do celular
+        // (05/12: com letra grande, em pé, a manobra saía cortada).
         toolbarHeight: _turnInfo() != null
-            ? (landscape ? 52 : 64)
+            ? _turnBarHeight(context, landscape)
             : (landscape || _justDriving ? 52 : 90),
         titleSpacing: 12,
         // 04/12 (pedido do Ricardo, foto de referência): navegando, barra
@@ -6089,7 +6091,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           IconButton(
             tooltip: tr('Configurações'),
             icon: Icon(Icons.settings,
-                color: _turnInfo() != null ? Colors.black87 : null),
+                color: _turnInfo() != null ? Colors.white : null),
             onPressed: _openSettings,
           ),
           // Expedição: roteiro, veículo, código e sair do grupo no menu.
@@ -9837,6 +9839,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Verde da barra da manobra (o mesmo do Android Auto e do CarPlay).
   static const _navGreen = Color(0xFF1E6B3C);
+
+  /// Altura da barra verde: as linhas de _turnTitle (deitado 1 + 1, em pé
+  /// 2 + 1) no tamanho de letra do celular, com folga.
+  double _turnBarHeight(BuildContext context, bool landscape) {
+    final ts = MediaQuery.textScalerOf(context);
+    final lines = landscape ? 18 * 1.1 + 14 * 1.2 : 2 * 20 * 1.1 + 16 * 1.2;
+    return max(landscape ? 52.0 : 64.0, ts.scale(lines) + 12);
+  }
 
   /// Barra de cima navegando (VERDE, letra branca, 04/12): seta, a rua da
   /// próxima manobra em letra grande e "em 800 m" embaixo. O mesmo desenho
