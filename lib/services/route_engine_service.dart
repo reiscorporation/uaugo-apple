@@ -23,9 +23,12 @@ import '../logic/address_street.dart';
 import '../logic/ahead_path.dart';
 import '../logic/geo.dart';
 import '../logic/navigation.dart';
+import '../logic/radars.dart' show distanceMeters;
 import '../logic/risk_areas.dart';
 import 'directions_service.dart';
 import 'profile_service.dart';
+import 'recent_places_service.dart';
+import 'saved_places_service.dart';
 
 class RouteEngineService {
   RouteEngineService._();
@@ -102,6 +105,9 @@ class RouteEngineService {
       // ponto do Google, que na esquina pode ser a outra).
       if (points.length >= 2) {
         final end = points.last;
+        if (!AddressHints.isKnown(end.latitude, end.longitude)) {
+          await _hintFromSaved(end.latitude, end.longitude);
+        }
         final street = AddressHints.streetAt(end.latitude, end.longitude);
         if (street != null) {
           final snap = await snapToStreet(end.latitude, end.longitude, street, costing);
@@ -172,6 +178,28 @@ class RouteEngineService {
   }
 
   static final _snaps = <String, LatLng?>{};
+
+  /// 05/12: destino escolhido no carro (Casa, salvos, recentes), por link ou
+  /// depois de reabrir o app chega só com a coordenada, sem a rua do
+  /// endereço; a rota terminava na via mais próxima do ponto (outra rua,
+  /// antes da porta). Procura o endereço nos lugares guardados do celular.
+  static Future<void> _hintFromSaved(double lat, double lng) async {
+    try {
+      await SavedPlacesService.instance.load();
+      final all = [
+        for (final p in SavedPlacesService.instance.places.value) (p.lat, p.lng, p.address),
+        for (final p in await RecentPlacesService.instance.load()) (p.lat, p.lng, p.address),
+      ];
+      for (final (la, lo, address) in all) {
+        if (address.isNotEmpty && distanceMeters(la, lo, lat, lng) <= 3) {
+          AddressHints.remember(lat, lng, address);
+          return;
+        }
+      }
+    } catch (e) {
+      debugPrint('Motor: endereço do destino guardado falhou: $e');
+    }
+  }
 
   /// Ponto da via chamada [street] mais perto de (lat, lng), até 80 m.
   /// Null = nenhuma via com esse nome por perto (fica o ponto original).

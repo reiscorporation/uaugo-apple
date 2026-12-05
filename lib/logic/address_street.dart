@@ -124,6 +124,9 @@ class AddressHints {
     if (_byPos.length > 200) _byPos.remove(_byPos.keys.first);
   }
 
+  /// Já se sabe algo desse ponto (rua do endereço ou ponto escolhido a dedo)?
+  static bool isKnown(double lat, double lng) => _byPos.containsKey(_key(lat, lng));
+
   /// Rua do endereço nesse ponto, se conhecida.
   static String? streetAt(double lat, double lng) {
     final s = _byPos[_key(lat, lng)];
