@@ -173,7 +173,8 @@ class Sim3DController {
   /// Espaço livre para o painel (px a partir das bordas da visão 3D),
   /// medido pelo app em volta dos botões.
   void layout({required double left, required double right, required double bottom, double top = 0,
-      double? topLeft, double? topRight, Map<String, int>? car, double inset = 0}) {
+      double? topLeft, double? topRight, Map<String, int>? car, double inset = 0,
+      double? miniLeft}) {
     final j = jsonEncode({
       'l': left.round(), 'r': right.round(), 'b': bottom.round(), 't': top.round(),
       // Onde ficam os avisos do topo (x, na página): o minimapa só desce se
@@ -181,6 +182,8 @@ class Sim3DController {
       if (topLeft != null) 'tl': topLeft.round(),
       if (topRight != null) 'tr': topRight.round(),
       'ib': inset.round(),
+      // Minimapa ao lado do velocímetro (celular deitado navegando, 05/12).
+      if (miniLeft != null) 'ml': miniLeft.round(),
       if (car != null) 'car': car,
     });
     if (j == _layoutJson) return;

@@ -6022,11 +6022,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _askExitNavigation();
       },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _turnInfo() != null ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       child: Scaffold(
       // O mapa não muda de tamanho com o teclado: um redimensionamento durante
       // o fechamento da tela derrubava o app (defeito do Flutter com o mapa).
       resizeToAvoidBottomInset: false,
-      appBar: AppBar(
+      // 05/12 (desenho de referência do Ricardo): navegando, SEM barra de
+      // cima. A manobra é um cartão verde flutuante em cima à esquerda
+      // (_turnRow) e a chegada o cartão branco embaixo (_arrivalCard), como
+      // no Android Auto e no CarPlay. Parado/sem manobra: a barra de sempre.
+      appBar: _turnInfo() != null ? null : AppBar(
         // 23/11 (padronização): navegando, a barra de cima mostra só a
         // próxima manobra (seta, distância e rua), igual no mapa e no 3D, em
         // pé e deitado. A chegada e os dados ficam no cartão branco no topo
@@ -6034,25 +6040,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // Configurações e Sair ficam SEMPRE à direita, em todos os modos.
         // Navegando, a altura acompanha o tamanho da letra do celular
         // (05/12: com letra grande, em pé, a manobra saía cortada).
-        toolbarHeight: _turnInfo() != null
-            ? _turnBarHeight(context, landscape)
-            : (landscape || _justDriving ? 52 : 90),
+        toolbarHeight: landscape || _justDriving ? 52 : 90,
         titleSpacing: 12,
         // 04/12 (pedido do Ricardo, foto de referência): navegando, barra
         // VERDE com letra branca (a próxima manobra), em pé e deitado, igual
         // ao Android Auto e ao CarPlay. A chegada fica no cartão branco.
-        backgroundColor: _turnInfo() != null ? _navGreen : null,
-        foregroundColor: _turnInfo() != null ? Colors.white : null,
-        systemOverlayStyle:
-            _turnInfo() != null ? SystemUiOverlayStyle.light : null,
         // Toque no título: resumo da viagem (tempo, km, custo).
-        title: _turnInfo() != null
-            ? GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _showTripSummary,
-                child: _turnTitle(landscape),
-              )
-            : GestureDetector(
+        title: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _showTripSummary,
           child: Column(
@@ -6090,46 +6084,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           // Configurações: o mesmo botão em todos os modos (23/11).
           IconButton(
             tooltip: tr('Configurações'),
-            icon: Icon(Icons.settings,
-                color: _turnInfo() != null ? Colors.white : null),
+            icon: const Icon(Icons.settings),
             onPressed: _openSettings,
           ),
           // Expedição: roteiro, veículo, código e sair do grupo no menu.
-          if (_isExpedition)
-            PopupMenuButton<String>(
-              tooltip: tr('Mais opções'),
-              onSelected: (v) {
-                switch (v) {
-                  case 'plan':
-                    _openPlan();
-                  case 'bike':
-                    _editBike();
-                  case 'code':
-                    _copyCode();
-                  default:
-                    _leave();
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                    value: 'plan',
-                    child: ListTile(
-                        leading: const Icon(Icons.route), title: Text(tr('Roteiro')))),
-                PopupMenuItem(
-                    value: 'bike',
-                    child: ListTile(
-                        leading: Icon(_myBike.style.icon), title: Text(tr('Meu veículo')))),
-                PopupMenuItem(
-                    value: 'code',
-                    child: ListTile(
-                        leading: const Icon(Icons.share), title: Text(tr('Copiar código')))),
-                PopupMenuItem(
-                    value: 'leave',
-                    child: ListTile(
-                        leading: const Icon(Icons.logout),
-                        title: Text(tr('Sair da expedição')))),
-              ],
-            ),
+          if (_isExpedition) _expeditionMenu(),
           // Sair: sempre visível (navegando encerra a navegação; senão sai do
           // mapa, perguntando antes quando é preciso).
           _exitNavButton(),
@@ -6286,20 +6245,30 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           padding: EdgeInsets.only(
             left: _sideInset(MediaQuery.viewPaddingOf(context).left),
             right: _sideInset(MediaQuery.viewPaddingOf(context).right),
-            bottom: MediaQuery.viewPaddingOf(context).bottom,
+            // Em pé, tudo sobe a altura do cartão branco (ele vai de ponta a
+            // ponta). Deitado ele fica só à esquerda: sobe só o velocímetro.
+            bottom: MediaQuery.viewPaddingOf(context).bottom +
+                (_turnInfo() != null && !landscape ? _arrivalH(context) : 0),
           ),
           child: Stack(children: [
 
+        // Manobra (05/12): cartão verde flutuante em cima à esquerda; na
+        // mesma linha, voltar, Configurações e Sair (a barra de cima saiu).
+        if (_turnInfo() != null)
+          Positioned(
+            top: MediaQuery.viewPaddingOf(context).top + 8,
+            left: 6,
+            right: 6,
+            child: KeyedSubtree(key: _kTurnRow, child: _turnRow(landscape)),
+          ),
+
         // Faixas no topo: SOS do grupo + alerta de perigo próximo
         Positioned(
-          top: 8,
+          top: _topFree(context, landscape),
           // Deitado: no meio, entre a coluna do velocímetro e a dos botões.
           left: landscape ? _bannerSide(140) : 8,
           right: landscape ? _bannerSide(136) : 8, // deitado: livra as 2 colunas de botões (52 + 6 + 52 + folga)
           child: Column(key: _kTopBanners, mainAxisSize: MainAxisSize.min, children: [
-            // Chegada e dados: cartão branco no topo do mapa, em pé e deitado
-            // (04/12: o painel dos próximos passos saiu).
-            if (_turnInfo() != null) _arrivalCard(),
             // Sem internet: selo pequeno (o mapa do Google sai e fica a
             // estrada desenhada da rota). Não recebe toque; some sozinho.
             if (!_online3d)
@@ -6644,13 +6613,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // Velocímetro (toque para configurar os alertas de velocidade)
         Positioned(
           left: 6,
-          top: landscape ? 8 : null,
+          top: landscape ? _topFree(context, landscape) : null,
           // Embaixo, mas acima do logo do Google (o mapa exige que ele apareça).
           // 3D deitado: sem mapa (nem logo), alinhado com a base da linha de
           // botões, que fica a 12 da borda (17/11).
           bottom: _sim != null
               ? (landscape ? 64 : 196)
-              : 36,
+              : 36 + (landscape && _turnInfo() != null ? _arrivalH(context) : 0),
           child: _landscapeFit(landscape, Alignment.bottomLeft, Column(
             key: _kLeftCol,
             mainAxisSize: MainAxisSize.min,
@@ -6768,7 +6737,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           Positioned(
             left: 8,
             // Logo abaixo da faixa da próxima curva (ou no topo, parado).
-            top: _rerouting ? 72 : 8,
+            top: _topFree(context, landscape) + (_rerouting ? 64 : 0),
             child: _groupGridPanel(),
           ),
 
@@ -6832,7 +6801,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // Botões (os mesmos no mapa e no 3D, 23/11)
         Positioned(
           right: 6,
-          top: landscape ? 8 : null,
+          // Navegando deitado: só abaixo da engrenagem e do Sair (o cartão
+          // verde fica à esquerda), para a coluna não apertar.
+          top: landscape
+              ? (_turnInfo() != null ? MediaQuery.viewPaddingOf(context).top + 8 + 44 + 8 : 8)
+              : null,
           // Deitado, a barra da simulação fica só na esquerda (60% da
           // largura): a coluna usa a altura toda (com 196 ela encolhia até
           // os botões ficarem minúsculos, 13/11).
@@ -7011,8 +6984,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           ])),
         ),
       ]))),
+        // Chegada e dados (05/12): cartão branco EMBAIXO à esquerda, como no
+        // desenho; tudo o que fica embaixo sobe a altura dele (_arrivalH).
+        if (_turnInfo() != null)
+          Positioned(
+            left: _sideInset(MediaQuery.viewPaddingOf(context).left) + 8,
+            right: landscape ? null : _sideInset(MediaQuery.viewPaddingOf(context).right) + 8,
+            width: landscape ? min(MediaQuery.sizeOf(context).width * 0.55, 520) : null,
+            bottom: MediaQuery.viewPaddingOf(context).bottom + 8,
+            height: _arrivalH(context) - 8,
+            child: _arrivalCard(),
+          ),
       ])),
-    ));
+    )));
   }
 
   /// Mapa na tela toda, em pé e deitado. 04/12: o painel dos próximos
@@ -7899,6 +7883,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // v2: botões que o painel do 3D não pode cobrir (medidos na tela).
   final _kTopBanners = GlobalKey();
+  final _kTurnRow = GlobalKey();
   final _kWeb3d = GlobalKey(), _kLeftCol = GlobalKey(), _kRightCol = GlobalKey();
   final _kBottomLeft = GlobalKey(), _kSimBar = GlobalKey(), _kCarRow = GlobalKey();
 
@@ -7936,7 +7921,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     // Avisos do app no topo: o minimapa e a frase do 3D descem para baixo.
     final tb = rect(_kTopBanners);
-    final topUsed = tb == null || tb.height < 4 ? 0.0 : tb.bottom - web.top;
+    var topUsed = tb == null || tb.height < 4 ? 0.0 : tb.bottom - web.top;
+    // Cartão verde da manobra (05/12): o minimapa desce para baixo dele.
+    final tr0 = rect(_kTurnRow);
+    if (tr0 != null) topUsed = max(topUsed, tr0.bottom - web.top);
+    // A faixa ocupada no topo vai de ponta a ponta com o cartão verde.
+    final topL = tr0 != null ? tr0.left : tb?.left;
+    final topR = tr0 != null ? tr0.right : tb?.right;
     // Deitado (linha de botões do carro): Chegada entre o velocímetro e os
     // botões, manobra esticada logo acima deles (igual ao Android Auto).
     final row = rect(_kCarRow);
@@ -7952,8 +7943,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     _sim3d.layout(
       top: max(0.0, topUsed),
-      topLeft: tb == null ? null : tb.left - web.left,
-      topRight: tb == null ? null : tb.right - web.left,
+      topLeft: topL == null ? null : topL - web.left,
+      topRight: topR == null ? null : topR - web.left,
       left: left - web.left,
       right: web.right - right,
       bottom: web.bottom - top + 8,
@@ -7961,6 +7952,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // Barra do Android por cima da base da página: o guidão/capô fica
       // logo acima dela (23/11).
       inset: MediaQuery.viewPaddingOf(context).bottom,
+      // Deitado navegando (05/12): o velocímetro fica logo abaixo do cartão
+      // verde, à esquerda; o minimapa vai ao lado dele.
+      miniLeft: tr0 != null && lc != null &&
+              MediaQuery.of(context).orientation == Orientation.landscape
+          ? lc.right - web.left + 8
+          : null,
     );
   }
 
@@ -9840,12 +9837,123 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Verde da barra da manobra (o mesmo do Android Auto e do CarPlay).
   static const _navGreen = Color(0xFF1E6B3C);
 
-  /// Altura da barra verde: as linhas de _turnTitle (deitado 1 + 1, em pé
-  /// 2 + 1) no tamanho de letra do celular, com folga.
-  double _turnBarHeight(BuildContext context, bool landscape) {
+  /// Menu da expedição (roteiro, veículo, código, sair do grupo).
+  Widget _expeditionMenu() => PopupMenuButton<String>(
+              tooltip: tr('Mais opções'),
+              onSelected: (v) {
+                switch (v) {
+                  case 'plan':
+                    _openPlan();
+                  case 'bike':
+                    _editBike();
+                  case 'code':
+                    _copyCode();
+                  default:
+                    _leave();
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                    value: 'plan',
+                    child: ListTile(
+                        leading: const Icon(Icons.route), title: Text(tr('Roteiro')))),
+                PopupMenuItem(
+                    value: 'bike',
+                    child: ListTile(
+                        leading: Icon(_myBike.style.icon), title: Text(tr('Meu veículo')))),
+                PopupMenuItem(
+                    value: 'code',
+                    child: ListTile(
+                        leading: const Icon(Icons.share), title: Text(tr('Copiar código')))),
+                PopupMenuItem(
+                    value: 'leave',
+                    child: ListTile(
+                        leading: const Icon(Icons.logout),
+                        title: Text(tr('Sair da expedição')))),
+              ],
+            );
+
+  /// Altura do cartão verde (_turnRow): as linhas de _turnTitle (deitado
+  /// 1 + 1, em pé 2 + 1) no tamanho de letra do celular, com o respiro.
+  double _turnH(BuildContext context, bool landscape) {
     final ts = MediaQuery.textScalerOf(context);
     final lines = landscape ? 18 * 1.1 + 14 * 1.2 : 2 * 20 * 1.1 + 16 * 1.2;
-    return max(landscape ? 52.0 : 64.0, ts.scale(lines) + 12);
+    return max(52.0, ts.scale(lines) + 20);
+  }
+
+  /// Onde começa o espaço livre no topo do mapa: abaixo do cartão verde
+  /// navegando (05/12, sem a barra de cima); senão, logo abaixo da barra.
+  double _topFree(BuildContext context, bool landscape) => _turnInfo() == null
+      ? 8
+      : MediaQuery.viewPaddingOf(context).top + 8 + (_turnRowH ?? _turnH(context, landscape)) + 8;
+
+  /// Altura medida da linha do cartão verde (cresce com textos longos).
+  double? _turnRowH;
+
+  /// Altura reservada embaixo para o cartão branco da chegada (com a folga).
+  double _arrivalH(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(22 * 1.1 + 15 * 1.2) + 16 + 16;
+
+  /// Linha do topo navegando (05/12, desenho do Ricardo): voltar, o cartão
+  /// VERDE da manobra flutuando em cima à esquerda e, à direita,
+  /// Configurações, menu da expedição e Sair.
+  Widget _turnRow(bool landscape) {
+    final h = _turnH(context, landscape);
+    // Mede a linha depois de desenhar: as faixas, o velocímetro (deitado) e
+    // o minimapa começam logo abaixo dela.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final got = _kTurnRow.currentContext?.size?.height;
+      if (mounted && got != null && (got - (_turnRowH ?? 0)).abs() > 1) {
+        setState(() => _turnRowH = got);
+      }
+    });
+    // Botões redondos compactos: sobra largura para a manobra.
+    Widget round(IconData icon, String tip, VoidCallback onTap) => Material(
+          color: Colors.white,
+          shape: const CircleBorder(),
+          elevation: 4,
+          child: IconButton(
+            tooltip: tip,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            padding: EdgeInsets.zero,
+            icon: Icon(icon, color: Colors.black87, size: 24),
+            onPressed: onTap,
+          ),
+        );
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      round(Icons.arrow_back, tr('Voltar'), () => Navigator.maybePop(context)),
+      const SizedBox(width: 4),
+      Expanded(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: landscape ? 460 : 520, minHeight: h),
+            child: Material(
+              color: _navGreen,
+              elevation: 4,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _showTripSummary,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+                  child: _turnTitle(landscape),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 4),
+      round(Icons.settings, tr('Configurações'), _openSettings),
+      if (_isExpedition)
+        Material(color: Colors.white, shape: const CircleBorder(), elevation: 4,
+            child: IconTheme.merge(
+                data: const IconThemeData(color: Colors.black87), child: _expeditionMenu())),
+      const SizedBox(width: 4),
+      _exitNavButton(),
+    ]);
   }
 
   /// Barra de cima navegando (VERDE, letra branca, 04/12): seta, a rua da
@@ -9922,7 +10030,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     color: Colors.black87, fontSize: 15, fontWeight: FontWeight.w700, height: 1.2)),
           ]);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.zero,
       child: Material(
         color: Colors.white,
         elevation: 4,
