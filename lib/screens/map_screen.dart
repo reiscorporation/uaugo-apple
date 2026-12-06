@@ -6261,8 +6261,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // v2: estrada em 3D por cima do mapa (os avisos e botões ficam por cima).
         // Com a economia de memória marcada e o carro conectado: 3D só no
         // carro (os dois juntos deixavam o carro uns 3 s atrás do celular).
+        // 06/12 (iPhone): a página escondida, mesmo transparente e com o
+        // IgnorePointer, ficava por cima do mapa no iOS e recebia o toque
+        // (o iOS entrega o dedo à vista nativa de cima): não dava para
+        // arrastar o mapa. Escondida, no iPhone ela sai da tela (Offstage),
+        // continuando carregada.
         if (_mount3dLogged())
           Positioned.fill(
+            child: Offstage(
+            offstage: !_show3d && Platform.isIOS,
             child: IgnorePointer(
             ignoring: !_show3d,
             child: Sim3DView(
@@ -6270,6 +6277,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               controller: _sim3d,
               // Toque no minimapa (ou pinça): volta ao mapa e fica nele.
               onBackToMap: () => _setMode3d(_Mode3d.map),
+            ),
             ),
             ),
           ),

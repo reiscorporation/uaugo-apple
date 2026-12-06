@@ -134,6 +134,14 @@ class VoiceService {
         _ => 0,
       };
 
+  /// Chave salva da voz do celular: no iPhone o identificador (06/12: a
+  /// Luciana padrão e a Luciana melhorada têm o mesmo nome; salvar só o
+  /// nome marcava as duas na lista e, ao abrir o app, podia voltar a outra).
+  static String voiceKey(Map<String, String> v) =>
+      defaultTargetPlatform == TargetPlatform.iOS && (v['identifier'] ?? '').isNotEmpty
+          ? v['identifier']!
+          : v['name']!;
+
   /// Parâmetros para o flutter_tts: no iPhone vai o identificador (a mesma
   /// voz existe em qualidades diferentes com o mesmo nome).
   static Map<String, String> _voiceArgs(Map<String, String> v) => {
@@ -145,19 +153,28 @@ class VoiceService {
   /// Usa a voz escolhida; sem escolha, uma do celular (sem internet) parecida
   /// com a padrão.
   Future<void> _applyVoice() async {
-    // Voz do UauGo: a do celular fica como reserva (automática).
-    if (OfflineVoice.byKey(voiceName.value) != null) return;
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
+    // Voz do UauGo: a do celular fica como reserva. No iPhone a reserva é a
+    // melhor voz instalada (sem isso ficava a voz básica, fina e robótica).
+    final uau = OfflineVoice.byKey(voiceName.value) != null;
+    if (uau && !ios) return;
     final list = await voices();
     if (list.isEmpty) return;
     Map<String, String>? v;
-    for (final x in list) {
-      if (v == null && x['name'] == voiceName.value) v = x;
+    if (!uau) {
+      for (final x in list) {
+        if (v == null && voiceKey(x) == voiceName.value) v = x;
+      }
+      // Salva antes desta versão (só o nome): a melhor com esse nome.
+      for (final x in list) {
+        if (v == null && x['name'] == voiceName.value) v = x;
+      }
     }
     // iPhone sem escolha: a melhor voz instalada (lista já vem ordenada).
-    if (v == null && defaultTargetPlatform == TargetPlatform.iOS) {
+    if (v == null && ios) {
       // Voz salva que saiu da lista (ex.: Eloquence desafinada): volta para
       // a automática.
-      if (voiceName.value != null) {
+      if (voiceName.value != null && !uau) {
         voiceName.value = null;
         (await SharedPreferences.getInstance()).remove(_kVoice);
       }
@@ -181,6 +198,7 @@ class VoiceService {
   Future<void> setOfflineVoice(OfflineVoice v) async {
     voiceName.value = v.key;
     (await SharedPreferences.getInstance()).setString(_kVoice, v.key);
+    await _applyVoice();
     test(tr('Em 300 metros, vire à direita.'));
   }
 
@@ -193,8 +211,8 @@ class VoiceService {
 
   /// Escolhe a voz (Configurações) e fala uma frase de exemplo.
   Future<void> setVoice(Map<String, String> v) async {
-    voiceName.value = v['name'];
-    (await SharedPreferences.getInstance()).setString(_kVoice, v['name']!);
+    voiceName.value = voiceKey(v);
+    (await SharedPreferences.getInstance()).setString(_kVoice, voiceKey(v));
     try {
       await _tts.setVoice(_voiceArgs(v));
     } catch (_) {}

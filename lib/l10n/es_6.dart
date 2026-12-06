@@ -200,4 +200,18 @@ const es6 = <String, String>{
   // 04/12: barra verde e cartão branco da navegação.
   'em {0}': 'en {0}',
   '{0} · Chegada {1}': '{0} · Llegada {1}',
+  // 06/12: botões dos avisos deitados e preços da ANP.
+  'Sim': 'Sí',
+  'Voltar': 'Volver',
+  'Preços da ANP': 'Precios de la ANP',
+  'coletado em {0}': 'recogido el {0}',
+  'pesquisa {0}': 'encuesta {0}',
+  'Bandeira: {0}': 'Bandera: {0}',
+  'Preço da pesquisa semanal da ANP. Pode ter mudado.': 'Precio de la encuesta semanal de la ANP. Puede haber cambiado.',
+  'Cadastro na ANP': 'Registro en la ANP',
+  'Posto autorizado pela ANP': 'Gasolinera autorizada por la ANP',
+  'Distribuidora: {0}': 'Distribuidora: {0}',
+  'Autorização {0}': 'Autorización {0}',
+  'desde {0}': 'desde {0}',
+  'Este posto não aparece na pesquisa semanal da ANP.': 'Esta gasolinera no aparece en la encuesta semanal de la ANP.',
 };

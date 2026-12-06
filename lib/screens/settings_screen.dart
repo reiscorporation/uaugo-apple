@@ -379,7 +379,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 for (final (i, v) in list.indexed)
                   ListTile(
-                    leading: Icon(sel == v['name']
+                    leading: Icon(sel == VoiceService.voiceKey(v)
                         ? Icons.radio_button_checked
                         : Icons.radio_button_off),
                     title: Text(voicePhoneLabel(v, i + 1)),

@@ -200,4 +200,18 @@ const en6 = <String, String>{
   // 04/12: barra verde e cartão branco da navegação.
   'em {0}': 'in {0}',
   '{0} · Chegada {1}': '{0} · Arrival {1}',
+  // 06/12: botões dos avisos deitados e preços da ANP.
+  'Sim': 'Yes',
+  'Voltar': 'Back',
+  'Preços da ANP': 'ANP prices',
+  'coletado em {0}': 'collected on {0}',
+  'pesquisa {0}': 'survey {0}',
+  'Bandeira: {0}': 'Brand: {0}',
+  'Preço da pesquisa semanal da ANP. Pode ter mudado.': 'Price from the weekly ANP survey. It may have changed.',
+  'Cadastro na ANP': 'ANP registration',
+  'Posto autorizado pela ANP': 'Station authorized by ANP',
+  'Distribuidora: {0}': 'Distributor: {0}',
+  'Autorização {0}': 'Authorization {0}',
+  'desde {0}': 'since {0}',
+  'Este posto não aparece na pesquisa semanal da ANP.': 'This station is not in the weekly ANP survey.',
 };
