@@ -6834,7 +6834,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           bottom: 24 + (88 - _kHazardBtn) / 2,
           child: Row(key: _kBottomLeft, mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end, children: [
-            if (landscape) ...[KeyedSubtree(key: _kSpeedo, child: _speedoWidget()), const SizedBox(width: 10)],
             // Deitado: o 3D fica aqui, ao lado do radar móvel (17/11), no
             // mapa E no 3D (23/11: mesmo botão, mesmo lugar; no 3D mostra o
             // mapa para voltar).
@@ -6880,6 +6879,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            // 05/12: deitado, velocímetro (e o minimapa em cima) no canto
+            // direito, encostado no SOS.
+            if (landscape) ...[const SizedBox(width: 10), KeyedSubtree(key: _kSpeedo, child: _speedoWidget())],
           ]),
         ),
 
