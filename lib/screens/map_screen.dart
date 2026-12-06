@@ -6322,7 +6322,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // mesma linha, voltar, Configurações e Sair (a barra de cima saiu).
         if (_turnInfo() != null)
           Positioned(
-            top: MediaQuery.viewPaddingOf(context).top + 8,
+            top: _turnTop(context, landscape),
             left: 6,
             right: 6,
             child: KeyedSubtree(key: _kTurnRow, child: _turnRow(landscape)),
@@ -9984,7 +9984,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// navegando (05/12, sem a barra de cima); senão, logo abaixo da barra.
   double _topFree(BuildContext context, bool landscape) => _turnInfo() == null
       ? 8
-      : MediaQuery.viewPaddingOf(context).top + 8 + (_turnRowH ?? _turnH(context, landscape)) + 8;
+      : _turnTop(context, landscape) + (_turnRowH ?? _turnH(context, landscape)) + 8;
+
+  /// Topo da linha do cartão verde. Em pé, um pouco mais abaixo (05/12).
+  double _turnTop(BuildContext context, bool landscape) =>
+      MediaQuery.viewPaddingOf(context).top + (landscape ? 8 : 24);
 
   /// Altura medida da linha do cartão verde (cresce com textos longos).
   double? _turnRowH;
