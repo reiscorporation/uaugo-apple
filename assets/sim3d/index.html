@@ -1843,10 +1843,12 @@ function setStreetsData(list) {
 }
 const STREET_W = [0, 3.2, 2.8, 2.4, 2.0, 1.4];
 const mini = document.getElementById('mini'), mg = mini.getContext('2d');
+// Celular deitado: altura livre entre o cartão verde e o velocímetro (05/12).
+let miniFit = 0;
 function miniSize() {
   // no carro um pouco menor: a tela é baixa e o painel do Android Auto ocupa espaço
   const d = Math.round(CAR ? Math.max(80, Math.min(120, innerHeight * 0.32))
-    : Math.max(96, Math.min(150, Math.min(innerWidth, innerHeight) * 0.3)));
+    : Math.max(96, Math.min(150, miniFit || 1e9, Math.min(innerWidth, innerHeight) * 0.3)));
   const dpr = Math.min(2, devicePixelRatio || 1);
   if (mini.width !== d * dpr) { mini.width = mini.height = d * dpr; mini.style.width = mini.style.height = d + 'px'; }
   return { d, dpr };
@@ -1965,6 +1967,14 @@ window.sim3d = {
     if (d.mr != null) carMini = { mr: d.mr, mt: d.mt };
     const cm = CAR ? carMini : null;
     if (cm) { mini.style.left = 'auto'; mini.style.right = cm.mr + 'px'; }
+    miniFit = !CAR && d.mb != null && d.my != null ? d.mb - d.my : 0;
+    if (cm) { /* carro: posição do próprio carro */ }
+    else if (d.mc != null) {
+      // Centrado acima do velocímetro, sem passar da coluna de botões (mx).
+      const md = miniSize().d;
+      const lx = Math.min(d.mc - md / 2, innerWidth - (d.mx || 10) - md);
+      mini.style.right = ''; mini.style.left = Math.round(lx) + 'px';
+    }
     else if (d.mx != null) { mini.style.left = 'auto'; mini.style.right = d.mx + 'px'; }
     else { mini.style.right = ''; mini.style.left = (d.ml != null ? d.ml : 10) + 'px'; }
     // avisos do app no topo (radar, metade do trajeto...): desce para baixo deles
@@ -1972,7 +1982,8 @@ window.sim3d = {
     // meio e o minimapa descia à toa, por cima do velocímetro.
     const miniHit = d.tl == null || (d.tl < 10 + miniSize().d + 6 && d.tr > 10);
     // (à direita, mx: logo abaixo da linha de cima, my; a faixa de aviso termina antes)
-    mini.style.top = (cm ? cm.mt : d.mx != null && d.my != null ? d.my
+    mini.style.top = (cm ? cm.mt : d.mx != null && d.my != null
+      ? (d.mb != null ? Math.max(d.my, d.mb - miniSize().d) : d.my)
       : ((miniHit || d.mx != null) ? Math.max(10, (d.t || 0) + 8) : 10)) + 'px';
     document.getElementById('say').style.top = Math.max(10, (d.t || 0) + 8) + 'px';
     // Carro: Chegada no canto de baixo (entre o velocímetro e os botões) e a

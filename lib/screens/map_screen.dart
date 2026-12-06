@@ -6812,7 +6812,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // Simulação deitado: sem a fileira de botões de baixo, o velocímetro
         // fica embaixo à direita, ao lado da coluna de botões.
         if (landscape && _sim != null)
-          Positioned(right: 6 + 52 + 12, bottom: 12, child: _speedoWidget()),
+          Positioned(right: 6 + 52 + 12, bottom: 12,
+              child: KeyedSubtree(key: _kSpeedo, child: _speedoWidget())),
 
         // Capitão/ferrolhos: grade com os apelidos (⚠️ = fora do trajeto).
         if (_groupGrid && _watchesGroup)
@@ -6833,7 +6834,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           bottom: 24 + (88 - _kHazardBtn) / 2,
           child: Row(key: _kBottomLeft, mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end, children: [
-            if (landscape) ...[_speedoWidget(), const SizedBox(width: 10)],
+            if (landscape) ...[KeyedSubtree(key: _kSpeedo, child: _speedoWidget()), const SizedBox(width: 10)],
             // Deitado: o 3D fica aqui, ao lado do radar móvel (17/11), no
             // mapa E no 3D (23/11: mesmo botão, mesmo lugar; no 3D mostra o
             // mapa para voltar).
@@ -7970,6 +7971,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final _kTurnRow = GlobalKey();
   final _kWeb3d = GlobalKey(), _kLeftCol = GlobalKey(), _kRightCol = GlobalKey();
   final _kBottomLeft = GlobalKey(), _kSimBar = GlobalKey(), _kCarRow = GlobalKey();
+  // Velocímetro deitado (à direita): o minimapa fica logo acima dele.
+  final _kSpeedo = GlobalKey();
 
   /// Botão quadrado do 3D deitado, no visual do Android Auto (56, cantos 14).
   /// v2: posição do painel do 3D em função dos outros botões: entre a coluna
@@ -8016,6 +8019,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final topR = tr0 != null ? tr0.right : tb?.right;
     // Deitado (linha de botões do carro): Chegada entre o velocímetro e os
     // botões, manobra esticada logo acima deles (igual ao Android Auto).
+    final sp = MediaQuery.of(context).orientation == Orientation.landscape && tr0 != null
+        ? rect(_kSpeedo)
+        : null;
     final row = rect(_kCarRow);
     Map<String, int>? car;
     if (row != null && lc != null) {
@@ -8047,6 +8053,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           : null,
       // Logo abaixo do cartão verde (e da engrenagem), mesmo com aviso.
       miniTop: tr0 == null ? null : tr0.bottom - web.top + 8,
+      // 05/12: centrado logo acima do velocímetro (deitado).
+      miniCenter: sp == null ? null : sp.center.dx - web.left,
+      miniBottom: sp == null ? null : sp.top - web.top - 6,
     );
   }
 

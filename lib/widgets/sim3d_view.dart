@@ -174,7 +174,7 @@ class Sim3DController {
   /// medido pelo app em volta dos botões.
   void layout({required double left, required double right, required double bottom, double top = 0,
       double? topLeft, double? topRight, Map<String, int>? car, double inset = 0,
-      double? miniLeft, double? miniRight, double? miniTop}) {
+      double? miniLeft, double? miniRight, double? miniTop, double? miniCenter, double? miniBottom}) {
     final j = jsonEncode({
       'l': left.round(), 'r': right.round(), 'b': bottom.round(), 't': top.round(),
       // Onde ficam os avisos do topo (x, na página): o minimapa só desce se
@@ -188,6 +188,9 @@ class Sim3DController {
       // ao Android Auto).
       if (miniRight != null) 'mx': miniRight.round(),
       if (miniRight != null && miniTop != null) 'my': miniTop.round(),
+      // Centro (x) e base máxima: o minimapa fica logo acima do velocímetro.
+      if (miniRight != null && miniCenter != null) 'mc': miniCenter.round(),
+      if (miniRight != null && miniBottom != null) 'mb': miniBottom.round(),
       if (car != null) 'car': car,
     });
     if (j == _layoutJson) return;
