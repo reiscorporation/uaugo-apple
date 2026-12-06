@@ -6802,26 +6802,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 ),
               // Também no 3D: o velocímetro fica no canto, igual ao mapa (antes
               // ficava no meio, no painel da página; pedido de 08/11).
-              ValueListenableBuilder<SpeedAlertSettings>(
-                valueListenable: _speedSvc.settings,
-                builder: (_, s, __) {
-                  final kmh = _me == null ? null : _speedMs * 3.6;
-                  return Speedometer(
-                    kmh: kmh,
-                    limit: _roadLimit,
-                    level: kmh == null
-                        ? SpeedLevel.normal
-                        : SpeedAlerter.level(kmh, _roadLimit, s.personalMax),
-                    onTap: _showSpeedSettings,
-                    onLongPress: _editRoadSpeed,
-                    // 23/11: o velocímetro do 3D é o oficial de todos os modos.
-                    hud: true,
-                  );
-                },
-              ),
+              // Deitado (05/12): o velocímetro vai para a direita, embaixo,
+              // ao lado dos botões (igual ao Android Auto).
+              if (!landscape) _speedoWidget(),
             ],
           )),
         ),
+
+        // Simulação deitado: sem a fileira de botões de baixo, o velocímetro
+        // fica embaixo à direita, ao lado da coluna de botões.
+        if (landscape && _sim != null)
+          Positioned(right: 6 + 52 + 12, bottom: 12, child: _speedoWidget()),
 
         // Capitão/ferrolhos: grade com os apelidos (⚠️ = fora do trajeto).
         if (_groupGrid && _watchesGroup)
@@ -6840,7 +6831,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         Positioned(
           right: 6 + 88 + 10,
           bottom: 24 + (88 - _kHazardBtn) / 2,
-          child: Row(key: _kBottomLeft, mainAxisSize: MainAxisSize.min, children: [
+          child: Row(key: _kBottomLeft, mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end, children: [
+            if (landscape) ...[_speedoWidget(), const SizedBox(width: 10)],
             // Deitado: o 3D fica aqui, ao lado do radar móvel (17/11), no
             // mapa E no 3D (23/11: mesmo botão, mesmo lugar; no 3D mostra o
             // mapa para voltar).
@@ -7988,7 +7981,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     Rect? rect(GlobalKey k) {
       final b = k.currentContext?.findRenderObject();
       if (b is! RenderBox || !b.attached || !b.hasSize) return null;
-      return b.localToGlobal(Offset.zero) & b.size;
+      final r = b.localToGlobal(Offset.zero) & b.size;
+      // Coluna vazia (deitado, sem o velocímetro) mede NaN: ignorar (05/12).
+      return r.left.isFinite && r.top.isFinite && r.right.isFinite && r.bottom.isFinite ? r : null;
     }
     final web = rect(_kWeb3d);
     if (web == null) return;
@@ -9994,6 +9989,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Linha do topo navegando (05/12, desenho do Ricardo): voltar, o cartão
   /// VERDE da manobra flutuando em cima à esquerda e, à direita,
   /// Configurações, menu da expedição e Sair.
+  /// Velocímetro (toque: alertas de velocidade; segurar: corrigir o limite).
+  Widget _speedoWidget() => ValueListenableBuilder<SpeedAlertSettings>(
+        valueListenable: _speedSvc.settings,
+        builder: (_, s, __) {
+          final kmh = _me == null ? null : _speedMs * 3.6;
+          return Speedometer(
+            kmh: kmh,
+            limit: _roadLimit,
+            level: kmh == null
+                ? SpeedLevel.normal
+                : SpeedAlerter.level(kmh, _roadLimit, s.personalMax),
+            onTap: _showSpeedSettings,
+            onLongPress: _editRoadSpeed,
+            // 23/11: o velocímetro do 3D é o oficial de todos os modos.
+            hud: true,
+          );
+        },
+      );
+
   /// Largura do cartão verde deitado: fixa, para o aviso caber ao lado.
   static const double _kTurnWLand = 340;
 
