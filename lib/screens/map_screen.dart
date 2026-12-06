@@ -2834,6 +2834,38 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Faixa da pergunta do radar sem limite: "Existe" (escolhe o limite) ou
   /// "Não existe".
   Widget _askRadarBanner(FixedRadar r) {
+    if (_topCompact) {
+      void close() {
+        _askRadarTimer?.cancel();
+        setState(() => _askRadar = null);
+      }
+      return _compactBanner(
+        color: Colors.red.shade700,
+        fg: Colors.white,
+        emoji: '📸',
+        title: tr('Radar sem limite informado aqui. Ele existe?'),
+        onClose: close,
+        actions: [
+          _compactAction(tr('Sim'), Colors.green.shade700, () {
+            close();
+            _editSpeed(
+                title: tr('Limite do radar'),
+                kind: 'r',
+                key: SpeedFixService.radarKey(r),
+                lat: r.lat,
+                lng: r.lng,
+                dir: r.direction,
+                current: null,
+                anyone: true,
+                radar: r);
+          }),
+          _compactAction(tr('Não'), Colors.grey.shade800, () {
+            close();
+            _reportRadar(r, 0);
+          }),
+        ],
+      );
+    }
     Widget big(String label, Color color, VoidCallback onTap) => Expanded(
           child: FilledButton(
             style: FilledButton.styleFrom(
@@ -2899,6 +2931,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Pergunta "ainda está lá?" depois de passar pelo alerta: botões grandes
   /// (dá para tocar de luva).
   Widget _askBanner(Hazard h) {
+    if (_topCompact) {
+      return _compactBanner(
+        color: h.type.color,
+        fg: Colors.white,
+        emoji: h.type.emoji,
+        title: tr('{0} ainda está lá?', [h.type.label]),
+        onClose: () {
+          _askTimer?.cancel();
+          setState(() => _askHazard = null);
+        },
+        actions: [
+          _compactAction('👍', Colors.green.shade700, () => _voteHazard(h, true)),
+          _compactAction('👎', Colors.red.shade700, () => _voteHazard(h, false)),
+        ],
+      );
+    }
     const white = TextStyle(color: Colors.white);
     Widget big(String label, bool still, Color color) => Expanded(
           child: FilledButton(
@@ -2958,6 +3006,24 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final mine = h.createdBy == widget.uid;
     final canVote = !mine && !_voted.contains(h.id);
     final dist = _dist(h.lat, h.lng).replaceFirst(' · ', '');
+    if (_topCompact) {
+      return _compactBanner(
+        color: Colors.amber,
+        emoji: h.type.emoji,
+        title: h.type.label,
+        // Só os metros, contando ("305 m"), sem o "de você".
+        dist: _me == null
+            ? null
+            : formatDistance(Geolocator.distanceBetween(_me!.latitude, _me!.longitude, h.lat, h.lng).round()),
+        onClose: () => setState(() => _shownHazard = null),
+        actions: [
+          if (canVote) ...[
+            _compactAction('👍', Colors.green.shade700, () => _voteHazard(h, true)),
+            _compactAction('👎', Colors.red.shade700, () => _voteHazard(h, false)),
+          ],
+        ],
+      );
+    }
     return Material(
       color: Colors.amber,
       elevation: 6,
@@ -6264,14 +6330,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
         // Faixas no topo: SOS do grupo + alerta de perigo próximo
         Positioned(
-          top: _topFree(context, landscape),
+          // 05/12 (foto do Ricardo): deitado navegando, o aviso vai na linha
+          // de cima, ao lado do cartão verde (mais estreito), compacto e com
+          // os metros contando; antes descia e cobria a tela toda.
+          top: _topCompact ? MediaQuery.viewPaddingOf(context).top + 8 : _topFree(context, landscape),
           // Deitado: no meio, entre a coluna do velocímetro e a dos botões.
-          left: landscape ? _bannerSide(140) : 8,
-          right: landscape
-              // 05/12: no 3D navegando, o minimapa fica à direita, no alto
-              // (igual ao Android Auto): a faixa termina antes dele.
-              ? _bannerSide(_hud3d && _turnInfo() != null ? 136 + 128 : 136)
-              : 8, // deitado: livra as 2 colunas de botões (52 + 6 + 52 + folga)
+          left: _topCompact ? 6 + 44 + 4 + _kTurnWLand + 8 : landscape ? _bannerSide(140) : 8,
+          right: _topCompact
+              ? 8 + 48 + 4 + 44 + 8 + (_isExpedition ? 48 : 0)
+              : landscape
+                  ? _bannerSide(136)
+                  : 8, // deitado: livra as 2 colunas de botões (52 + 6 + 52 + folga)
           child: Column(key: _kTopBanners, mainAxisSize: MainAxisSize.min, children: [
             // Sem internet: selo pequeno (o mapa do Google sai e fica a
             // estrada desenhada da rota). Não recebe toque; some sozinho.
@@ -6450,7 +6519,24 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               if (_alerts.isNotEmpty) const SizedBox(height: 8),
               _hazardBanner(_shownHazard!),
             ],
-            if (_radarBanner != null) ...[
+            if (_radarBanner != null && _topCompact) ...[
+              const SizedBox(height: 6),
+              _compactBanner(
+                color: _bannerBlinkRed ? Colors.red.shade600 : Colors.amber,
+                fg: _bannerBlinkRed ? Colors.white : Colors.black,
+                emoji: _radarBanner!.emoji,
+                title: _radarBanner!.text,
+                dist: _bannerRadar == null ? null : formatDistance(_bannerRadar!.m),
+                onTap: _radarBanner!.onTap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: (_bannerRadar?.m ?? 99999) <= 400
+                      ? BorderSide(color: Colors.red.shade700, width: 4)
+                      : BorderSide.none,
+                ),
+                onClose: () => setState(() => _radarBanner = null),
+              ),
+            ] else if (_radarBanner != null) ...[
               const SizedBox(height: 8),
               Material(
                 // Amarelo: aviso de radar/velocidade/polícia chama atenção.
@@ -6622,7 +6708,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           // 3D deitado: sem mapa (nem logo), alinhado com a base da linha de
           // botões, que fica a 12 da borda (17/11).
           bottom: _sim != null
-              ? (landscape ? 64 : 196)
+              // Deitado: acima do cartão branco (05/12: cobria o "KM/H").
+              ? (landscape ? max(64.0, _turnInfo() != null ? _arrivalH(context) + 4 : 0) : 196)
               : 36 + (landscape && _turnInfo() != null ? _arrivalH(context) : 0),
           child: _landscapeFit(landscape, Alignment.bottomLeft, Column(
             key: _kLeftCol,
@@ -6994,7 +7081,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           Positioned(
             left: _sideInset(MediaQuery.viewPaddingOf(context).left) + 8,
             right: landscape ? null : _sideInset(MediaQuery.viewPaddingOf(context).right) + 8,
-            width: landscape ? min(MediaQuery.sizeOf(context).width * 0.55, 520) : null,
+            width: landscape ? min(MediaQuery.sizeOf(context).width * 0.42, 400) : null,
             bottom: MediaQuery.viewPaddingOf(context).bottom + 8,
             height: _arrivalH(context) - 8,
             child: _arrivalCard(),
@@ -9884,7 +9971,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// 1 + 1, em pé 2 + 1) no tamanho de letra do celular, com o respiro.
   double _turnH(BuildContext context, bool landscape) {
     final ts = MediaQuery.textScalerOf(context);
-    final lines = landscape ? 18 * 1.1 + 14 * 1.2 : 2 * 20 * 1.1 + 16 * 1.2;
+    // Deitado também cabem 2 linhas da manobra (05/12: cortava a rua).
+    final lines = landscape ? 2 * 18 * 1.1 + 14 * 1.2 : 2 * 20 * 1.1 + 16 * 1.2;
     return max(52.0, ts.scale(lines) + 20);
   }
 
@@ -9899,11 +9987,98 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Altura reservada embaixo para o cartão branco da chegada (com a folga).
   double _arrivalH(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(22 * 1.1 + 15 * 1.2) + 16 + 16;
+      MediaQuery.textScalerOf(context).scale(22 * 1.1 + 15 * 1.2) + 16 + 16 +
+      // Deitado: um pouco mais alto (e mais estreito), 05/12.
+      (MediaQuery.of(context).orientation == Orientation.landscape ? 14 : 0);
 
   /// Linha do topo navegando (05/12, desenho do Ricardo): voltar, o cartão
   /// VERDE da manobra flutuando em cima à esquerda e, à direita,
   /// Configurações, menu da expedição e Sair.
+  /// Largura do cartão verde deitado: fixa, para o aviso caber ao lado.
+  static const double _kTurnWLand = 340;
+
+  /// Deitado navegando: avisos compactos na linha do cartão verde.
+  bool get _topCompact =>
+      _turnInfo() != null && MediaQuery.of(context).orientation == Orientation.landscape;
+
+  /// Aviso compacto (deitado navegando): uma linha da altura do cartão
+  /// verde: emoji, nome e metros, botões pequenos e o X.
+  Widget _compactBanner({
+    required Color color,
+    required String emoji,
+    required String title,
+    String? dist,
+    List<Widget> actions = const [],
+    required VoidCallback onClose,
+    Color fg = Colors.black,
+    ShapeBorder? shape,
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: color,
+      elevation: 6,
+      shape: shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
+          child: Row(children: [
+            Text(emoji, style: const TextStyle(fontSize: 24)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.bold, height: 1.1)),
+                    if (dist != null)
+                      Text(dist,
+                          maxLines: 1,
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(color: fg, fontSize: 20, fontWeight: FontWeight.w900, height: 1.1)),
+                  ]),
+            ),
+            ...actions,
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 40, height: 44),
+              padding: EdgeInsets.zero,
+              icon: Icon(Icons.close, color: fg),
+              onPressed: onClose,
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Botão pequeno (👍/👎, Sim/Não) do aviso compacto.
+  Widget _compactAction(String label, Color bg, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(label,
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _turnRow(bool landscape) {
     final h = _turnH(context, landscape);
     // Mede a linha depois de desenhar: as faixas, o velocímetro (deitado) e
@@ -9935,7 +10110,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         child: Align(
           alignment: Alignment.topLeft,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: landscape ? 460 : 520, minHeight: h),
+            constraints: landscape
+                ? BoxConstraints.tightFor(width: _kTurnWLand).copyWith(minHeight: h)
+                : BoxConstraints(maxWidth: 520, minHeight: h),
             child: Material(
               color: _navGreen,
               elevation: 4,
@@ -9982,7 +10159,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(t.text,
-                      maxLines: landscape ? 1 : 2,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: landscape ? 18 : 20,
