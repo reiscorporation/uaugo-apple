@@ -6814,6 +6814,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         if (landscape && _sim != null)
           Positioned(right: 6 + 52 + 12, bottom: 12,
               child: KeyedSubtree(key: _kSpeedo, child: _speedoWidget())),
+        // 05/12: navegando deitado, só o velocímetro (e o minimapa em cima)
+        // no canto direito: à esquerda da coluna de botões, acima do alerta
+        // e do SOS. Os botões da fileira de baixo não mudam de lugar.
+        if (landscape && _sim == null)
+          Positioned(right: 98, bottom: 24 + (88 - _kHazardBtn) / 2 + _kHazardBtn + 6,
+              child: KeyedSubtree(key: _kSpeedo, child: _speedoWidget())),
 
         // Capitão/ferrolhos: grade com os apelidos (⚠️ = fora do trajeto).
         if (_groupGrid && _watchesGroup)
@@ -6879,9 +6885,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            // 05/12: deitado, velocímetro (e o minimapa em cima) no canto
-            // direito, encostado no SOS.
-            if (landscape) ...[const SizedBox(width: 10), KeyedSubtree(key: _kSpeedo, child: _speedoWidget())],
           ]),
         ),
 
@@ -8054,7 +8057,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           ? web.right - rc.left + 8
           : null,
       // Logo abaixo do cartão verde (e da engrenagem), mesmo com aviso.
-      miniTop: tr0 == null ? null : tr0.bottom - web.top + 8,
+      // Com o velocímetro no canto, o minimapa fica fora do cartão verde:
+      // pode subir até logo abaixo da engrenagem.
+      miniTop: tr0 == null
+          ? null
+          : sp != null && _sim == null
+              ? MediaQuery.viewPaddingOf(context).top + 8 + 44 + 8 - web.top
+              : tr0.bottom - web.top + 8,
       // 05/12: centrado logo acima do velocímetro (deitado).
       miniCenter: sp == null ? null : sp.center.dx - web.left,
       miniBottom: sp == null ? null : sp.top - web.top - 6,
