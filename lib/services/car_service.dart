@@ -12,6 +12,7 @@
 // ============================================================================
 
 import '../logic/coordinates.dart';
+import '../map/uau_map_style.dart' show uauMapStyle;
 import '../logic/open_status.dart';
 import 'dart:typed_data';
 import 'dart:async';
@@ -150,6 +151,7 @@ class CarService {
     _frames = null;
     if (!connected.value) return;
     sendDestinations();
+    _sendMapStyle();
     _frames = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return;
       final sb = SchedulerBinding.instance;
@@ -167,6 +169,16 @@ class CarService {
         sb.scheduleForcedFrame();
       }
     });
+  }
+
+  /// iPhone: o 2D do CarPlay usa o mapa próprio (07/12), com o mesmo estilo
+  /// do celular (dia e noite). O CarPlay guarda para abrir mesmo sem o app.
+  void _sendMapStyle() {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    _ch.invokeMethod('mapStyle', {
+      'day': uauMapStyle(dark: false, buildings: false),
+      'night': uauMapStyle(dark: true, buildings: false),
+    }).catchError((_) => null);
   }
 
   /// Casa, trabalho, locais salvos e os recentes, para escolher no carro.

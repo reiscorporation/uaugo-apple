@@ -3,6 +3,7 @@ import CoreLocation
 import Flutter
 import GoogleMaps
 import MapKit
+import MapLibre
 import UIKit
 import WebKit
 
@@ -96,6 +97,15 @@ final class CarBridgeIOS {
         (id: $0["id"] as? String ?? "", name: $0["n"] as? String ?? "", info: $0["s"] as? String ?? "")
       }
       carPlay?.showLiveResults(m["q"] as? String ?? "", list)
+      result(nil)
+    case "mapStyle":
+      // 07/12: mapa próprio no 2D do CarPlay (o do Google parava de desenhar
+      // com o iPhone bloqueado). O estilo vem do app e fica guardado.
+      if let m = call.arguments as? [String: Any],
+         let day = m["day"] as? String, let night = m["night"] as? String {
+        CarPlayMapViewController.saveStyles(day: day, night: night)
+        carPlay?.mapStyleChanged()
+      }
       result(nil)
     case "vehicleImage":
       if let d = call.arguments as? FlutterStandardTypedData, let img = UIImage(data: d.data) {
@@ -274,6 +284,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   }
 
   func vehicleImageChanged() { mapVC.setVehicleImage(CarBridgeIOS.shared.vehicleImage) }
+
+  func mapStyleChanged() { mapVC.reloadStyle() }
 
   /// 3D só navegando com rota (como no Android Auto).
   private var shows3d: Bool {
@@ -1118,10 +1130,12 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
 // MARK: - Mapa da tela do CarPlay
 
-final class CarPlayMapViewController: UIViewController {
-  private var map: GMSMapView!
-  private let line = GMSPolyline()
-  private let me = GMSMarker()
+final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
+  /// 07/12: mapa próprio (MapLibre, o mesmo da VPS que o celular usa). O do
+  /// Google parava de desenhar com o iPhone bloqueado e o 2D ficava travado.
+  private var map: MLNMapView!
+  private var route: [CLLocationCoordinate2D] = []
+  private var styleNight: Bool?
   /// Zoom do motorista (+/−), somado ao automático pela velocidade.
   private var zoomOffset: Float = 0
   private var speedKmh = 0
@@ -1156,17 +1170,17 @@ final class CarPlayMapViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    let opts = GMSMapViewOptions()
-    opts.camera = GMSCameraPosition(latitude: -15.78, longitude: -47.93, zoom: 4)
-    map = GMSMapView(options: opts)
-    map.settings.setAllGesturesEnabled(false)
+    map = MLNMapView(frame: view.bounds)
+    map.delegate = self
     // 06/12 (vídeo no carro): o arrasto não chegava ao app. O mapa não
     // recebe toque (o CarPlay entrega o arrasto pelo mapTemplate).
     map.isUserInteractionEnabled = false
-    // 06/12 (foto): o Google somava a área do cartão de manobra (safe area)
-    // ao nosso padding e o veículo ia parar atrás do velocímetro.
-    map.paddingAdjustmentBehavior = .never
-    map.isBuildingsEnabled = false
+    // 06/12 (foto): a área do cartão de manobra não entra no recuo (o
+    // veículo ia parar atrás do velocímetro).
+    map.automaticallyAdjustsContentInset = false
+    map.compassView.isHidden = true
+    map.logoView.isHidden = true
+    map.setCenter(CLLocationCoordinate2D(latitude: -15.78, longitude: -47.93), zoomLevel: 3, animated: false)
     map.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(map)
     NSLayoutConstraint.activate([
@@ -1175,17 +1189,10 @@ final class CarPlayMapViewController: UIViewController {
       map.topAnchor.constraint(equalTo: view.topAnchor),
       map.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
-    line.strokeWidth = 8
-    line.strokeColor = UIColor(red: 0.12, green: 0.53, blue: 0.9, alpha: 1)
-    line.map = map
 
     let cfg = UIImage.SymbolConfiguration(pointSize: 30, weight: .bold)
     arrowIcon = UIImage(systemName: "location.north.fill", withConfiguration: cfg)?
       .withTintColor(UIColor(red: 1, green: 0.48, blue: 0.1, alpha: 1), renderingMode: .alwaysOriginal)
-    me.icon = vehicleImg ?? arrowIcon
-    me.isFlat = true
-    me.groundAnchor = CGPoint(x: 0.5, y: 0.5)
-    me.zIndex = 10
     meView.contentMode = .scaleAspectFit
     meView.isUserInteractionEnabled = false
     meView.isHidden = true
@@ -1330,35 +1337,37 @@ final class CarPlayMapViewController: UIViewController {
     let w = view.bounds.width
     let right: CGFloat = 66 // botões do CarPlay
     let left = max(0, 2 * w * 0.6 - w + right)
-    map.padding = UIEdgeInsets(top: s.top + extra, left: left, bottom: s.bottom, right: right)
+    map.contentInset = UIEdgeInsets(top: s.top + extra, left: left, bottom: s.bottom, right: right)
     placeMe()
   }
 
   /// Ponto da tela que a câmera segue (centro da área com padding).
   private func placeMe() {
     guard let map = map else { return }
-    let p = map.padding
-    let b = view.bounds
-    let x = (p.left + b.width - p.right) / 2
-    let y = (p.top + b.height - p.bottom) / 2
     let img = meView.image
     let sz = img?.size ?? CGSize(width: 40, height: 40)
     meView.bounds = CGRect(origin: .zero, size: sz)
-    meView.center = CGPoint(x: x, y: y)
+    if panning, let c = lastPos {
+      meView.center = map.convert(c, toPointTo: view)
+    } else {
+      meView.center = followPoint
+    }
   }
 
-  /// Seguindo: veículo fixo na tela. Arrastando: marcador no mapa.
+  /// Centro da área livre (dentro do recuo), onde a câmera põe o veículo.
+  private var followPoint: CGPoint {
+    let p = map?.contentInset ?? .zero
+    let b = view.bounds
+    return CGPoint(x: (p.left + b.width - p.right) / 2, y: (p.top + b.height - p.bottom) / 2)
+  }
+
+  /// Seguindo: veículo fixo na tela. Arrastando: acompanha o ponto do mapa.
   private func showMe() {
     guard lastPos != nil else { return }
-    if panning {
-      meView.isHidden = true
-      me.map = map
-    } else {
-      me.map = nil
-      meView.isHidden = false
-      view.insertSubview(meView, aboveSubview: map)
-      if let w = web { view.insertSubview(meView, belowSubview: w) }
-    }
+    meView.isHidden = false
+    view.insertSubview(meView, aboveSubview: map)
+    if let w = web { view.insertSubview(meView, belowSubview: w) }
+    placeMe()
   }
 
   /// Noite pela regra do celular (pôr do sol / opção do app).
@@ -1373,24 +1382,94 @@ final class CarPlayMapViewController: UIViewController {
   private func applyStyle() {
     guard let map = map else { return }
     let night = traitCollection.userInterfaceStyle == .dark || appDark
-    map.mapStyle = night ? try? GMSMapStyle(jsonString: Self.night) : nil
-    // Rota: azul de dia, ciano neon à noite (01/12, igual ao celular e ao AA).
-    line.strokeColor = night
-      ? UIColor(red: 0, green: 0.898, blue: 1, alpha: 1)
-      : UIColor(red: 0.12, green: 0.53, blue: 0.9, alpha: 1)
+    if night == styleNight { return }
+    guard let url = Self.styleFile(night: night) else {
+      setHint("Abra o UauGo no iPhone")
+      return
+    }
+    styleNight = night
+    map.styleURL = url
+  }
+
+  /// Estilo novo vindo do app (dia/noite do mapa próprio).
+  func reloadStyle() {
+    styleNight = nil
+    applyStyle()
+  }
+
+  private var isNightStyle: Bool { styleNight ?? false }
+
+  // Estilos do mapa próprio (gerados pelo app, os mesmos do celular).
+  private static func styleURL(_ night: Bool) -> URL? {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+      .appendingPathComponent(night ? "carplay-mapa-noite.json" : "carplay-mapa-dia.json")
+  }
+
+  static func saveStyles(day: String, night: String) {
+    guard let d = styleURL(false), let n = styleURL(true) else { return }
+    try? FileManager.default.createDirectory(at: d.deletingLastPathComponent(),
+                                             withIntermediateDirectories: true)
+    // Legível com o iPhone bloqueado (o CarPlay abre o app assim).
+    let opts: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+    try? Data(day.utf8).write(to: d, options: opts)
+    try? Data(night.utf8).write(to: n, options: opts)
+  }
+
+  private static func styleFile(night: Bool) -> URL? {
+    guard let u = styleURL(night), FileManager.default.fileExists(atPath: u.path) else { return nil }
+    return u
   }
 
   func setRoute(_ pts: [CLLocationCoordinate2D]) {
-    let p = GMSMutablePath()
-    for c in pts { p.add(c) }
-    line.path = p
+    route = pts
+    paintRoute()
+  }
+
+  /// Linha da rota: azul de dia, ciano neon à noite (01/12, igual ao celular).
+  private func paintRoute() {
+    guard let style = map?.style else { return }
+    var pts = route
+    let shape: MLNShape
+    if pts.count >= 2 {
+      shape = MLNPolylineFeature(coordinates: &pts, count: UInt(pts.count))
+    } else {
+      shape = MLNShapeCollection(shapes: [])
+    }
+    if let src = style.source(withIdentifier: "uau-rota") as? MLNShapeSource {
+      src.shape = shape
+    } else {
+      let src = MLNShapeSource(identifier: "uau-rota", shape: shape, options: nil)
+      style.addSource(src)
+      let l = MLNLineStyleLayer(identifier: "uau-rota", source: src)
+      l.lineCap = NSExpression(forConstantValue: "round")
+      l.lineJoin = NSExpression(forConstantValue: "round")
+      l.lineWidth = NSExpression(forConstantValue: 8)
+      style.addLayer(l)
+    }
+    if let l = style.layer(withIdentifier: "uau-rota") as? MLNLineStyleLayer {
+      l.lineColor = NSExpression(forConstantValue: isNightStyle
+        ? UIColor(red: 0, green: 0.898, blue: 1, alpha: 1)
+        : UIColor(red: 0.12, green: 0.53, blue: 0.9, alpha: 1))
+    }
+  }
+
+  func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+    paintRoute()
+    move(animated: false)
+  }
+
+  func mapViewRegionIsChanging(_ mapView: MLNMapView) {
+    if panning { placeMe() }
+  }
+
+  func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+    if panning { placeMe() }
   }
 
   func setVehicle(_ c: CLLocationCoordinate2D, bearing: Double) {
     guard map != nil, c.latitude != 0 || c.longitude != 0 else { return }
     lastPos = c
     lastBearing = bearing
-    me.position = c
     paintVehicle()
     showMe()
     move()
@@ -1410,15 +1489,6 @@ final class CarPlayMapViewController: UIViewController {
   /// Com a imagem do veículo: em pé (o mapa gira com o piloto). Sem ela, a
   /// seta apontando para onde o piloto vai.
   private func paintVehicle() {
-    if let img = vehicleImg {
-      if me.icon !== img { me.icon = img }
-      me.isFlat = false
-      me.rotation = 0
-    } else {
-      if me.icon !== arrowIcon { me.icon = arrowIcon }
-      me.isFlat = true
-      me.rotation = lastBearing // seta deitada no mapa, na direção do piloto
-    }
     // Veículo fixo na tela: a foto em pé; a seta gira só com o norte para
     // cima (senão o mapa já gira com o piloto e ela aponta para cima).
     let icon = vehicleImg ?? arrowIcon
@@ -1426,7 +1496,10 @@ final class CarPlayMapViewController: UIViewController {
       meView.image = icon
       placeMe()
     }
-    let deg = vehicleImg == nil && northUp ? lastBearing : 0
+    // Arrastando com a seta: aponta para onde o piloto vai (o mapa pode
+    // estar girado).
+    let deg = vehicleImg != nil ? 0 : northUp ? lastBearing
+      : panning ? lastBearing - (map?.direction ?? 0) : 0
     meView.transform = CGAffineTransform(rotationAngle: CGFloat(deg * .pi / 180))
   }
 
@@ -1458,15 +1531,27 @@ final class CarPlayMapViewController: UIViewController {
     return min(19, max(10, base + zoomOffset + (nearTurn ? 1.0 : 0)))
   }
 
-  private func move() {
-    guard !panning, let c = lastPos, let map = map else { return }
-    let cam = GMSCameraPosition(target: c, zoom: autoZoom, bearing: northUp ? 0 : lastBearing,
-                                viewingAngle: northUp ? 0 : 55)
-    CATransaction.begin()
-    CATransaction.setAnimationDuration(1.0)
-    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .linear))
-    map.animate(to: cam)
-    CATransaction.commit()
+  private func move(animated: Bool = true) {
+    guard !panning, let c = lastPos, let map = map, map.style != nil else { return }
+    // O MapLibre conta o zoom com ladrilhos de 512: um a menos que o Google.
+    let zoom = Double(autoZoom) - 1
+    let pitch: CGFloat = northUp ? 0 : 55
+    let cam = (map.camera.copy() as? MLNMapCamera) ?? MLNMapCamera()
+    // Altura da câmera proporcional ao zoom (dobra a cada nível a menos).
+    if map.camera.altitude > 0 {
+      cam.altitude = map.camera.altitude * pow(2, map.zoomLevel - zoom)
+    }
+    cam.centerCoordinate = c
+    cam.heading = northUp ? 0 : lastBearing
+    cam.pitch = pitch
+    if !animated || abs(map.camera.pitch - pitch) > 1 || abs(map.zoomLevel - zoom) > 3 {
+      // Primeira vez / trocou o norte: posiciona direto e acerta o zoom.
+      map.setCamera(cam, animated: false)
+      map.setCenter(c, zoomLevel: zoom, direction: cam.heading, animated: false)
+      return
+    }
+    map.setCamera(cam, withDuration: 1.0,
+                  animationTimingFunction: CAMediaTimingFunction(name: .linear))
   }
 
   /// Dedo arrastando o mapa: move a câmera e volta ao veículo 5 s depois.
@@ -1474,8 +1559,10 @@ final class CarPlayMapViewController: UIViewController {
     guard let map = map, web == nil else { return }
     panning = true
     showMe()
-    let u = GMSCameraUpdate.scrollBy(x: -d.x, y: -d.y)
-    if animated { map.animate(with: u) } else { map.moveCamera(u) }
+    let f = followPoint
+    let to = map.convert(CGPoint(x: f.x - d.x, y: f.y - d.y), toCoordinateFrom: map)
+    map.setCenter(to, animated: animated)
+    paintVehicle()
     recenterWork?.cancel()
     let w = DispatchWorkItem { [weak self] in self?.recenter() }
     recenterWork = w
@@ -1487,6 +1574,7 @@ final class CarPlayMapViewController: UIViewController {
     recenterWork = nil
     panning = false
     showMe()
+    paintVehicle()
     move()
   }
 
@@ -1710,17 +1798,6 @@ final class CarPlayMapViewController: UIViewController {
     hintLabel.text = t
     hintLabel.isHidden = t == nil
   }
-
-  private static let night = """
-  [{"elementType":"geometry","stylers":[{"color":"#1d2c4d"}]},
-  {"elementType":"labels.text.fill","stylers":[{"color":"#8ec3b9"}]},
-  {"elementType":"labels.text.stroke","stylers":[{"color":"#1a3646"}]},
-  {"featureType":"poi","stylers":[{"visibility":"off"}]},
-  {"featureType":"transit","stylers":[{"visibility":"off"}]},
-  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#304a7d"}]},
-  {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#2c6675"}]},
-  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0e1626"}]}]
-  """
 }
 
 /// Rótulo com folga interna.
