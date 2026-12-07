@@ -1136,6 +1136,10 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   private var map: MLNMapView!
   private var route: [CLLocationCoordinate2D] = []
   private var styleNight: Bool?
+  /// 07/12: a rota some atrás do veículo (como no celular). Trecho da rota
+  /// onde ele está e o ponto exato dele sobre a linha.
+  private var routeIdx = 0
+  private var routeCut: CLLocationCoordinate2D?
   /// Zoom do motorista (+/−), somado ao automático pela velocidade.
   private var zoomOffset: Float = 0
   private var speedKmh = 0
@@ -1422,13 +1426,47 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
 
   func setRoute(_ pts: [CLLocationCoordinate2D]) {
     route = pts
+    routeIdx = 0
+    routeCut = nil
+    if let c = lastPos { trimRoute(at: c, full: true) }
     paintRoute()
+  }
+
+  /// Acha o trecho da rota mais perto do veículo (a partir do último, para
+  /// frente) e corta o que ficou para trás. Longe da rota (> 40 m), não corta.
+  private func trimRoute(at c: CLLocationCoordinate2D, full: Bool = false) {
+    guard route.count >= 2 else { return }
+    let k = cos(c.latitude * .pi / 180)
+    func xy(_ p: CLLocationCoordinate2D) -> (Double, Double) {
+      ((p.longitude - c.longitude) * 111_320 * k, (p.latitude - c.latitude) * 110_540)
+    }
+    // Rota nova: procura nela toda (o trecho novo pode começar atrás).
+    let from = full ? 0 : max(0, routeIdx - 3)
+    let to = full ? route.count - 2 : min(route.count - 2, routeIdx + 200)
+    guard from <= to else { return }
+    var best = Double.infinity, bestI = routeIdx, bestT = 0.0
+    for i in from...to {
+      let (ax, ay) = xy(route[i]), (bx, by) = xy(route[i + 1])
+      let dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy
+      let t = len > 0 ? min(1, max(0, -(ax * dx + ay * dy) / len)) : 0
+      let px = ax + t * dx, py = ay + t * dy
+      let d = px * px + py * py
+      if d < best { best = d; bestI = i; bestT = t }
+    }
+    guard best < 40 * 40 else { return }
+    routeIdx = bestI
+    let a = route[bestI], b = route[bestI + 1]
+    routeCut = CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * bestT,
+                                      longitude: a.longitude + (b.longitude - a.longitude) * bestT)
   }
 
   /// Linha da rota: azul de dia, ciano neon à noite (01/12, igual ao celular).
   private func paintRoute() {
     guard let style = map?.style else { return }
     var pts = route
+    if let cut = routeCut, routeIdx + 1 < route.count {
+      pts = [cut] + route[(routeIdx + 1)...]
+    }
     let shape: MLNShape
     if pts.count >= 2 {
       shape = MLNPolylineFeature(coordinates: &pts, count: UInt(pts.count))
@@ -1470,6 +1508,10 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     guard map != nil, c.latitude != 0 || c.longitude != 0 else { return }
     lastPos = c
     lastBearing = bearing
+    if route.count >= 2 {
+      trimRoute(at: c)
+      paintRoute()
+    }
     paintVehicle()
     showMe()
     move()
