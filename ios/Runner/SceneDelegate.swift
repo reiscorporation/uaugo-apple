@@ -1962,12 +1962,14 @@ final class VoiceBridgeIOS {
     }
     let eng = AVAudioEngine()
     let input = eng.inputNode
-    let fmt = input.outputFormat(forBus: 0)
+    let fmt = input.inputFormat(forBus: 0)
     guard fmt.sampleRate > 0, fmt.channelCount > 0 else {
       contReport("Microfone indisponível agora")
       return false
     }
-    input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] buf, _ in
+    // 07/12: sem formato fixo. Com o microfone do carro o formato pedido não
+    // batia com o do aparelho e o iOS fechava o app.
+    input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buf, _ in
       guard let self = self else { return }
       self.contLock.lock()
       let r = self.contReq
@@ -2227,14 +2229,14 @@ final class VoiceBridgeIOS {
     let eng = AVAudioEngine()
     engine = eng
     let input = eng.inputNode
-    let fmt = input.outputFormat(forBus: 0)
+    let fmt = input.inputFormat(forBus: 0)
     // Sem microfone utilizável agora (formato vazio): não ouve, sem fechar o app.
     guard fmt.sampleRate > 0, fmt.channelCount > 0 else {
       contReport("Microfone indisponível agora (celular travado?)")
       finish(nil)
       return
     }
-    input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in
+    input.installTap(onBus: 0, bufferSize: 1024, format: nil) { buf, _ in
       req.append(buf)
     }
     eng.prepare()
@@ -2290,6 +2292,7 @@ final class VoiceBridgeIOS {
       eng.inputNode.removeTap(onBus: 0)
       engine = nil
     }
+    if sharedMic { contSetReq(nil) }
     request?.endAudio()
     request = nil
     task?.cancel()

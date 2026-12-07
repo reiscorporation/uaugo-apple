@@ -206,6 +206,11 @@ workflows:
           flutter build ipa --release $MOTOR \
             --build-number=$BUILD_NUMBER \
             --export-options-plist=/Users/builder/export_options.plist
+      - name: Símbolos para o Crashlytics
+        script: |
+          # 07/12: sem os dSYM o Crashlytics não mostra onde o app fechou.
+          # Falha aqui não impede a publicação.
+          find build/ios/archive/Runner.xcarchive/dSYMs -name "*.dSYM" -print0             | xargs -0 -I{} ios/Pods/FirebaseCrashlytics/upload-symbols                 -ai 1:400765436328:ios:ba1c01e9cd6c681dd7dd9d -p ios {} || true
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
