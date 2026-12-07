@@ -138,7 +138,7 @@ class CarService {
 
   Timer? _frames;
 
-  /// Celular apagado ou bloqueado: o Android para de montar as telas, e a rota
+  /// Celular apagado ou bloqueado: o Android (e o iPhone) para de montar as telas, e a rota
   /// pedida no carro só começava ao desbloquear. Com o carro conectado,
   /// força um quadro a cada 0,5 s enquanto o app não está na frente.
   void _onConnected() {
@@ -147,8 +147,15 @@ class CarService {
     if (!connected.value) return;
     sendDestinations();
     _frames = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-        SchedulerBinding.instance.scheduleForcedFrame();
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return;
+      final sb = SchedulerBinding.instance;
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        // 07/12: no iPhone bloqueado o relógio de quadros da tela para e o
+        // quadro forçado nunca chegava (o CarPlay só navegava com o celular
+        // desbloqueado). Este monta o quadro sem esperar a tela.
+        if (sb.schedulerPhase == SchedulerPhase.idle) sb.scheduleWarmUpFrame();
+      } else {
+        sb.scheduleForcedFrame();
       }
     });
   }
