@@ -215,4 +215,7 @@ const es6 = <String, String>{
   'desde {0}': 'desde {0}',
   'Este posto não aparece na pesquisa semanal da ANP.': 'Esta gasolinera no aparece en la encuesta semanal de la ANP.',
   'Sem rota no momento.': 'Sin ruta en este momento.',
+  'Ouvindo… para onde?': 'Escuchando… ¿adónde?',
+  'Para onde? Fale o destino': '¿Adónde? Di el destino',
+  'Não ouvi. Digite o destino.': 'No te oí. Escribe el destino.',
 };

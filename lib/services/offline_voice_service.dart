@@ -195,7 +195,7 @@ class OfflineVoiceService {
           ? AudioContextIOS(
               category: AVAudioSessionCategory.playAndRecord,
               options: {
-                AVAudioSessionOptions.mixWithOthers,
+                AVAudioSessionOptions.duckOthers,
                 AVAudioSessionOptions.defaultToSpeaker,
                 AVAudioSessionOptions.allowBluetoothA2DP,
                 if (recordBt) AVAudioSessionOptions.allowBluetooth,

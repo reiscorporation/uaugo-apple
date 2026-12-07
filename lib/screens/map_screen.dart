@@ -2202,6 +2202,31 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Busca de destino do carro: ouve o lugar e a busca do carro procura.
+  Future<void> _destByVoiceFromCar() async {
+    final car = CarService.instance;
+    if (!VoiceCommandService.canListen) return;
+    // A lupa pode estar terminando de ouvir: espera ela soltar o microfone.
+    for (var i = 0; i < 15 && _carVoiceBusy; i++) {
+      await Future.delayed(const Duration(milliseconds: 200));
+    }
+    if (_carVoiceBusy) return;
+    _carVoiceBusy = true;
+    _carVoiceCancelled = false;
+    try {
+      car.toast(tr('Ouvindo… para onde?'));
+      final said = await _voiceCmd.listenFree(tr('Para onde? Fale o destino'));
+      if (!mounted || _carVoiceCancelled) return;
+      if (said == null || said.trim().isEmpty) {
+        car.toast(tr('Não ouvi. Digite o destino.'));
+        return;
+      }
+      car.voiceSearch(said.trim());
+    } finally {
+      _carVoiceBusy = false;
+    }
+  }
+
   /// Lista de alertas do carro: o celular ouve e marca (a lista fecha).
   Future<void> _alertByVoiceFromCar() async {
     final car = CarService.instance;
@@ -8818,6 +8843,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         if (_sim == null && !AuthService.isAnonymous && _voiceCmd.enabled.value) {
           await _findByVoiceFromCar();
         }
+      // Busca de destino do carro (07/12): já ouve para onde ir.
+      case 'destvoice:auto':
+        if (_voiceCmd.enabled.value) await _destByVoiceFromCar();
       // Lista de alertas do carro fechada ou alerta tocado: para de ouvir.
       case 'hazard:voicecancel':
         if (_carVoiceBusy) {

@@ -475,6 +475,9 @@ class CarService {
   void closeAsk() => _ch.invokeMethod('closeAsk').catchError((_) => null);
 
   /// Fecha a lista de alertas do carro (o alerta falado já foi marcado).
+  /// Destino falado: a busca do carro procura e mostra os lugares.
+  void voiceSearch(String text) => _ch.invokeMethod('voiceSearch', text).catchError((_) => null);
+
   void closeAlerts() => _ch.invokeMethod('closeAlerts').catchError((_) => null);
 
   /// Opções de velocidade na tela do carro (confirmar, radar não existe,

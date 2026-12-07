@@ -152,6 +152,10 @@ final class CarBridgeIOS {
                                radar: m["radar"] as? Bool ?? false, page: 0)
       }
       result(nil)
+    case "voiceSearch":
+      // Destino falado na busca do carro (07/12).
+      if let t = call.arguments as? String { carPlay?.voiceDestination(t) }
+      result(nil)
     case "closeAlerts":
       // O alerta / a busca falada deu certo: volta ao mapa.
       carPlay?.backToMap()
@@ -800,7 +804,21 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   private func showDestinationSearch() {
     let t = CPSearchTemplate()
     t.delegate = self
+    destSearch = t
     ic?.pushTemplate(t, animated: true, completion: nil)
+    // 07/12: com o carro andando o teclado trava; a busca já abre ouvindo
+    // o destino (com os comandos de voz ligados), como a lupa.
+    CarBridgeIOS.shared.action("destvoice:auto")
+  }
+
+  private weak var destSearch: CPSearchTemplate?
+
+  /// O celular ouviu o destino: procura, se a busca ainda está aberta.
+  func voiceDestination(_ text: String) {
+    guard let s = destSearch, ic?.topTemplate === s else { return }
+    if liveCompletion != nil { finishLive([]) }
+    liveQuery = ""
+    runDestinationSearch(text)
   }
 
   // 07/12: os lugares aparecem enquanto digita (antes só o item "Buscar: ...",
@@ -882,6 +900,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   }
 
   private func runDestinationSearch(_ text: String) {
+    CarBridgeIOS.shared.action("hazard:voicecancel")
     searchingDestination = true
     showSearching(tx("Where to?", "Para onde?", "¿Adónde?"))
     CarBridgeIOS.shared.action("search:\(text)")
@@ -1384,7 +1403,7 @@ final class CarPlayMapViewController: UIViewController {
 
   /// Foto/ícone do veículo (moto, carro...) escolhido no app.
   func setVehicleImage(_ img: UIImage?) {
-    vehicleImg = img.map { Self.resized($0, side: 76) }
+    vehicleImg = img.map { Self.resized($0, side: 48) } // 07/12: 76 ficava grande na tela do carro
     paintVehicle()
   }
 
@@ -1828,6 +1847,9 @@ final class VoiceBridgeIOS {
       contHalt()
       contRestoreVoice()
       result(nil)
+    case "duck":
+      contDuck(call.arguments as? Bool ?? false)
+      result(nil)
     case "pause":
       // O app vai falar (ou terminou): solta o microfone para a voz do GPS
       // sair normal e volta a ouvir depois.
@@ -2078,6 +2100,26 @@ final class VoiceBridgeIOS {
   private func contHalt() {
     contEndTask()
     contStopEngine()
+  }
+
+  /// 07/12: com a escuta ligada o áudio fica "misturando" (a música não
+  /// abaixava quando o GPS falava, no CarPlay não dava para entender).
+  /// Durante a fala liga o "abaixar os outros", sem desligar o microfone.
+  private func contDuck(_ on: Bool) {
+    let s = AVAudioSession.sharedInstance()
+    guard s.category == .playAndRecord else { return }
+    var opts: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
+    if contHelmet || CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
+    opts.insert(on ? .duckOthers : .mixWithOthers)
+    guard s.categoryOptions != opts else { return }
+    do {
+      try s.setCategory(.playAndRecord, mode: .default, options: opts)
+      try s.setActive(true)
+    } catch {
+      NSLog("UauGo voz: abaixar música %@: %@", on ? "sim" : "não", "\(error)")
+    }
+    // Se o iPhone parou o microfone na troca, religa.
+    if cont, contEngine?.isRunning != true { contHalt(); contRetry(after: 0.3) }
   }
 
   /// Volta o áudio ao modo de fala do GPS (como depois da frase livre).

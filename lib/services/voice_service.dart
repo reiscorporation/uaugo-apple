@@ -318,7 +318,7 @@ class VoiceService {
             ? AudioContextIOS(
                 category: AVAudioSessionCategory.playAndRecord,
                 options: {
-                  AVAudioSessionOptions.mixWithOthers,
+                  AVAudioSessionOptions.duckOthers,
                   AVAudioSessionOptions.defaultToSpeaker,
                   AVAudioSessionOptions.allowBluetoothA2DP,
                   if (OfflineVoiceService.recordBt) AVAudioSessionOptions.allowBluetooth,
@@ -331,6 +331,12 @@ class VoiceService {
       ));
       await p.setReleaseMode(ReleaseMode.stop);
       await p.play(AssetSource('sounds/glug.wav'));
+      // Escuta ligada (iPhone): o som abaixou a música; volta depois do glug.
+      if (OfflineVoiceService.recordMode && defaultTargetPlatform == TargetPlatform.iOS) {
+        Future.delayed(const Duration(milliseconds: 1500), () {
+          if (!_speaking) _duck(false);
+        });
+      }
     } catch (e) {
       debugPrint('Glug: $e');
     }
@@ -442,6 +448,8 @@ class VoiceService {
         final ov = OfflineVoice.byKey(voiceName.value);
         final assist = _assist.remove(next);
         final android = defaultTargetPlatform == TargetPlatform.android;
+        // iPhone com a escuta ligada: abaixa a música durante a fala (07/12).
+        if (OfflineVoiceService.recordMode && !android) await _duck(true);
         if (ov == null ||
             !await OfflineVoiceService.instance
                 .speak(ov, say, speed: _offlineSpeed, nav: !assist)) {
@@ -460,8 +468,21 @@ class VoiceService {
         debugPrint('Falha ao falar: $e');
       }
     }
+    // Fila vazia: a música volta ao volume normal.
+    if (OfflineVoiceService.recordMode && defaultTargetPlatform == TargetPlatform.iOS) {
+      await _duck(false);
+    }
     _speaking = false;
     speaking.value = false;
+  }
+
+  static const _voiceCh = MethodChannel('rodajunto/voice');
+
+  /// Abaixa (ou volta) a música sem desligar o microfone da escuta.
+  Future<void> _duck(bool on) async {
+    try {
+      await _voiceCh.invokeMethod('duck', on);
+    } catch (_) {}
   }
 }
 
