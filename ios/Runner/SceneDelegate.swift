@@ -90,6 +90,13 @@ final class CarBridgeIOS {
       }
       carPlay?.showResults(list)
       result(nil)
+    case "liveResults":
+      let m = call.arguments as? [String: Any] ?? [:]
+      let list = (m["items"] as? [[String: Any]] ?? []).map {
+        (id: $0["id"] as? String ?? "", name: $0["n"] as? String ?? "", info: $0["s"] as? String ?? "")
+      }
+      carPlay?.showLiveResults(m["q"] as? String ?? "", list)
+      result(nil)
     case "vehicleImage":
       if let d = call.arguments as? FlutterStandardTypedData, let img = UIImage(data: d.data) {
         vehicleImage = img
@@ -796,25 +803,82 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     ic?.pushTemplate(t, animated: true, completion: nil)
   }
 
-  func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String,
-                      completionHandler: @escaping ([CPListItem]) -> Void) {
-    let t = searchText.trimmingCharacters(in: .whitespaces)
-    guard t.count >= 3 else { return completionHandler([]) }
+  // 07/12: os lugares aparecem enquanto digita (antes só o item "Buscar: ...",
+  // e o botão azul do teclado não fazia nada).
+  private var lastSearchText = ""
+  private var liveCompletion: (([CPListItem]) -> Void)?
+  private var liveQuery = ""
+  private var liveTimer: Timer?
+
+  private func searchItem(_ t: String) -> CPListItem {
     let it = CPListItem(text: tx("Search: \(t)", "Buscar: \(t)", "Buscar: \(t)"),
                         detailText: tx("Place or coordinates (lat, lng)", "Lugar ou coordenadas (lat, lng)",
                                        "Lugar o coordenadas (lat, lng)"))
     it.userInfo = t
-    completionHandler([it])
+    return it
+  }
+
+  /// Entrega a resposta pendente (só uma por vez: o CarPlay espera cada uma).
+  private func finishLive(_ items: [CPListItem]) {
+    liveTimer?.invalidate()
+    liveTimer = nil
+    let c = liveCompletion
+    liveCompletion = nil
+    c?(items)
+  }
+
+  func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String,
+                      completionHandler: @escaping ([CPListItem]) -> Void) {
+    let t = searchText.trimmingCharacters(in: .whitespaces)
+    lastSearchText = t
+    if liveCompletion != nil { finishLive(liveQuery.isEmpty ? [] : [searchItem(liveQuery)]) }
+    guard t.count >= 3 else { return completionHandler([]) }
+    liveCompletion = completionHandler
+    liveQuery = t
+    // Espera parar de digitar; sem resposta em 20 s, fica o "Buscar: ...".
+    liveTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: false) { [weak self] _ in
+      guard let self = self, self.liveQuery == t else { return }
+      CarBridgeIOS.shared.action("livesearch:\(t)")
+      self.liveTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self] _ in
+        guard let self = self, self.liveQuery == t else { return }
+        self.finishLive([self.searchItem(t)])
+      }
+    }
+  }
+
+  /// Lugares que o app achou para o texto digitado.
+  func showLiveResults(_ q: String, _ res: [(id: String, name: String, info: String)]) {
+    guard liveCompletion != nil, q == liveQuery else { return }
+    var items: [CPListItem] = res.map { r in
+      let it = CPListItem(text: r.name, detailText: r.info.isEmpty ? nil : r.info)
+      it.userInfo = "place:\(r.id)|\(r.name)"
+      return it
+    }
+    if items.isEmpty { items = [searchItem(q)] }
+    finishLive(items)
   }
 
   func searchTemplate(_ searchTemplate: CPSearchTemplate, selectedResult item: CPListItem,
                       completionHandler: @escaping () -> Void) {
-    if let t = item.userInfo as? String { runDestinationSearch(t) }
+    if let t = item.userInfo as? String {
+      if t.hasPrefix("place:") {
+        CarBridgeIOS.shared.action(t)
+        toast(tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…"))
+        backToMap()
+      } else {
+        runDestinationSearch(t)
+      }
+    }
     completionHandler()
   }
 
   func searchTemplateSearchButtonPressed(_ searchTemplate: CPSearchTemplate) {
-    // O texto digitado não vem aqui: a pessoa escolhe o item "Buscar: ...".
+    // Botão azul do teclado: busca o que foi digitado.
+    let t = lastSearchText
+    guard t.count >= 2 else { return }
+    if liveCompletion != nil { finishLive([searchItem(t)]) }
+    liveQuery = ""
+    runDestinationSearch(t)
   }
 
   private func runDestinationSearch(_ text: String) {

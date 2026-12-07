@@ -82,6 +82,11 @@ class CarService {
           _searchFromCar(a.substring(7));
           return;
         }
+        // Lugares enquanto digita no CarPlay (07/12).
+        if (a.startsWith('livesearch:')) {
+          _searchFromCar(a.substring(11), live: true);
+          return;
+        }
         if (a.startsWith('place:')) {
           _placeFromCar(a.substring(6));
           return;
@@ -286,14 +291,20 @@ class CarService {
   final _places = PlacesService();
 
   /// Procura [text] perto da posição atual e manda até 6 lugares ao carro.
-  Future<void> _searchFromCar(String text) async {
+  Future<void> _searchFromCar(String text, {bool live = false}) async {
+    // Busca enquanto digita: responde com o texto, para o carro descartar
+    // respostas de um texto que já mudou.
+    Future<void> reply(List<Map<String, String>> items) => (live
+            ? _ch.invokeMethod('liveResults', {'q': text, 'items': items})
+            : _ch.invokeMethod('searchResults', items))
+        .catchError((_) => null);
     // Coordenada (latitude, longitude): um item só, que vai direto ao ponto.
     final c = parseCoordinates(text);
     if (c != null) {
       final coords = formatCoordinates(c.lat, c.lng);
-      await _ch.invokeMethod('searchResults', [
+      await reply([
         {'id': 'coord:${c.lat},${c.lng}', 'n': '📍 $coords', 's': tr('Ir para a coordenada')},
-      ]).catchError((_) => null);
+      ]);
       return;
     }
     Position? me;
@@ -310,18 +321,18 @@ class CarService {
     } catch (_) {
       _places.lastFailed = true;
     }
-    _found
-      ..clear()
-      ..addEntries(res.map((s) => MapEntry(s.placeId, s)));
+    // Não limpa a cada busca: a lista do carro pode ser de uma busca anterior.
+    if (_found.length > 300) _found.clear();
+    _found.addEntries(res.map((s) => MapEntry(s.placeId, s)));
     // Aberto agora / Fechado dos estabelecimentos (28/11), igual ao celular.
     final top = res.take(6).toList();
     var open = <String, OpenStatus>{};
     try {
       open = await OsmHoursService.instance
           .statusFor(top, lat: me?.latitude, lng: me?.longitude)
-          .timeout(const Duration(seconds: 8));
+          .timeout(Duration(seconds: live ? 3 : 8));
     } catch (_) {}
-    await _ch.invokeMethod('searchResults', [
+    await reply([
       for (final s in top)
         {
           'id': s.placeId,
@@ -331,8 +342,8 @@ class CarService {
             if (s.subtitle.isNotEmpty) s.subtitle,
           ].join(' · '),
         },
-    ]).catchError((_) => null);
-    if (res.isEmpty && _places.lastFailed) {
+    ]);
+    if (res.isEmpty && _places.lastFailed && !live) {
       toast(tr('Não foi possível buscar agora (código: {0})', [_places.lastErrorCode ?? '?']));
     }
   }
