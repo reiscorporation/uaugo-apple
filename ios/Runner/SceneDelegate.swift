@@ -1032,6 +1032,11 @@ final class CarPlayMapViewController: UIViewController {
   private let hintLabel = PaddedLabel()
   private let toastLabel = PaddedLabel()
   private var toastTimer: Timer?
+  /// 06/12 (vídeo: o carro dava pulinhos): seguindo o veículo, ele é
+  /// desenhado parado no ponto da tela que a câmera segue (como no celular),
+  /// em vez do marcador do mapa animado junto com a câmera. Arrastando o
+  /// mapa, volta o marcador.
+  private let meView = UIImageView()
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -1039,6 +1044,12 @@ final class CarPlayMapViewController: UIViewController {
     opts.camera = GMSCameraPosition(latitude: -15.78, longitude: -47.93, zoom: 4)
     map = GMSMapView(options: opts)
     map.settings.setAllGesturesEnabled(false)
+    // 06/12 (vídeo no carro): o arrasto não chegava ao app. O mapa não
+    // recebe toque (o CarPlay entrega o arrasto pelo mapTemplate).
+    map.isUserInteractionEnabled = false
+    // 06/12 (foto): o Google somava a área do cartão de manobra (safe area)
+    // ao nosso padding e o veículo ia parar atrás do velocímetro.
+    map.paddingAdjustmentBehavior = .never
     map.isBuildingsEnabled = false
     map.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(map)
@@ -1059,6 +1070,10 @@ final class CarPlayMapViewController: UIViewController {
     me.isFlat = true
     me.groundAnchor = CGPoint(x: 0.5, y: 0.5)
     me.zIndex = 10
+    meView.contentMode = .scaleAspectFit
+    meView.isUserInteractionEnabled = false
+    meView.isHidden = true
+    view.addSubview(meView)
 
     // Velocímetro e limite no canto de baixo à esquerda.
     // Velocímetro do celular (o oficial, igual ao do 3D, 03/12): vidro escuro
@@ -1200,6 +1215,34 @@ final class CarPlayMapViewController: UIViewController {
     let right: CGFloat = 66 // botões do CarPlay
     let left = max(0, 2 * w * 0.6 - w + right)
     map.padding = UIEdgeInsets(top: s.top + extra, left: left, bottom: s.bottom, right: right)
+    placeMe()
+  }
+
+  /// Ponto da tela que a câmera segue (centro da área com padding).
+  private func placeMe() {
+    guard let map = map else { return }
+    let p = map.padding
+    let b = view.bounds
+    let x = (p.left + b.width - p.right) / 2
+    let y = (p.top + b.height - p.bottom) / 2
+    let img = meView.image
+    let sz = img?.size ?? CGSize(width: 40, height: 40)
+    meView.bounds = CGRect(origin: .zero, size: sz)
+    meView.center = CGPoint(x: x, y: y)
+  }
+
+  /// Seguindo: veículo fixo na tela. Arrastando: marcador no mapa.
+  private func showMe() {
+    guard lastPos != nil else { return }
+    if panning {
+      meView.isHidden = true
+      me.map = map
+    } else {
+      me.map = nil
+      meView.isHidden = false
+      view.insertSubview(meView, aboveSubview: map)
+      if let w = web { view.insertSubview(meView, belowSubview: w) }
+    }
   }
 
   /// Noite pela regra do celular (pôr do sol / opção do app).
@@ -1231,13 +1274,9 @@ final class CarPlayMapViewController: UIViewController {
     guard map != nil, c.latitude != 0 || c.longitude != 0 else { return }
     lastPos = c
     lastBearing = bearing
-    // Veículo andando junto com a câmera (1 s entre as leituras do celular).
-    CATransaction.begin()
-    CATransaction.setAnimationDuration(1.0)
     me.position = c
-    CATransaction.commit()
     paintVehicle()
-    me.map = map
+    showMe()
     move()
   }
 
@@ -1264,6 +1303,15 @@ final class CarPlayMapViewController: UIViewController {
       me.isFlat = true
       me.rotation = lastBearing // seta deitada no mapa, na direção do piloto
     }
+    // Veículo fixo na tela: a foto em pé; a seta gira só com o norte para
+    // cima (senão o mapa já gira com o piloto e ela aponta para cima).
+    let icon = vehicleImg ?? arrowIcon
+    if meView.image !== icon {
+      meView.image = icon
+      placeMe()
+    }
+    let deg = vehicleImg == nil && northUp ? lastBearing : 0
+    meView.transform = CGAffineTransform(rotationAngle: CGFloat(deg * .pi / 180))
   }
 
   private static func resized(_ img: UIImage, side: CGFloat) -> UIImage {
@@ -1309,6 +1357,7 @@ final class CarPlayMapViewController: UIViewController {
   func pan(by d: CGPoint, holdSeconds: Double = 5, animated: Bool = false) {
     guard let map = map, web == nil else { return }
     panning = true
+    showMe()
     let u = GMSCameraUpdate.scrollBy(x: -d.x, y: -d.y)
     if animated { map.animate(with: u) } else { map.moveCamera(u) }
     recenterWork?.cancel()
@@ -1321,6 +1370,7 @@ final class CarPlayMapViewController: UIViewController {
     recenterWork?.cancel()
     recenterWork = nil
     panning = false
+    showMe()
     move()
   }
 
@@ -1380,6 +1430,9 @@ final class CarPlayMapViewController: UIViewController {
     w.scrollView.contentInsetAdjustmentBehavior = .never
     w.isHidden = true // aparece quando a cena estiver pronta
     view.insertSubview(w, aboveSubview: map)
+    // O veículo fixo do mapa fica atrás da página do 3D.
+    view.insertSubview(meView, belowSubview: w)
+    w.isUserInteractionEnabled = false
     web = w
     webReady = false
     layout3d()
@@ -1438,11 +1491,15 @@ final class CarPlayMapViewController: UIViewController {
     let s = view.safeAreaInsets
     let b = view.bounds
     let visMid = (s.left + b.width - s.right) / 2
-    let dx = max(0, visMid - b.midX)
-    w.frame = CGRect(x: dx, y: 0, width: b.width, height: b.height)
+    // 06/12 (foto): a página começava deslocada para a direita e, à
+    // esquerda, aparecia uma faixa do mapa 2D. Agora ela sempre começa na
+    // borda esquerda e se alarga além da direita, com o centro no meio da
+    // parte livre.
+    let width = max(b.width, 2 * visMid)
+    w.frame = CGRect(x: 0, y: 0, width: width, height: b.height)
     guard webReady else { return }
     // Na página: à esquerda, o que fica sob o cartão; à direita, o que passa da tela.
-    let l = max(0, s.left - dx), r = dx + s.right
+    let l = s.left, r = width - b.width + s.right
     let js = "sim3d.layout({l:\(Int(l) + 8),r:\(Int(r) + 8),b:\(Int(s.bottom) + 8),t:64," +
       "mr:\(Int(r) + 10),mt:\(Int(s.top) + 10)})"
     w.evaluateJavaScript(js, completionHandler: nil)
@@ -1911,8 +1968,11 @@ final class VoiceBridgeIOS {
     contRestart?.invalidate()
     contRestart = nil
     contGen += 1
-    contReq?.endAudio()
-    contSetReq(nil)
+    // Frase livre usando o mesmo microfone: o áudio continua indo para ela.
+    if !sharedMic {
+      contReq?.endAudio()
+      contSetReq(nil)
+    }
     contTask?.cancel()
     contTask = nil
   }
@@ -1981,14 +2041,33 @@ final class VoiceBridgeIOS {
     }
   }
 
+  /// A frase livre está usando o microfone da escuta contínua (CarPlay).
+  private var sharedMic = false
+
   private func listen(lang: String, helmet: Bool, result: @escaping FlutterResult) {
     finish(nil)
-    // Um microfone por vez: a escuta contínua para (o app a religa depois).
-    contHalt()
     guard let rec = SFSpeechRecognizer(locale: Locale(identifier: lang)), rec.isAvailable else {
       result(nil)
       return
     }
+    // 06/12 (CarPlay, celular travado): "Alerta" e a lupa não ouviam. Para
+    // ouvir a frase, a escuta contínua desligava o microfone e tentava ligar
+    // outro, e o iPhone travado não deixa. Com o microfone já ligado, a frase
+    // usa o mesmo (a escuta contínua só pausa o reconhecimento).
+    if CarBridgeIOS.shared.carPlay != nil, let e = contEngine, e.isRunning {
+      contEndTask()
+      let req = SFSpeechAudioBufferRecognitionRequest()
+      req.shouldReportPartialResults = true
+      request = req
+      pending = result
+      best = ""
+      sharedMic = true
+      contSetReq(req)
+      startPhrase(rec, req)
+      return
+    }
+    // Um microfone por vez: a escuta contínua para (o app a religa depois).
+    contHalt()
     let s = AVAudioSession.sharedInstance()
     do {
       // Com o comunicador do capacete: microfone Bluetooth.
@@ -2012,6 +2091,7 @@ final class VoiceBridgeIOS {
     let fmt = input.outputFormat(forBus: 0)
     // Sem microfone utilizável agora (formato vazio): não ouve, sem fechar o app.
     guard fmt.sampleRate > 0, fmt.channelCount > 0 else {
+      contReport("Microfone indisponível agora (celular travado?)")
       finish(nil)
       return
     }
@@ -2022,9 +2102,15 @@ final class VoiceBridgeIOS {
     do {
       try eng.start()
     } catch {
+      contReport("Microfone: o iPhone não deixou ouvir (celular travado?)", error)
       finish(nil)
       return
     }
+    startPhrase(rec, req)
+  }
+
+  /// Reconhece a frase livre (o áudio já está chegando em [req]).
+  private func startPhrase(_ rec: SFSpeechRecognizer, _ req: SFSpeechAudioBufferRecognitionRequest) {
     channel?.invokeMethod("destListening", arguments: true)
     task = rec.recognitionTask(with: req) { [weak self] r, err in
       DispatchQueue.main.async {
@@ -2069,6 +2155,17 @@ final class VoiceBridgeIOS {
     request = nil
     task?.cancel()
     task = nil
+    if sharedMic {
+      // Microfone da escuta contínua: continua ligado; ela volta a ouvir.
+      sharedMic = false
+      contSetReq(nil)
+      if let p = pending {
+        pending = nil
+        p(text)
+      }
+      contRetry(after: 0.3)
+      return
+    }
     if let p = pending {
       pending = nil
       p(text)
