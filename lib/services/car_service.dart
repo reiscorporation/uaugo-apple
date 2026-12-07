@@ -76,6 +76,9 @@ class CarService {
     _ch.setMethodCallHandler((c) async {
       if (c.method == 'action') {
         final a = c.arguments as String;
+        // iPhone bloqueado: monta as telas só por uns segundos após um
+        // toque no carro (rota nova, busca...), não o tempo todo.
+        _pumpUntil = DateTime.now().add(const Duration(seconds: 8));
         // Busca de destino feita no carro: o app procura e responde (com o
         // mapa aberto ou não).
         if (a.startsWith('search:')) {
@@ -137,6 +140,7 @@ class CarService {
   }
 
   Timer? _frames;
+  DateTime _pumpUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// Celular apagado ou bloqueado: o Android (e o iPhone) para de montar as telas, e a rota
   /// pedida no carro só começava ao desbloquear. Com o carro conectado,
@@ -152,8 +156,13 @@ class CarService {
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         // 07/12: no iPhone bloqueado o relógio de quadros da tela para e o
         // quadro forçado nunca chegava (o CarPlay só navegava com o celular
-        // desbloqueado). Este monta o quadro sem esperar a tela.
-        if (sb.schedulerPhase == SchedulerPhase.idle) sb.scheduleWarmUpFrame();
+        // desbloqueado). Este monta o quadro sem esperar a tela. Só logo
+        // depois de um toque no carro: o tempo todo podia travar a tela do
+        // CarPlay (07/12, 1.2.64).
+        if (DateTime.now().isBefore(_pumpUntil) &&
+            sb.schedulerPhase == SchedulerPhase.idle) {
+          sb.scheduleWarmUpFrame();
+        }
       } else {
         sb.scheduleForcedFrame();
       }
