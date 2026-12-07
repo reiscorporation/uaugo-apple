@@ -133,6 +133,10 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             if (screenManager.top is FoundScreen) screenManager.pop()
             screenManager.push(FoundScreen(carContext, q))
         }
+        CarState.summarySink = { q ->
+            if (screenManager.top is SummaryScreen) screenManager.pop()
+            screenManager.push(SummaryScreen(carContext, q))
+        }
         CarState.speedEditSink = { q -> screenManager.push(SpeedEditScreen(carContext, q)) }
         CarState.tollEditSink = { q -> screenManager.push(TollEditScreen(carContext, q)) }
         // Depois de a tela do mapa entrar (no init ela ainda não está na pilha).
@@ -937,6 +941,13 @@ class CarSettingsScreen(ctx: CarContext) : Screen(ctx) {
     override fun onGetTemplate(): Template {
         val en = CarState.en
         val list = ItemList.Builder()
+        // 06/12: resumo da viagem (o mesmo do celular), pedido ao app.
+        if (CarState.route.size >= 2) {
+            list.addItem(Row.Builder().setTitle(tx("📋 Trip summary", "📋 Resumo da viagem", "📋 Resumen del viaje"))
+                .setBrowsable(true)
+                .setOnClickListener { sendToApp(carContext, "summary") }
+                .build())
+        }
         for ((idx, sec) in CarState.cfg.withIndex()) {
             list.addItem(Row.Builder().setTitle(sec.title)
                 .setBrowsable(true)
@@ -1082,6 +1093,26 @@ class FoundScreen(ctx: CarContext, private val q: CarState.Found) : Screen(ctx) 
         }
         return ListTemplate.Builder()
             .setTitle(q.title)
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+/** Resumo da viagem (06/12): distância, tempo, combustível, pedágios, custo e paradas. */
+class SummaryScreen(ctx: CarContext, private val q: CarState.Summary) : Screen(ctx) {
+    override fun onGetTemplate(): Template {
+        val list = ItemList.Builder()
+        for ((label, value) in q.rows) {
+            list.addItem(Row.Builder().setTitle(label).addText(value).build())
+        }
+        for ((name, info) in q.stops) {
+            val row = Row.Builder().setTitle(name)
+            if (info.isNotEmpty()) row.addText(info)
+            list.addItem(row.build())
+        }
+        return ListTemplate.Builder()
+            .setTitle(q.title.ifEmpty { tx("Trip summary", "Resumo da viagem", "Resumen del viaje") })
             .setHeaderAction(Action.BACK)
             .setSingleList(list.build())
             .build()

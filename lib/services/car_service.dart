@@ -450,6 +450,16 @@ class CarService {
         'items': [for (final r in list.take(6)) {'n': r.name, 's': r.info}],
       }).catchError((_) => null);
 
+  /// Resumo da viagem na tela do carro (06/12): linhas "rótulo: valor" e as
+  /// paradas que faltam.
+  void summary(String title, List<({String label, String value})> rows,
+          List<({String name, String info})> stops) =>
+      _ch.invokeMethod('summary', {
+        'title': title,
+        'rows': [for (final r in rows) {'l': r.label, 'v': r.value}],
+        'stops': [for (final s in stops.take(10)) {'n': s.name, 's': s.info}],
+      }).catchError((_) => null);
+
   /// Fecha a pergunta/opções abertas na tela do carro (passou o tempo).
   void closeAsk() => _ch.invokeMethod('closeAsk').catchError((_) => null);
 

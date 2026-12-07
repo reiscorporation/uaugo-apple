@@ -128,6 +128,10 @@ final class CarBridgeIOS {
     case "closeAsk":
       carPlay?.closeAsk()
       result(nil)
+    case "summary":
+      // Resumo da viagem (06/12), o mesmo do celular.
+      if let m = call.arguments as? [String: Any] { carPlay?.showSummary(m) }
+      result(nil)
     case "tollEdit":
       if let m = call.arguments as? [String: Any] {
         carPlay?.showTollEdit(title: m["title"] as? String ?? "",
@@ -578,6 +582,27 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     pushAsk(CPListTemplate(title: t, sections: [CPListSection(items: rows)]), root: page == 0)
   }
 
+  /// Resumo da viagem: uma linha por dado ("Combustível: R$ 37,22") e as
+  /// paradas que faltam.
+  func showSummary(_ m: [String: Any]) {
+    let rows = (m["rows"] as? [[String: Any]] ?? []).map { r -> CPListItem in
+      CPListItem(text: "\(r["l"] as? String ?? ""): \(r["v"] as? String ?? "")", detailText: nil)
+    }
+    var sections = [CPListSection(items: rows)]
+    let stops = (m["stops"] as? [[String: Any]] ?? []).map { r -> CPListItem in
+      let info = r["s"] as? String ?? ""
+      return CPListItem(text: r["n"] as? String ?? "", detailText: info.isEmpty ? nil : info)
+    }
+    if !stops.isEmpty {
+      sections.append(CPListSection(items: stops,
+                                    header: tx("Stops", "Paradas", "Paradas"), sectionIndexTitle: nil))
+    }
+    let title = m["title"] as? String ?? ""
+    let list = CPListTemplate(title: title.isEmpty ? tx("Trip summary", "Resumo da viagem", "Resumen del viaje") : title,
+                              sections: sections)
+    ic?.pushTemplate(list, animated: true, completion: nil)
+  }
+
   private func showMore() {
     let b = CarBridgeIOS.shared
     let exit = CPListItem(text: tx("⛔ End navigation", "⛔ Encerrar navegação", "⛔ Terminar navegación"),
@@ -595,7 +620,15 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       self?.toggleNorthUp()
       done()
     }
-    var items = [exit, north]
+    // 06/12: resumo da viagem (distância, tempo, combustível, pedágios,
+    // custo e paradas), igual ao do celular.
+    let sum = CPListItem(text: tx("📋 Trip summary", "📋 Resumo da viagem", "📋 Resumen del viaje"),
+                         detailText: nil)
+    sum.handler = { _, done in
+      b.action("summary")
+      done()
+    }
+    var items = [sum, exit, north]
     // 03/12: no CarPlay o toque no velocímetro não chega ao app (a tela é só
     // imagem); a correção do limite da via fica aqui ("roadspeed", o mesmo
     // do toque no velocímetro do Android Auto).

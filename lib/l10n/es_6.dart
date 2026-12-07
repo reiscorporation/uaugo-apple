@@ -214,4 +214,5 @@ const es6 = <String, String>{
   'Autorização {0}': 'Autorización {0}',
   'desde {0}': 'desde {0}',
   'Este posto não aparece na pesquisa semanal da ANP.': 'Esta gasolinera no aparece en la encuesta semanal de la ANP.',
+  'Sem rota no momento.': 'Sin ruta en este momento.',
 };

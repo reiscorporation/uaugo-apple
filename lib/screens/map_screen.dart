@@ -8878,6 +8878,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       case 'roadspeed':
         _editFromCar = true;
         _editRoadSpeed();
+      case 'summary':
+        _sendSummaryToCar();
       case final x when x.startsWith('tollpick:'):
         _carTollPick?.complete(int.tryParse(x.substring(9)));
         _carTollPick = null;
@@ -9672,14 +9674,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// Linhas das paradas no resumo: nome, distância pela rota e chegada.
-  List<Widget> _stopRows() {
+  /// Paradas da rota para o resumo (celular e carro): as que faltam, com a
+  /// distância daqui e a hora prevista, e as já visitadas.
+  List<({String emoji, String name, String sub, bool done, double lat, double lng})> _stopInfos() {
     final w = _isExpedition ? (_expWalker ?? _walker) : _walker;
     final p = _me, pr = _proj;
     final speed = _etaSpeed ??
         (_trip?.averageSpeed ?? 16.7);
     return [
       for (var i = 1; i < _stops.length; i++)
-        Builder(builder: (_) {
+        () {
           final s = _stops[i];
           final done = _stopArrived.contains(s.id);
           String sub = '';
@@ -9691,24 +9695,33 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               sub = tr('{0} · chegada {1}', [formatDistance(left.round()), formatTime(eta)]);
             }
           }
-          return ListTile(
-            dense: true,
-            leading: Text(s.type.emoji, style: const TextStyle(fontSize: 22)),
-            title: Text(s.name,
-                style: TextStyle(
-                    decoration: done ? TextDecoration.lineThrough : null)),
-            subtitle: Text(done ? tr('Visitada') : sub),
-            onTap: () => _focus(s.lat, s.lng),
-          );
-        }),
+          return (emoji: s.type.emoji, name: s.name, sub: done ? tr('Visitada') : sub,
+              done: done, lat: s.lat, lng: s.lng);
+        }(),
     ];
   }
 
+  List<Widget> _stopRows() => [
+        for (final s in _stopInfos())
+          ListTile(
+            dense: true,
+            leading: Text(s.emoji, style: const TextStyle(fontSize: 22)),
+            title: Text(s.name,
+                style: TextStyle(
+                    decoration: s.done ? TextDecoration.lineThrough : null)),
+            subtitle: Text(s.sub),
+            onTap: () => _focus(s.lat, s.lng),
+          ),
+      ];
+
   /// Toque no título: resumo da viagem (distância, tempo, chegada, quanto
   /// falta, combustível, pedágios e custo).
-  void _showTripSummary() {
+  /// Linhas do resumo da viagem (as mesmas no celular e no carro). [sep]:
+  /// começa o bloco do que já foi rodado. Null = sem rota.
+  ({String title, List<({IconData icon, String label, String value, bool sep})> rows})?
+      _tripSummary() {
     final w = _isExpedition ? (_expWalker ?? _walker) : _walker;
-    if (w == null) return;
+    if (w == null) return null;
     final p = _me;
     final legsM = _stops.fold<int>(0, (a, s) => a + s.legDistanceM);
     final totalM = _isExpedition
@@ -9736,6 +9749,61 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         .where((t) => t.id == _recordId)
         .map((t) => totalOf(t.expenses))
         .firstOrNull;
+    ({IconData icon, String label, String value, bool sep}) r(IconData i, String a, String b,
+            [bool sep = false]) =>
+        (icon: i, label: a, value: b, sep: sep);
+    return (
+      title: _isExpedition ? (_exp?.name ?? tr('Expedição')) : (_trip?.title ?? tr('Viagem')),
+      rows: [
+        r(Icons.straighten, tr('Distância total'), formatDistance(totalM)),
+        if (totalS > 0) r(Icons.timer_outlined, tr('Tempo total previsto'), formatDuration(totalS)),
+        if (_navigating) ...[
+          r(Icons.flag, tr('Falta'), formatDistance(left.round())),
+          r(Icons.hourglass_bottom, tr('Tempo restante'), formatDuration(secs)),
+          r(Icons.schedule, tr('Chegada prevista'), formatTime(eta)),
+        ],
+        r(Icons.local_gas_station, tr('Combustível'),
+            fuelNow != null ? formatMoney(fuelNow) : (f.ready ? '—' : tr('informe em Meu veículo'))),
+        r(Icons.toll, tr('Pedágios'),
+            tolls == null ? '—' : (tolls.plazas == 0 ? tr('sem pedágio') : formatMoney(tolls.total))),
+        if (costNow > 0) r(Icons.payments, tr('Custo estimado'), formatMoney(costNow)),
+        if (drivenM >= 100) ...[
+          r(
+              Icons.route,
+              tr('Você já rodou'),
+              totalM > 0
+                  ? tr('{0} de {1}', [formatDistance(drivenM.round()), formatDistance(totalM)])
+                  : formatDistance(drivenM.round()),
+              true),
+          if (fuelDriven != null)
+            r(Icons.local_gas_station_outlined, tr('Combustível gasto (estimado)'),
+                fuelNow != null && fuelNow > 0
+                    ? tr('{0} de {1}', [formatMoney(fuelDriven), formatMoney(fuelNow)])
+                    : formatMoney(fuelDriven)),
+          if (spent != null && spent > 0)
+            r(Icons.receipt_long, tr('Gastos registrados'), formatMoney(spent)),
+        ],
+      ],
+    );
+  }
+
+  /// 06/12: o resumo da viagem também na tela do carro ("…" > Resumo).
+  void _sendSummaryToCar() {
+    final t = _tripSummary();
+    if (t == null) {
+      CarService.instance.toast(tr('Sem rota no momento.'));
+      return;
+    }
+    CarService.instance.summary(
+      t.title,
+      [for (final x in t.rows) (label: x.label, value: x.value)],
+      [for (final s in _stopInfos()) (name: '${s.emoji} ${s.name}', info: s.sub)],
+    );
+  }
+
+  void _showTripSummary() {
+    final t = _tripSummary();
+    if (t == null) return;
     Widget row(IconData i, String a, String b) => ListTile(
           dense: true,
           leading: Icon(i),
@@ -9748,37 +9816,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
-            title: Text(
-                _isExpedition ? (_exp?.name ?? tr('Expedição')) : (_trip?.title ?? tr('Viagem')),
-                style: Theme.of(ctx).textTheme.titleLarge),
+            title: Text(t.title, style: Theme.of(ctx).textTheme.titleLarge),
             subtitle: Text(tr('Resumo da viagem')),
           ),
-          row(Icons.straighten, tr('Distância total'), formatDistance(totalM)),
-          if (totalS > 0) row(Icons.timer_outlined, tr('Tempo total previsto'), formatDuration(totalS)),
-          if (_navigating) ...[
-            row(Icons.flag, tr('Falta'), formatDistance(left.round())),
-            row(Icons.hourglass_bottom, tr('Tempo restante'), formatDuration(secs)),
-            row(Icons.schedule, tr('Chegada prevista'), formatTime(eta)),
-          ],
-          row(Icons.local_gas_station, tr('Combustível'),
-              fuelNow != null ? formatMoney(fuelNow) : (f.ready ? '—' : tr('informe em Meu veículo'))),
-          row(Icons.toll, tr('Pedágios'),
-              tolls == null ? '—' : (tolls.plazas == 0 ? tr('sem pedágio') : formatMoney(tolls.total))),
-          if (costNow > 0)
-            row(Icons.payments, tr('Custo estimado'), formatMoney(costNow)),
-          if (drivenM >= 100) ...[
-            const Divider(height: 1),
-            row(Icons.route, tr('Você já rodou'),
-                totalM > 0
-                    ? tr('{0} de {1}', [formatDistance(drivenM.round()), formatDistance(totalM)])
-                    : formatDistance(drivenM.round())),
-            if (fuelDriven != null)
-              row(Icons.local_gas_station_outlined, tr('Combustível gasto (estimado)'),
-                  fuelNow != null && fuelNow > 0
-                      ? tr('{0} de {1}', [formatMoney(fuelDriven), formatMoney(fuelNow)])
-                      : formatMoney(fuelDriven)),
-            if (spent != null && spent > 0)
-              row(Icons.receipt_long, tr('Gastos registrados'), formatMoney(spent)),
+          for (final x in t.rows) ...[
+            if (x.sep) const Divider(height: 1),
+            row(x.icon, x.label, x.value),
           ],
           // Turismo, hospedagem e postos no destino (08/11).
           if (_stops.isNotEmpty)

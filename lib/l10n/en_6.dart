@@ -214,4 +214,5 @@ const en6 = <String, String>{
   'Autorização {0}': 'Authorization {0}',
   'desde {0}': 'since {0}',
   'Este posto não aparece na pesquisa semanal da ANP.': 'This station is not in the weekly ANP survey.',
+  'Sem rota no momento.': 'No route right now.',
 };

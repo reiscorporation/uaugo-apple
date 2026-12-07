@@ -91,6 +91,9 @@ object CarState {
     /** [pick]: prefixo da resposta ("foundpick:N"; "arrivepick:N" = entrada do shopping...). */
     data class Found(val title: String, val items: List<Pair<String, String>>, val pick: String = "foundpick")
     @Volatile var foundSink: ((Found) -> Unit)? = null
+    /** Resumo da viagem (06/12): título, linhas (rótulo, valor) e paradas (nome, info). */
+    data class Summary(val title: String, val rows: List<Pair<String, String>>, val stops: List<Pair<String, String>>)
+    @Volatile var summarySink: ((Summary) -> Unit)? = null
     /** Configurações do celular mostradas no ⚙ do carro (por seção). */
     data class CfgItem(val key: String, val title: String, val on: Boolean, val sub: String)
     data class CfgSection(val title: String, val items: List<CfgItem>)
@@ -468,6 +471,16 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     }
                     val q = CarState.Found(m?.get("title") as? String ?: "", l, m?.get("pick") as? String ?: "foundpick")
                     if (l.isNotEmpty()) CarState.foundSink?.let { s -> Handler(Looper.getMainLooper()).post { s(q) } }
+                    result.success(null)
+                }
+                "summary" -> {
+                    val m = call.arguments as? Map<*, *>
+                    fun pairs(k: String, a: String, b: String) = (m?.get(k) as? List<*>).orEmpty().mapNotNull { e ->
+                        val x = e as? Map<*, *> ?: return@mapNotNull null
+                        Pair(x[a] as? String ?: return@mapNotNull null, x[b] as? String ?: "")
+                    }
+                    val q = CarState.Summary(m?.get("title") as? String ?: "", pairs("rows", "l", "v"), pairs("stops", "n", "s"))
+                    CarState.summarySink?.let { s -> Handler(Looper.getMainLooper()).post { s(q) } }
                     result.success(null)
                 }
                 "closeAsk" -> {
