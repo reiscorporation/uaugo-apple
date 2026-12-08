@@ -10492,8 +10492,44 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             onPressed: onTap,
           ),
         );
+    final card = Material(
+      color: _navGreen,
+      elevation: 4,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: _showTripSummary,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+          child: _turnTitle(landscape),
+        ),
+      ),
+    );
+    final back = round(Icons.arrow_back, tr('Voltar'), () => Navigator.maybePop(context));
+    final right = <Widget>[
+      round(Icons.settings, tr('Configurações'), _openSettings),
+      if (_isExpedition)
+        Material(color: Colors.white, shape: const CircleBorder(), elevation: 4,
+            child: IconTheme.merge(
+                data: const IconThemeData(color: Colors.black87), child: _expeditionMenu())),
+      const SizedBox(width: 4),
+      _exitNavButton(),
+    ];
+    // 08/12 (foto do Ricardo): em pé na expedição o menu ⋮ a mais apertava
+    // o cartão verde e o texto da manobra ficava cortado ("Vire à esque…").
+    // Os botões ficam numa linha e o cartão desce, na largura toda.
+    if (!landscape && _isExpedition) {
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [back, const Spacer(), ...right]),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: h, minWidth: double.infinity),
+          child: card,
+        ),
+      ]);
+    }
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      round(Icons.arrow_back, tr('Voltar'), () => Navigator.maybePop(context)),
+      back,
       const SizedBox(width: 4),
       Expanded(
         child: Align(
@@ -10502,30 +10538,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             constraints: landscape
                 ? BoxConstraints.tightFor(width: _kTurnWLand).copyWith(minHeight: h)
                 : BoxConstraints(maxWidth: 520, minHeight: h),
-            child: Material(
-              color: _navGreen,
-              elevation: 4,
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: _showTripSummary,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
-                  child: _turnTitle(landscape),
-                ),
-              ),
-            ),
+            child: card,
           ),
         ),
       ),
       const SizedBox(width: 4),
-      round(Icons.settings, tr('Configurações'), _openSettings),
-      if (_isExpedition)
-        Material(color: Colors.white, shape: const CircleBorder(), elevation: 4,
-            child: IconTheme.merge(
-                data: const IconThemeData(color: Colors.black87), child: _expeditionMenu())),
-      const SizedBox(width: 4),
-      _exitNavButton(),
+      ...right,
     ]);
   }
 
