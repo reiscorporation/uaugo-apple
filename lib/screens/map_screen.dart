@@ -4014,11 +4014,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Mede a coluna da esquerda depois do quadro (o minimapa vai ao lado).
   void _measureLeftCol() {
-    final box = _kLeftCol.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final w = box.size.width;
-    if ((w - _leftColW).abs() > 1 && mounted) setState(() => _leftColW = w);
+    if (!mounted) return;
+    double? width(GlobalKey k) {
+      final box = k.currentContext?.findRenderObject() as RenderBox?;
+      return box != null && box.hasSize ? box.size.width : null;
+    }
+    final l = width(_kLeftCol), r = width(_kRightCol);
+    if ((l != null && (l - _leftColW).abs() > 1) || (r != null && (r - _rightColW).abs() > 1)) {
+      setState(() {
+        if (l != null) _leftColW = l;
+        if (r != null) _rightColW = r;
+      });
+    }
   }
+
+  /// Largura medida da coluna de botões da direita (deitado pode ser dupla).
+  double _rightColW = 60;
 
   /// Pilotos mostrados no carro ("Pilotos do grupo"): o toque vem pelo número.
   List<Member> _carPilots = const [];
@@ -6187,7 +6198,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (_miniMapAvailable) WidgetsBinding.instance.addPostFrameCallback((_) => _measureLeftCol());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureLeftCol());
     // v2: o painel do 3D se encaixa no espaço livre entre os botões.
     if (_hud3d) WidgetsBinding.instance.addPostFrameCallback((_) => _layoutHud3d());
     const white = TextStyle(color: Colors.white);
@@ -6959,14 +6970,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // 05/12: navegando deitado, só o velocímetro (e o minimapa em cima)
         // no canto direito: à esquerda da coluna de botões, acima do alerta
         // e do SOS. Os botões da fileira de baixo não mudam de lugar.
+        // 08/12 (foto do Ricardo, expedição deitado): com muitos botões a
+        // coluna da direita vira duas e o velocímetro ficava em cima da
+        // coluna extra; agora ele fica à esquerda da coluna medida.
         if (landscape && _sim == null)
-          Positioned(right: 98, bottom: 24 + (88 - _kHazardBtn) / 2 + _kHazardBtn + 6,
+          Positioned(right: max(98.0, 6 + _rightColW + 8), bottom: 24 + (88 - _kHazardBtn) / 2 + _kHazardBtn + 6,
               child: KeyedSubtree(key: _kSpeedo, child: _speedoWidget())),
 
         // Capitão/ferrolhos: grade com os apelidos (⚠️ = fora do trajeto).
         if (_groupGrid && _watchesGroup)
           Positioned(
-            left: 8,
+            // Deitado, a coluna da esquerda (zoom) também fica no alto: a
+            // grade vai ao lado dela (08/12, cobria o + e o −).
+            left: landscape ? _leftColW + 12 : 8,
             // Logo abaixo da faixa da próxima curva (ou no topo, parado).
             top: _topFree(context, landscape) + (_rerouting ? 64 : 0),
             child: _groupGridPanel(),
