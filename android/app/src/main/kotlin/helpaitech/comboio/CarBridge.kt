@@ -45,6 +45,8 @@ object CarState {
     @Volatile var watchGroup = false
     /** Minimapa da expedição ligado no celular (08/12). */
     @Volatile var miniMap = false
+    /** Ícones dos colegas (nome -> desenho do celular: foto ou veículo na cor). */
+    @Volatile var memberIcons: Map<String, android.graphics.Bitmap> = emptyMap()
 
     data class Hazard(val id: String, val lat: Double, val lng: Double,
                       val emoji: String, val label: String, val mine: Boolean)
@@ -447,6 +449,16 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                         .filter { it.size == 5 }
                         .map { CarState.Member(it[0] as String, (it[1] as Number).toDouble(), (it[2] as Number).toDouble(),
                             (it[3] as Number).toInt() or (0xFF shl 24), it[4] == true) }
+                    CarState.changed()
+                    result.success(null)
+                }
+                "memberIcons" -> {
+                    val m = call.arguments as? Map<*, *>
+                    CarState.memberIcons = m.orEmpty().mapNotNull { (k, v) ->
+                        val b = v as? ByteArray ?: return@mapNotNull null
+                        val bmp = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size) ?: return@mapNotNull null
+                        (k as? String ?: return@mapNotNull null) to bmp
+                    }.toMap()
                     CarState.changed()
                     result.success(null)
                 }

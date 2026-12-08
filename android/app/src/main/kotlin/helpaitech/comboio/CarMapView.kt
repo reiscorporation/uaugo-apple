@@ -157,19 +157,31 @@ class CarMapView(private val context: Context) {
 
     private val memberMarkers = mutableListOf<CarPin>()
     private val memberIcons = HashMap<String, Bitmap>()
+    private var memberIconSig = ""
 
     /** Colegas do comboio (bolinha laranja com o nome), como no celular. */
     private fun drawMembers(g: MapLibreMap) {
         val list = if (CarState.groupOn) CarState.members else emptyList()
+        // 08/12: o desenho do celular (foto, ou carro/moto na cor salva);
+        // a bolinha laranja só até ele chegar. Ícone novo = pin novo (a
+        // âncora muda).
+        val iconSig = list.joinToString { "${it.name}:${CarState.memberIcons[it.name]?.hashCode()}" }
+        if (iconSig != memberIconSig) {
+            memberIconSig = iconSig
+            memberMarkers.forEach { it.remove() }
+            memberMarkers.clear()
+        }
         while (memberMarkers.size > list.size) memberMarkers.removeAt(memberMarkers.size - 1).remove()
         for ((i, m) in list.withIndex()) {
-            val icon = memberIcons.getOrPut(m.name) { memberBitmap(m.name) }
+            val real = CarState.memberIcons[m.name]
+            val icon = real ?: memberIcons.getOrPut(m.name) { memberBitmap(m.name) }
             if (i < memberMarkers.size) {
                 memberMarkers[i].position = LatLng(m.lat, m.lng)
                 memberMarkers[i].setIcon(icon)
                 placePin(memberMarkers[i])
             } else {
-                addPin(icon, LatLng(m.lat, m.lng), 0.5f, 0.85f, 4.5f)?.let { memberMarkers.add(it) }
+                addPin(icon, LatLng(m.lat, m.lng), 0.5f, if (real != null) 0.463f else 0.85f, 4.5f)
+                    ?.let { memberMarkers.add(it) }
             }
         }
     }

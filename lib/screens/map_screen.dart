@@ -707,6 +707,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     ProfileService.load().then((b) {
       if (mounted) setState(() => _myBike = b);
+      // 08/12 (Ricardo): quem compartilhou a viagem aparecia para os outros
+      // com o veículo padrão (moto amarela): o veículo só era publicado ao
+      // entrar pela tela inicial. Agora sempre que abre a expedição.
+      if (_isExpedition) _svc.updateBike(_code, widget.uid, b);
     });
     // Tabela de pedágios (valor e regra da moto por praça, para a voz).
     TollService.instance.table().then((t) => _tollTable = t);
@@ -6806,7 +6810,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         Positioned(
           // Em pé: depois do velocímetro (136 de largura desde 14/11, placa
           // do limite maior).
-          left: landscape ? 210 : 146,
+          // 08/12: deitado com o minimapa aberto, fica à direita dele.
+          left: landscape
+              ? (_miniMapAvailable && _miniMapOn && !(_groupGrid && _watchesGroup)
+                  ? max(210.0, _leftColW + 12 + 160 + 12)
+                  : 210)
+              : 146,
           right: landscape ? null : 76,
           // Em pé, acima do radar móvel / alerta (no 3D eles vão até 100):
           // com 104 o "Recentralizar" ficava atrás da câmera (testador, 16/11).
@@ -6952,7 +6961,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // piloto, à direita da coluna da esquerda, embaixo. Só deitado
         // (pedido do Ricardo: em pé não cabe sem cobrir botões); no carro
         // sempre.
-        if (_miniMapAvailable && landscape)
+        // Capitão/ferrolho com a grade aberta: a grade ocupa o lugar (alterna
+        // com o minimapa: fecha a grade e o minimapa volta).
+        if (_miniMapAvailable && landscape && !(_groupGrid && _watchesGroup))
           Positioned(
             left: _leftColW + 12,
             bottom: (_sim != null
@@ -8597,6 +8608,28 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// A imagem do veículo no carro é a mesma do celular (foto ou ícone).
   String _carBikeSig = '';
+  /// Ícones dos colegas para o carro (08/12): o mesmo desenho do celular
+  /// (foto, ou carro/moto na cor salva, com o nome), só quando mudam.
+  String _carMemberIconsSig = '';
+  void _sendMemberIconsToCar() {
+    final list = [
+      for (final m in _members)
+        if (m.uid != widget.uid) m
+    ];
+    final sig = list.map((m) => '${m.name}|${m.bike.cacheKey}').join(';');
+    if (sig == _carMemberIconsSig) return;
+    _carMemberIconsSig = sig;
+    () async {
+      final out = <String, Uint8List>{};
+      for (final m in list) {
+        try {
+          out[m.name] = await bikeMarkerPng(name: m.name, bike: m.bike, scale: 0.5);
+        } catch (_) {}
+      }
+      CarService.instance.memberIcons(out);
+    }();
+  }
+
   void _sendVehicleToCar() {
     final sig = _myBike.cacheKey;
     if (sig == _carBikeSig) return;
@@ -8700,6 +8733,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final left = w == null ? 0.0 : _leftOn(w, p);
     final speed = _etaSpeed ?? _trip?.averageSpeed ?? 16.7;
     final pill = _radarPill;
+    if (_isExpedition) _sendMemberIconsToCar();
     if (_isExpedition) {
       CarService.instance.members([
         for (final m in _members)
@@ -9280,8 +9314,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (left.isNotEmpty) ...[
-                column(left, MainAxisAlignment.start),
+              // 08/12 (print do Ricardo): a coluna extra descia até a fileira
+              // de baixo (3D, câmera, alerta) e o último botão cobria o ⚠.
+              // Agora ela para acima da fileira; se não couber, abre outra.
+              for (final chunk in () {
+                final cap = c.maxHeight.isFinite
+                    ? max(1, ((c.maxHeight - 80 + gap) / (52 + gap)).floor())
+                    : left.length;
+                return [
+                  for (var i = 0; i < left.length; i += cap)
+                    left.sublist(i, min(left.length, i + cap))
+                ].reversed;
+              }()) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 80),
+                  child: column(chunk, MainAxisAlignment.start),
+                ),
                 const SizedBox(width: gap),
               ],
               column(right, MainAxisAlignment.end),

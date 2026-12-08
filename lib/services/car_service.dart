@@ -311,6 +311,10 @@ class CarService {
     ]).catchError((_) => null);
   }
 
+  /// Ícones dos colegas (nome -> PNG), o mesmo desenho do mapa do celular.
+  void memberIcons(Map<String, Uint8List> icons) =>
+      _ch.invokeMethod('memberIcons', icons).catchError((_) => null);
+
   void hazards(List<(String, double, double, String, String, bool)> list) {
     final sig = list.map((e) => '${e.$1},${e.$6}').join(';');
     if (sig == _hazardsSig) return;
