@@ -100,6 +100,9 @@ object CarState {
     @Volatile var cfg: List<CfgSection> = emptyList()
     /** Veículo elétrico ou plug-in: eletropostos no carro. */
     @Volatile var ev = false
+    /** 08/12 (Play, "Visual info on phone"): sem conta no celular não há
+     *  alertas no carro (antes o botão pedia para entrar no celular). */
+    @Volatile var account = true
     /** Nomes de lugares no mapa do carro (opção do usuário). */
     @Volatile var placeNames = true
     /** Emoji do veículo do piloto (🏍️ / 🚗 / 🚚). */
@@ -264,6 +267,7 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                         (a["convoy"] as? Boolean)?.let { CarState.convoyView = it }
                         CarState.onRoute = a["onRoute"] == true
                         (a["ev"] as? Boolean)?.let { CarState.ev = it }
+                        (a["account"] as? Boolean)?.let { CarState.account = it }
                         (a["cfg"] as? List<*>)?.let { l ->
                             CarState.cfg = l.mapNotNull { sec ->
                                 val m = sec as? Map<*, *> ?: return@mapNotNull null

@@ -38,7 +38,7 @@ val CAR_ES: Map<String, String> = mapOf(
     "Buscar outro destino" to "Buscar otro destino",
     "📍 Parada no caminho" to "📍 Parada en el camino",
     "Posto, comida, café… o destino continua" to "Gasolinera, comida, café… el destino sigue",
-    "Salve locais ou busque no celular antes" to "Guarda lugares o busca en el celular antes",
+    "Nenhum local salvo ainda. Use a busca" to "Aún no hay lugares guardados. Usa la búsqueda",
     "Destinos" to "Destinos",
     "🚫 Radar não existe" to "🚫 El radar no existe",
     "Corrigir para 20 a 60 km/h" to "Corregir a 20 a 60 km/h",

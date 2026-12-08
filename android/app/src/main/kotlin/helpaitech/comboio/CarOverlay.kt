@@ -588,6 +588,10 @@ class CarOverlay(private val ctx: Context) {
         speedArea.visibility = View.VISIBLE
         // 3D/mapa ao lado do radar, no mapa E no 3D, como no celular (23/11).
         view3dBtn.visibility = View.VISIBLE
+        // 08/12 (Play): sem conta no celular, sem alerta e radar no carro.
+        val acc = if (CarState.account) View.VISIBLE else View.GONE
+        radarBtn.visibility = acc
+        alertBtn.visibility = acc
         view3dBtn.text = ""
         view3dBtn.background = if (hud3d) bgMap else bg3d
         // Com a lupa/sair do Android Auto na tela sobra pouco espaço: título

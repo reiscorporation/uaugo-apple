@@ -40,6 +40,7 @@ import 'osm_hours_service.dart';
 import 'recent_places_service.dart';
 import 'saved_places_service.dart';
 import 'shared_place_service.dart';
+import 'minimized_trip.dart';
 import 'voice_command_service.dart';
 import '../logic/alert_intent.dart' show alertFromSpeech;
 import '../logic/find_places.dart' show cleanFindQuery;
@@ -572,10 +573,8 @@ class CarService {
   Future<void> _alertByVoiceNoMap() async {
     final v = VoiceCommandService.instance;
     if (!VoiceCommandService.canListen || _voiceBusy) return;
-    if (AuthService.isAnonymous) {
-      toast(tr('Entre na sua conta no celular para marcar alertas'));
-      return;
-    }
+    // 08/12 (Play): sem conta não pede para mexer no celular dirigindo.
+    if (AuthService.isAnonymous) return;
     _voiceBusy = true;
     _voiceCancelled = false;
     try {
@@ -634,8 +633,21 @@ class CarService {
       _found[s.placeId] = s;
       return _placeFromCar('${s.placeId}|${s.title}');
     }
+    // 08/12 (Play: "End Navigation does not stop"): sem o mapa aberto o
+    // Encerrar também apaga a viagem e limpa o carro.
+    if (a == 'stop') {
+      ActiveTrip.clear();
+      MinimizedTrip.trip.value = null;
+      clearNavigation();
+      toast(tr('Navegação encerrada'));
+      return;
+    }
+    // 08/12 (Play): remove pelo carro mesmo sem o mapa (antes pedia para
+    // abrir o mapa no celular).
     if (a.startsWith('unhazard:')) {
-      toast(tr('Abra o mapa no celular para remover o alerta'));
+      if (AuthService.isAnonymous) return;
+      await HazardService.instance.removeMine(a.substring(9));
+      toast(tr('Alerta removido'));
       return;
     }
     final type = switch (a) {
@@ -649,10 +661,8 @@ class CarService {
       toast(tr('Nenhuma navegação em andamento'));
       return;
     }
-    if (AuthService.isAnonymous) {
-      toast(tr('Entre na sua conta no celular para marcar alertas'));
-      return;
-    }
+    // 08/12 (Play): sem conta não pede para mexer no celular dirigindo.
+    if (AuthService.isAnonymous) return;
     try {
       final p = await Geolocator.getLastKnownPosition() ??
           await Geolocator.getCurrentPosition();
@@ -711,6 +721,9 @@ class CarService {
       'cfg': CarSettings.toCar(),
       // Elétrico/plug-in: "Eletroposto" nas paradas do carro.
       'ev': AppSettings.instance.fuel.value.energy.plugs,
+      // 08/12 (Play): sem conta o carro esconde alerta e radar (nada de
+      // "entre na conta no celular" dirigindo).
+      'account': !AuthService.isAnonymous,
       // Valem com ou sem rota (Só dirigir): contagem do radar, faixa amarela
       // de aviso e o ícone do veículo.
       if (alert != null) 'alert': alert,

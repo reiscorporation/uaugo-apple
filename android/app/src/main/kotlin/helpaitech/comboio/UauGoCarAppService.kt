@@ -373,7 +373,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             // 01/12: pergunta antes (o toque sem querer encerrava a rota).
             .setOnClickListener { screenManager.push(ConfirmExitScreen(carContext)) }
             .build()
-        if (!group) sb.addAction(exit)
+        // 08/12 (Play): "Encerrar" só com navegação em andamento.
+        if (!group && CarState.nav != null) sb.addAction(exit)
         val strip = sb.build()
         // Zoom do mapa do carro: o motorista escolhe (+/−).
         fun zoom(res: Int, step: Float) = Action.Builder()
@@ -426,11 +427,12 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                     .setIcon(icon(R.drawable.car_compass))
                     .setOnClickListener { toggleNorthUp() }
                     .build())
-                addAction(Action.Builder()
+                // 08/12 (Play): sem conta, sem alerta e radar no carro.
+                if (CarState.account) addAction(Action.Builder()
                     .setIcon(icon(R.drawable.car_alert))
                     .setOnClickListener { openAlerts() }
                     .build())
-                addAction(Action.Builder()
+                if (CarState.account) addAction(Action.Builder()
                     .setIcon(icon(R.drawable.car_radar))
                     .setOnClickListener {
                         val sink = CarState.actionSink
@@ -780,7 +782,7 @@ class DestinationsScreen(ctx: CarContext) : Screen(ctx) {
         }
         val all = CarState.destinations
         if (all.isEmpty()) {
-            list.setNoItemsMessage(tx("Save places or search on the phone first", "Salve locais ou busque no celular antes"))
+            list.setNoItemsMessage(tx("No saved places yet. Use the search", "Nenhum local salvo ainda. Use a busca"))
         }
         for ((name, lat, lng) in all.take(if (navigating) 4 else 5)) {
             list.addItem(Row.Builder()
@@ -1134,6 +1136,12 @@ class ConfirmExitScreen(ctx: CarContext) : Screen(ctx) {
                 .setTitle(tx("End", "Encerrar", "Terminar"))
                 .setOnClickListener {
                     screenManager.pop()
+                    // 08/12 (Play: "End Navigation does not stop"): o carro
+                    // para NA HORA, sem esperar o celular responder.
+                    CarState.nav = null
+                    CarState.route = emptyList()
+                    CarState.traffic = emptyList()
+                    CarState.changed()
                     UauGoEngine.send(carContext, "stop")
                 }
                 .build())

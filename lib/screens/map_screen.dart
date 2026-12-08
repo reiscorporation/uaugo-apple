@@ -8866,10 +8866,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         CarService.instance.toast(tr('Na simulação os alertas não são enviados.'));
       case final x when x.startsWith('hazard:') && _sim != null:
         CarService.instance.toast(tr('Na simulação os alertas não são enviados.'));
+      // 08/12 (Play, "Visual info on phone"): sem conta o carro nem mostra
+      // alerta/radar; se chegar, ignora (não pede para mexer no celular).
       case 'radar' || 'hazard' when AuthService.isAnonymous:
-        CarService.instance.toast(tr('Entre na sua conta no celular para marcar alertas'));
+        break;
       case final x when x.startsWith('hazard:') && AuthService.isAnonymous:
-        CarService.instance.toast(tr('Entre na sua conta no celular para marcar alertas'));
+        break;
       case 'radar':
         await _reportHazard(HazardType.radar);
         CarService.instance.toast(tr('Alerta enviado: radar móvel'));
@@ -8944,10 +8946,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         if (!_navigating) setState(() => _navigating = true);
         await _onCarAction('stop');
       case 'stop':
-        if (!_navigating) {
-          CarService.instance.toast(tr('Nenhuma navegação em andamento'));
-          return;
-        }
+        // 08/12 (Play: "End Navigation does not stop"): rota na tela sem
+        // navegar (prévia, pausada pelo carro, simulação parada) também
+        // encerra; antes só dizia "Nenhuma navegação em andamento".
+        _carPaused = false;
+        _askingResume = false;
         // Para já (voz, narração e tela do carro), mesmo com o celular
         // bloqueado: antes só encerrava ao desbloquear o celular.
         setState(() {
