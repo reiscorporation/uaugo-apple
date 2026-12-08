@@ -66,7 +66,9 @@ async function main() {
     }),
     { "content-type": "application/json" },
   );
-  await call("POST", `${API}/edits/${edit.id}:commit`, undefined);
+  // 08/12: app com revisão recusada: a Play exige registrar sem enviar à
+  // revisão (PLAY_NO_REVIEW=1); o envio fica no Console ("Visão geral da publicação").
+  await call("POST", `${API}/edits/${edit.id}:commit${process.env.PLAY_NO_REVIEW ? "?changesNotSentForReview=true" : ""}`, undefined);
   console.log(`Publicado na faixa ${TRACK} (versão ${bundle.versionCode}).`);
 }
 
