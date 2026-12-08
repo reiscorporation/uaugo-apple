@@ -50,6 +50,9 @@ final class CarBridgeIOS {
   private(set) var vehicleImage: UIImage?
   /// 08/12: colegas da expedição (minimapa): nome, posição, cor e sem sinal.
   private(set) var members: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)] = []
+  /// 08/12: desenho de cada colega (o mesmo do mapa do celular: foto, ou
+  /// carro/moto na cor salva, com o nome), por nome.
+  private(set) var memberIcons: [String: UIImage] = [:]
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     let ch = FlutterMethodChannel(name: "uaugo/car", binaryMessenger: messenger)
@@ -142,6 +145,16 @@ final class CarBridgeIOS {
         i += 5
       }
       members = out
+      carPlay?.refreshMini()
+      result(nil)
+    case "memberIcons":
+      var icons: [String: UIImage] = [:]
+      for (k, v) in call.arguments as? [String: Any] ?? [:] {
+        if let d = v as? FlutterStandardTypedData, let img = UIImage(data: d.data, scale: 3) {
+          icons[k] = img
+        }
+      }
+      memberIcons = icons
       carPlay?.refreshMini()
       result(nil)
     case "group":
@@ -650,6 +663,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let b = CarBridgeIOS.shared
     mapVC.setMini(on: miniOn && b.groupOn && b.route.count >= 2 && !b.members.isEmpty,
                   route: b.route, members: b.members, me: mapVC.vehiclePos)
+    // 08/12: os colegas no mapa, com o veículo salvo de cada um.
+    mapVC.setMembers(b.groupOn ? b.members : [], icons: b.memberIcons)
   }
 
   private func showMore() {
@@ -1573,7 +1588,65 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
 
   func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
     paintRoute()
+    memberImagesIn = nil // estilo novo: as imagens precisam ir de novo
+    paintMembers()
     move(animated: false)
+  }
+
+  // MARK: Colegas da expedição no mapa (08/12)
+
+  private var memberList: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)] = []
+  private var memberIconsNow: [String: UIImage] = [:]
+  /// Estilo em que as imagens dos colegas já foram registradas.
+  private var memberImagesIn: MLNStyle?
+
+  func setMembers(_ list: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)],
+                  icons: [String: UIImage]) {
+    if icons.count != memberIconsNow.count || icons.keys.contains(where: { memberIconsNow[$0] !== icons[$0] }) {
+      memberImagesIn = nil
+    }
+    memberList = list
+    memberIconsNow = icons
+    paintMembers()
+  }
+
+  private static let memberDot: UIImage = {
+    UIGraphicsImageRenderer(size: CGSize(width: 22, height: 22)).image { ctx in
+      UIColor.white.setFill()
+      ctx.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 22, height: 22))
+      UIColor(red: 1, green: 122 / 255, blue: 26 / 255, alpha: 1).setFill()
+      ctx.cgContext.fillEllipse(in: CGRect(x: 3, y: 3, width: 16, height: 16))
+    }
+  }()
+
+  private func paintMembers() {
+    guard let style = map?.style else { return }
+    if memberImagesIn !== style {
+      style.setImage(Self.memberDot, forName: "uau-mem-dot")
+      for (name, img) in memberIconsNow { style.setImage(img, forName: "uau-mem-\(name)") }
+      memberImagesIn = style
+    }
+    let feats: [MLNPointFeature] = memberList.map { m in
+      let f = MLNPointFeature()
+      f.coordinate = CLLocationCoordinate2D(latitude: m.lat, longitude: m.lng)
+      f.attributes = ["icon": memberIconsNow[m.name] != nil ? "uau-mem-\(m.name)" : "uau-mem-dot"]
+      return f
+    }
+    let shape = MLNShapeCollectionFeature(shapes: feats)
+    if let src = style.source(withIdentifier: "uau-members") as? MLNShapeSource {
+      src.shape = shape
+    } else {
+      let src = MLNShapeSource(identifier: "uau-members", shape: shape, options: nil)
+      style.addSource(src)
+      let l = MLNSymbolStyleLayer(identifier: "uau-members", source: src)
+      l.iconImageName = NSExpression(forKeyPath: "icon")
+      l.iconAllowsOverlap = NSExpression(forConstantValue: true)
+      l.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+      // Mapa inclinado: o desenho fica em pé, virado para a tela.
+      l.iconPitchAlignment = NSExpression(forConstantValue: "viewport")
+      l.iconRotationAlignment = NSExpression(forConstantValue: "viewport")
+      style.addLayer(l)
+    }
   }
 
   func mapViewRegionIsChanging(_ mapView: MLNMapView) {
