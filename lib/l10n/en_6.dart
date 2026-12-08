@@ -226,4 +226,8 @@ const en6 = <String, String>{
   'fora do trajeto': 'off the route',
   'sem sinal': 'no signal',
   '{0} ainda sem localização': '{0} has no location yet',
+  'Mostrar o minimapa da expedição': 'Show the expedition mini map',
+  'Minimapa: ligar/desligar': 'Mini map: on/off',
+  'Minimapa ligado': 'Mini map on',
+  'Minimapa desligado': 'Mini map off',
 };

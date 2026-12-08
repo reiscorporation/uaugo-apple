@@ -582,6 +582,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             hit == "compass" -> toggleNorthUp()
             hit?.startsWith("do:") == true -> CarState.actionSink?.invoke(hit.removePrefix("do:"))
             hit == "toggleview" -> CarState.actionSink?.invoke("toggleview")
+            hit == "mini" -> {} // o minimapa já mostrou o nome
             // 24/11: minimizar/restaurar os próximos passos.
             hit == "stepsmin" || hit == "stepsrestore" -> {
                 CarState.stepsMin = hit == "stepsmin"
@@ -1416,6 +1417,15 @@ class GroupRequestScreen(ctx: CarContext) : Screen(ctx) {
         val list = ItemList.Builder()
         // 08/12 (Ricardo): opções do capitão no carro: os pilotos do grupo
         // (quem saiu do trajeto primeiro) e traçar rota até um deles.
+        // 08/12: liga/desliga o minimapa da expedição (vale no celular também).
+        list.addItem(Row.Builder()
+            .setTitle("🗺️  " + if (CarState.miniMap) tx("Hide mini map", "Esconder o minimapa", "Ocultar el minimapa")
+                else tx("Show mini map", "Mostrar o minimapa", "Mostrar el minimapa"))
+            .setOnClickListener {
+                screenManager.pop()
+                CarState.actionSink?.invoke("minimap")
+            }
+            .build())
         if (CarState.watchGroup) {
             list.addItem(Row.Builder()
                 .setTitle("👥  " + tx("Group riders", "Pilotos do grupo", "Pilotos del grupo"))

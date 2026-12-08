@@ -226,4 +226,8 @@ const es6 = <String, String>{
   'fora do trajeto': 'fuera del trayecto',
   'sem sinal': 'sin señal',
   '{0} ainda sem localização': '{0} aún sin ubicación',
+  'Mostrar o minimapa da expedição': 'Mostrar el minimapa de la expedición',
+  'Minimapa: ligar/desligar': 'Minimapa: encender/apagar',
+  'Minimapa ligado': 'Minimapa encendido',
+  'Minimapa desligado': 'Minimapa apagado',
 };

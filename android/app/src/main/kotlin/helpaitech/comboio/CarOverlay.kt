@@ -193,6 +193,7 @@ class CarOverlay(private val ctx: Context) {
     private var panelPadR = 0
     /** Coluna de botões da direita (música, ⚙, bússola, visão, pedidos). */
     private var sideColumn: LinearLayout? = null
+    private val expMini = CarExpMiniMap(ctx).apply { visibility = View.GONE }
     private val groupBar = tv(15f, Color.WHITE).apply {
         setPadding(dp(12), dp(8), dp(12), dp(8)); maxLines = 2
     }
@@ -267,6 +268,13 @@ class CarOverlay(private val ctx: Context) {
         }
         return when {
             inside(groupBar) && CarState.groupAction != null -> "do:${CarState.groupAction}"
+            // 08/12: minimapa da expedição: toque no pontinho mostra o nome.
+            !old && inside(expMini) -> {
+                val o = IntArray(2)
+                expMini.getLocationInWindow(o)
+                expMini.tapAt(x - o[0], y - o[1])
+                "mini"
+            }
             // Faixa amarela: confirmar/corrigir velocidade, radar não existe.
             inside(banner) -> "bannertap"
             // Velocímetro: confirmar/corrigir o limite da via (23/11), como
@@ -428,6 +436,10 @@ class CarOverlay(private val ctx: Context) {
         root.addView(side, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
             setMargins(0, 0, dp(84) + EDGE_R, EDGE_B + dp(CAR_SOS + 4))
         })
+        // 08/12: minimapa da expedição, embaixo à esquerda da área livre.
+        root.addView(expMini, FrameLayout.LayoutParams(dp(170), dp(120), Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(dp(10), 0, 0, dp(6))
+        })
         root.addView(stepsPanel, FrameLayout.LayoutParams(0, -1, Gravity.END))
         root.addView(stepsTab, FrameLayout.LayoutParams(0, -1, Gravity.END))
     }
@@ -469,6 +481,11 @@ class CarOverlay(private val ctx: Context) {
         }
         b.layoutParams = blp
         c.layoutParams = clp
+        (expMini.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.gravity = Gravity.BOTTOM or Gravity.START
+            lp.setMargins(r.left + dp(10), 0, 0, bottomGap + dp(6))
+            expMini.layoutParams = lp
+        }
         sideColumn?.let { sc ->
             val slp = sc.layoutParams as FrameLayout.LayoutParams
             slp.gravity = Gravity.BOTTOM or Gravity.END
@@ -703,6 +720,10 @@ class CarOverlay(private val ctx: Context) {
         // da lupa.
         for (v in listOf(turn, info, alertBtn, radarBtn, view3dBtn, musicBtn, settingsBtn,
                 sosBtn, musicBar, requestBtn, viewBtn)) v.visibility = View.GONE
+        val mini = CarState.groupOn && CarState.miniMap && CarState.route.size >= 2 &&
+            CarState.members.isNotEmpty()
+        expMini.visibility = if (mini) View.VISIBLE else View.GONE
+        if (mini) expMini.invalidate()
     }
 
     /** Emoji do começo maior que o texto, como no celular. */

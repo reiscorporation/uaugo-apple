@@ -110,6 +110,7 @@ import '../services/minimized_trip.dart';
 import '../services/vias_service.dart';
 import '../services/mini_streets_service.dart';
 import '../services/usage_service.dart';
+import '../widgets/expedition_minimap.dart';
 
 /// Tela de mapa/navegação. Três usos:
 /// - expedição em grupo: [code] preenchido;
@@ -697,6 +698,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       SharedPreferences.getInstance().then((prefs) {
         if (prefs.getString('mapView') == _MapView.solo.name && mounted) {
           setState(() => _view = _MapView.solo);
+        }
+        final mini = prefs.getBool('expMiniMap');
+        if (mini != null && mounted) {
+          setState(() => _miniMapOn = mini);
         }
       });
     }
@@ -3947,6 +3952,74 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  // ---- Minimapa da expedição (08/12)
+
+  /// Ligado/desligado pelo piloto (lembrado); começa ligado.
+  bool _miniMapOn = true;
+
+  /// Largura medida da coluna da esquerda (o minimapa fica ao lado dela).
+  double _leftColW = 60;
+
+  /// Expedição com rota e mais alguém com posição.
+  bool get _miniMapAvailable =>
+      _isExpedition &&
+      _routeRecs.length >= 2 &&
+      _members.any((m) => m.uid != widget.uid && m.hasLocation);
+
+  Future<void> _setMiniMap(bool on) async {
+    setState(() => _miniMapOn = on);
+    (await SharedPreferences.getInstance()).setBool('expMiniMap', on);
+    final p = _me;
+    if (p != null) {
+      CarService.instance.updateNow();
+      _sendToCar(p);
+    }
+  }
+
+  List<MiniRider> _miniRiders() {
+    final me = _me;
+    return [
+      for (final m in _members)
+        if (m.uid != widget.uid && m.hasLocation)
+          () {
+            final p = _memberPos(m);
+            return MiniRider(m.uid, m.name, p.latitude, p.longitude,
+                Color(0xFF000000 | (m.bike.color & 0xFFFFFF)),
+                stale: m.isStale);
+          }(),
+      if (me != null)
+        MiniRider(widget.uid, tr('Você'), me.latitude, me.longitude,
+            const Color(0xFFFF7A1A), me: true),
+    ];
+  }
+
+  /// Minimapa desligado: botãozinho no mesmo canto para ligar de novo.
+  Widget _miniMapButton() => Semantics(
+        button: true,
+        label: tr('Mostrar o minimapa da expedição'),
+        child: Material(
+          color: const Color(0xFF0F1B2D),
+          shape: const CircleBorder(side: BorderSide(color: Colors.white, width: 1.5)),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => _setMiniMap(true),
+            child: const SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(Icons.route, color: Color(0xFFFFD400), size: 24),
+            ),
+          ),
+        ),
+      );
+
+  /// Mede a coluna da esquerda depois do quadro (o minimapa vai ao lado).
+  void _measureLeftCol() {
+    final box = _kLeftCol.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final w = box.size.width;
+    if ((w - _leftColW).abs() > 1 && mounted) setState(() => _leftColW = w);
+  }
+
   /// Pilotos mostrados no carro ("Pilotos do grupo"): o toque vem pelo número.
   List<Member> _carPilots = const [];
 
@@ -6114,6 +6187,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_miniMapAvailable) WidgetsBinding.instance.addPostFrameCallback((_) => _measureLeftCol());
     // v2: o painel do 3D se encaixa no espaço livre entre os botões.
     if (_hud3d) WidgetsBinding.instance.addPostFrameCallback((_) => _layoutHud3d());
     const white = TextStyle(color: Colors.white);
@@ -6855,6 +6929,27 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             ],
           )),
         ),
+
+        // Minimapa da expedição (08/12): a rota inteira com um pontinho por
+        // piloto, à direita da coluna da esquerda, na mesma altura de baixo.
+        if (_miniMapAvailable)
+          Positioned(
+            left: _leftColW + 12,
+            bottom: (_sim != null
+                    ? (landscape ? max(64.0, _turnInfo() != null ? _arrivalH(context) + 4 : 0) : 196)
+                    : 36 + (landscape && _turnInfo() != null ? _arrivalH(context) : 0)) +
+                6,
+            child: _miniMapOn
+                ? ExpeditionMiniMap(
+                    route: _routeRecs,
+                    riders: _miniRiders(),
+                    width: landscape ? 160 : 140,
+                    height: landscape ? 110 : 104,
+                    meLabel: tr('Você'),
+                    onClose: () => _setMiniMap(false),
+                  )
+                : _miniMapButton(),
+          ),
 
         // Simulação deitado: sem a fileira de botões de baixo, o velocímetro
         // fica embaixo à direita, ao lado da coluna de botões.
@@ -8583,7 +8678,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_isExpedition) {
       CarService.instance.members([
         for (final m in _members)
-          if (m.hasLocation && m.uid != widget.uid) (m.name, m.lat!, m.lng!)
+          if (m.hasLocation && m.uid != widget.uid)
+            () {
+              final q = _memberPos(m);
+              return (m.name, q.latitude, q.longitude, m.bike.color, m.isStale);
+            }(),
       ]);
     }
     // Na rota: o carro mostra o veículo EM CIMA da rota (como o celular).
@@ -8605,6 +8704,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     CarService.instance.update(
       convoy: _isExpedition && _view == _MapView.convoy,
       watchGroup: _watchesGroup,
+      miniMap: _miniMapOn,
       lat: at?.lat ?? shown?.lat ?? p.latitude,
       lng: at?.lng ?? shown?.lng ?? p.longitude,
       // Parado, o road snapping mantém o último sentido (não volta ao norte).
@@ -9005,6 +9105,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         );
       case 'pilotno':
         break;
+      case 'minimap':
+        await _setMiniMap(!_miniMapOn);
+        CarService.instance.toast(_miniMapOn ? tr('Minimapa ligado') : tr('Minimapa desligado'));
       case final x when x.startsWith('pilotgo:'):
         final uid = x.substring(8);
         final m = _members.where((e) => e.uid == uid).firstOrNull;
