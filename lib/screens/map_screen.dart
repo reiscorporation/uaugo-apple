@@ -4020,13 +4020,20 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return box != null && box.hasSize ? box.size.width : null;
     }
     final l = width(_kLeftCol), r = width(_kRightCol);
-    if ((l != null && (l - _leftColW).abs() > 1) || (r != null && (r - _rightColW).abs() > 1)) {
+    final lb = _kLeftCol.currentContext?.findRenderObject() as RenderBox?;
+    final lh = lb != null && lb.hasSize ? lb.size.height : null;
+    if ((l != null && (l - _leftColW).abs() > 1) || (r != null && (r - _rightColW).abs() > 1) ||
+        (lh != null && (lh - _leftColH).abs() > 1)) {
       setState(() {
         if (l != null) _leftColW = l;
         if (r != null) _rightColW = r;
+        if (lh != null) _leftColH = lh;
       });
     }
   }
+
+  /// Altura medida da coluna da esquerda (em pé o minimapa fica acima dela).
+  double _leftColH = 300;
 
   /// Largura medida da coluna de botões da direita (deitado pode ser dupla).
   double _rightColW = 60;
@@ -6942,13 +6949,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ),
 
         // Minimapa da expedição (08/12): a rota inteira com um pontinho por
-        // piloto, à direita da coluna da esquerda, na mesma altura de baixo.
-        if (_miniMapAvailable)
+        // piloto, à direita da coluna da esquerda, embaixo. Só deitado
+        // (pedido do Ricardo: em pé não cabe sem cobrir botões); no carro
+        // sempre.
+        if (_miniMapAvailable && landscape)
           Positioned(
             left: _leftColW + 12,
             bottom: (_sim != null
-                    ? (landscape ? max(64.0, _turnInfo() != null ? _arrivalH(context) + 4 : 0) : 196)
-                    : 36 + (landscape && _turnInfo() != null ? _arrivalH(context) : 0)) +
+                    ? max(64.0, _turnInfo() != null ? _arrivalH(context) + 4 : 0)
+                    : 36 + (_turnInfo() != null ? _arrivalH(context) : 0)) +
                 6,
             child: _miniMapOn
                 ? ExpeditionMiniMap(
