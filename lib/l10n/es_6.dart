@@ -218,4 +218,6 @@ const es6 = <String, String>{
   'Ouvindo… para onde?': 'Escuchando… ¿adónde?',
   'Para onde? Fale o destino': '¿Adónde? Di el destino',
   'Não ouvi. Digite o destino.': 'No te oí. Escribe el destino.',
+  'Nenhuma parada para cancelar': 'No hay paradas para cancelar',
+  'Cancelar qual parada?': '¿Cancelar cuál parada?',
 };

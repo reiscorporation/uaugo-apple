@@ -7440,10 +7440,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     setState(() => _rerouting = false);
     if (nt == null) {
       _voice.reply(tr('Não consegui tirar a parada. Confira a internet.'));
+      CarService.instance.toast(tr('Não consegui tirar a parada. Confira a internet.'));
       return;
     }
     _applyTrip(nt);
     _voice.reply(tr('Parada cancelada: {0}.', [s.name]));
+    CarService.instance.toast(tr('Parada cancelada: {0}.', [s.name]));
+  }
+
+  /// Paradas que ainda faltam (sem a saída e o destino), para cancelar.
+  List<Stop> _cancellableStops() {
+    final t = _trip;
+    if (t == null || !_canAddSoloStop) return const [];
+    return [
+      for (var i = 1; i < t.stops.length - 1; i++)
+        if (!_stopArrived.contains(t.stops[i].id)) t.stops[i]
+    ];
   }
 
   /// Rota normal em andamento (sozinho): dá para incluir paradas.
@@ -8729,6 +8741,26 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     if (a.startsWith('stopat:')) {
       await _carStopAt(a.substring(7));
+      return;
+    }
+    // Cancelar parada pela tela do carro (08/12): lista as que faltam e o
+    // toque tira a escolhida (o destino continua).
+    if (a == 'stops:cancel') {
+      final l = _cancellableStops();
+      if (l.isEmpty) {
+        CarService.instance.toast(tr('Nenhuma parada para cancelar'));
+        return;
+      }
+      CarService.instance.found(tr('Cancelar qual parada?'),
+          [for (final s in l) (name: s.name, info: s.address)],
+          pick: 'stopcancel');
+      return;
+    }
+    if (a.startsWith('stopcancel:')) {
+      final i = int.tryParse(a.substring(11)) ?? -1;
+      final l = _cancellableStops();
+      if (i < 0 || i >= l.length) return;
+      await _removeSoloStop(l[i]);
       return;
     }
     // Opção da busca por voz tocada na tela do carro = "sim" para ela.

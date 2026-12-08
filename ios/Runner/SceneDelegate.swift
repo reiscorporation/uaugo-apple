@@ -651,7 +651,15 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       b.action("summary")
       done()
     }
-    var items = [sum, exit, north]
+    // 08/12 (Ricardo): cancelar uma parada (o app mostra a lista das que faltam).
+    let cancelStop = CPListItem(text: tx("❌ Cancel a stop", "❌ Cancelar parada", "❌ Cancelar parada"),
+                                detailText: nil)
+    cancelStop.handler = { [weak self] _, done in
+      self?.ic?.popTemplate(animated: false, completion: nil)
+      b.action("stops:cancel")
+      done()
+    }
+    var items = [sum, cancelStop, exit, north]
     // 03/12: no CarPlay o toque no velocímetro não chega ao app (a tela é só
     // imagem); a correção do limite da via fica aqui ("roadspeed", o mesmo
     // do toque no velocímetro do Android Auto).

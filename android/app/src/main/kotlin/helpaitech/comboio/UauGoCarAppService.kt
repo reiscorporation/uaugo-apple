@@ -786,12 +786,18 @@ class DestinationsScreen(ctx: CarContext) : Screen(ctx) {
                 .addText(tx("Gas, food, coffee… keeps the destination", "Posto, comida, café… o destino continua"))
                 .setOnClickListener { screenManager.push(StopKindsScreen(carContext)) }
                 .build())
+            // 08/12 (Ricardo): cancelar uma parada pela tela do carro.
+            list.addItem(Row.Builder()
+                .setTitle(tx("❌ Cancel a stop", "❌ Cancelar parada", "❌ Cancelar parada"))
+                .addText(tx("The destination stays the same", "O destino continua o mesmo", "El destino sigue igual"))
+                .setOnClickListener { UauGoEngine.send(carContext, "stops:cancel") }
+                .build())
         }
         val all = CarState.destinations
         if (all.isEmpty()) {
             list.setNoItemsMessage(tx("No saved places yet. Use the search", "Nenhum local salvo ainda. Use a busca"))
         }
-        for ((name, lat, lng) in all.take(if (navigating) 4 else 5)) {
+        for ((name, lat, lng) in all.take(if (navigating) 3 else 5)) {
             list.addItem(Row.Builder()
                 .setTitle(name)
                 .setOnClickListener {

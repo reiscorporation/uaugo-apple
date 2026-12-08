@@ -218,4 +218,6 @@ const en6 = <String, String>{
   'Ouvindo… para onde?': 'Listening… where to?',
   'Para onde? Fale o destino': 'Where to? Say the destination',
   'Não ouvi. Digite o destino.': 'I did not hear you. Type the destination.',
+  'Nenhuma parada para cancelar': 'No stop to cancel',
+  'Cancelar qual parada?': 'Cancel which stop?',
 };
