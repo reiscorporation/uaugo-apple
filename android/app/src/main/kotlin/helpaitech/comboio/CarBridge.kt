@@ -228,6 +228,8 @@ object CarState {
     /** 08/12: o UauGo está APARECENDO na tela do carro (não só conectado).
      *  Saiu para outro app ou para a tela do carro: a trava do celular solta. */
     @Volatile var visible = false
+    /** Sessão do carro aberta: o microfone do carro (CarAudioRecord) sai dela. */
+    @Volatile var carContext: androidx.car.app.CarContext? = null
     val visibleSinks = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 
     fun updateVisible(on: Boolean) {

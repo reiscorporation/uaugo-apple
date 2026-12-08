@@ -336,9 +336,10 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
         }
     }
 
-    private fun startDestination(language: String, onDevice: Boolean) {
+    private fun startDestination(language: String, onDevice: Boolean, phoneMic: Boolean = false) {
         dest?.destroy()
         dest = null
+        stopCarMic()
         if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(app)) {
             finishDestination(null)
             return
@@ -349,6 +350,14 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
             SpeechRecognizer.createSpeechRecognizer(app)
         }
         dest = r
+        // 08/12 (Ricardo): no Android Auto com o Spotify tocando o
+        // comunicador não ouvia nada (gravava pelo microfone do celular, com
+        // a música alta no carro). Agora pausa/abaixa a música e, no Android
+        // 13+, ouve pelo microfone do carro; se o reconhecedor não aceitar
+        // esse áudio, tenta de novo pelo microfone do celular.
+        if (CarState.connected) carFocus(true)
+        val carMic = if (!phoneMic && !destHelmet) openCarMic() else null
+        val usingCarMic = carMic != null
         r.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 beep()
@@ -363,7 +372,9 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
                 // (ex.: português não baixado): tenta o do Google uma vez.
                 val noSpeech = error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
                     error == SpeechRecognizer.ERROR_NO_MATCH
-                if (onDevice && !noSpeech) startDestination(language, false)
+                android.util.Log.i("UauGoVoz", "frase livre erro=$error carro=$usingCarMic")
+                if (usingCarMic && !noSpeech) startDestination(language, onDevice, phoneMic = true)
+                else if (onDevice && !noSpeech) startDestination(language, false, phoneMic)
                 else finishDestination(null)
             }
             override fun onBeginningOfSpeech() {}
@@ -378,7 +389,89 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            if (carMic != null && Build.VERSION.SDK_INT >= 33) {
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, carMic)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE,
+                    androidx.car.app.media.CarAudioRecord.AUDIO_CONTENT_SAMPLING_RATE)
+            }
         })
+        android.util.Log.i("UauGoVoz", "frase livre: microfone ${if (usingCarMic) "do carro" else "do celular"}")
+    }
+
+    // ---- Microfone do carro (Android Auto)
+
+    private var carRecord: androidx.car.app.media.CarAudioRecord? = null
+    @Volatile private var carMicOn = false
+    private var focusReq: android.media.AudioFocusRequest? = null
+
+    /**
+     * Abre o microfone do carro e devolve o lado de leitura de um "cano"
+     * por onde o áudio (PCM 16 bits, mono, 16 kHz) vai para o reconhecedor.
+     * null = sem carro, Android < 13, carro sem a API 5 ou falhou.
+     */
+    private fun openCarMic(): android.os.ParcelFileDescriptor? {
+        if (Build.VERSION.SDK_INT < 33) return null
+        val ctx = CarState.carContext ?: return null
+        if (!CarState.connected) return null
+        return try {
+            if (ctx.carAppApiLevel < 5) return null
+            val rec = androidx.car.app.media.CarAudioRecord.create(ctx)
+            val pipe = android.os.ParcelFileDescriptor.createPipe()
+            rec.startRecording()
+            carRecord = rec
+            carMicOn = true
+            val out = android.os.ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
+            Thread({
+                val buf = ByteArray(androidx.car.app.media.CarAudioRecord.AUDIO_CONTENT_BUFFER_SIZE)
+                try {
+                    while (carMicOn) {
+                        val n = rec.read(buf, 0, buf.size)
+                        if (n < 0) break
+                        if (n > 0) out.write(buf, 0, n)
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    runCatching { out.close() }
+                }
+            }, "uaugo-carmic").start()
+            pipe[0]
+        } catch (e: Exception) {
+            android.util.Log.w("UauGoVoz", "microfone do carro indisponível: ${e.message}")
+            stopCarMic()
+            null
+        }
+    }
+
+    private fun stopCarMic() {
+        carMicOn = false
+        val rec = carRecord ?: return
+        carRecord = null
+        runCatching { rec.stopRecording() }
+    }
+
+    /** Pede o áudio só para a fala (o Spotify pausa ou abaixa) e devolve depois. */
+    private fun carFocus(on: Boolean) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try {
+            if (on) {
+                if (focusReq != null) return
+                val req = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build())
+                    .setOnAudioFocusChangeListener { }
+                    .build()
+                focusReq = req
+                am.requestAudioFocus(req)
+            } else {
+                focusReq?.let { am.abandonAudioFocusRequest(it) }
+                focusReq = null
+            }
+        } catch (_: Exception) {}
     }
 
     private fun first(b: Bundle?): String? =
@@ -388,6 +481,8 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
     private fun finishDestination(text: String?) {
         dest?.destroy()
         dest = null
+        stopCarMic()
+        carFocus(false)
         if (destHelmet) {
             destHelmet = false
             main.post { helmetMic(false) }

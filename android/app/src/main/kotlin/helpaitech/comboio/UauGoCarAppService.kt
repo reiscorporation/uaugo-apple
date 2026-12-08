@@ -88,6 +88,7 @@ class UauGoSession : Session() {
         // Celular bloqueado e app fechado: liga o app sem tela para atender.
         UauGoEngine.ensureForCar(carContext)
         CarState.updateConnected(true)
+        CarState.carContext = carContext
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             // 08/12 (Ricardo): saindo do UauGo no carro o celular ficava
             // travado; a trava vale só com o UauGo na tela do carro.
@@ -96,6 +97,7 @@ class UauGoSession : Session() {
             override fun onDestroy(owner: LifecycleOwner) {
                 CarState.updateVisible(false)
                 CarState.updateConnected(false)
+                if (CarState.carContext === carContext) CarState.carContext = null
             }
         })
         handleNavigate(intent)
