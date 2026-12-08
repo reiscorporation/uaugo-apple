@@ -494,14 +494,17 @@ class CarOverlay(private val ctx: Context) {
         c.layoutParams = clp
         // 08/12 (Ricardo): minimapa como no celular deitado: canto de baixo
         // à ESQUERDA da tela (não no meio, ao lado dos cartões do Android Auto).
+        // Acima do cartão de chegada do Android Auto (ele fica embaixo à
+        // esquerda e cobria o minimapa; foto do Ricardo 08/12).
+        val miniBottom = bottomGap + maxOf(dp(96), (root.height * 0.21f).toInt())
         (expMini.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.gravity = Gravity.BOTTOM or Gravity.START
             lp.width = dp(160); lp.height = dp(110)
-            lp.setMargins(dp(10), 0, 0, bottomGap + dp(6))
+            lp.setMargins(dp(10), 0, 0, miniBottom)
             expMini.layoutParams = lp
         }
         (expMiniChip.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.setMargins(dp(10), 0, 0, bottomGap + dp(6))
+            lp.setMargins(dp(10), 0, 0, miniBottom)
             expMiniChip.layoutParams = lp
         }
         sideColumn?.let { sc ->
