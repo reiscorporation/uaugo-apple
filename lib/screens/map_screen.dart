@@ -451,7 +451,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   // Comboio: vista de cima (só a minha moto ou o grupo todo).
   // Solo: primeira pessoa, câmera inclinada atrás da moto, girando com ela.
   _MapView _view = _MapView.convoy;
-  bool _showAll = false; // no modo comboio: enquadrar o grupo todo
+  // 08/12: Comboio = sempre o grupo todo (o Solo mostra só o seu veículo).
+  final bool _showAll = true;
   bool _follow = true; // a câmera acompanha (desliga ao arrastar o mapa)
 
   /// 24/11: próximos passos minimizados (deitado). O mapa ocupa a largura
@@ -4377,20 +4378,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _map?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(lat, lng), 15));
   }
 
-  /// Botão de câmera: volta a acompanhar; no modo comboio, já acompanhando,
-  /// alterna entre "só o meu veículo" e "o grupo todo".
-  void _centerOnMe() {
-    if (!_follow) {
-      setState(() => _follow = true);
-    } else if (_view == _MapView.convoy) {
-      setState(() => _showAll = !_showAll);
-      _lastFit = DateTime.fromMillisecondsSinceEpoch(0);
-      _snack(_showAll ? tr('Mostrando o grupo todo') : tr('Mostrando {0}', [_myBike.style.noun]));
-    }
-    final p = _me;
-    if (p != null) _updateCamera(p, force: true);
-  }
-
   /// Recentralização automática (23/11): 5 s depois do último toque no mapa,
   /// a câmera volta sozinha para o veículo (mesmo zoom e sentido de antes),
   /// deslizando. Cada novo toque recomeça a contagem. Vale para mapa e 3D,
@@ -7173,20 +7160,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 12),
             ],
-            // Só no COMBOIO: alterna "grupo todo" / "só o meu veículo" (ou volta
-            // a acompanhar). No SOLO não fazia nada; lá quem volta é o
-            // "Recentralizar".
-            if (_view == _MapView.convoy)
-              FloatingActionButton(
-                heroTag: 'me',
-                onPressed: _centerOnMe,
-                tooltip: !_follow
-                    ? tr('Voltar a acompanhar')
-                    : (_showAll ? tr('Mostrar só {0}', [_myBike.style.noun]) : tr('Mostrar o grupo todo')),
-                child: Icon(!_follow
-                    ? Icons.my_location
-                    : (_showAll ? Icons.person_pin_circle : Icons.zoom_out_map)),
-              ),
+            // 08/12 (Ricardo): sem o botão "grupo todo / só o meu veículo":
+            // o Solo (1 pessoa) / Comboio (3 pessoas) já faz isso.
             if (_sim == null && _isExpedition) ...[
               const SizedBox(height: 16),
               // Pedidos ao grupo ("Preciso abastecer"...), acima do SOS.
