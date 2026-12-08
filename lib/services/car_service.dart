@@ -76,6 +76,9 @@ class CarService {
   String _routeSig = '';
   DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// A próxima [update] sai na hora (ex.: trocou Solo/Comboio no carro).
+  void updateNow() => _last = DateTime.fromMillisecondsSinceEpoch(0);
+
   void init() {
     if (_started) return;
     _started = true;
@@ -707,6 +710,7 @@ class CarService {
     String vehicle = '🏍️',
     bool convoy = false,
     bool onRoute = false,
+    bool watchGroup = false,
   }) {
     final now = DateTime.now();
     if (now.difference(_last) < const Duration(milliseconds: 900)) return;
@@ -734,6 +738,8 @@ class CarService {
       // 08/12 (Play): sem conta o carro esconde alerta e radar (nada de
       // "entre na conta no celular" dirigindo).
       'account': !AuthService.isAnonymous,
+      // Capitão, ferrolho ou líder: "Pilotos do grupo" no carro (08/12).
+      'watch': watchGroup,
       // Valem com ou sem rota (Só dirigir): contagem do radar, faixa amarela
       // de aviso e o ícone do veículo.
       if (alert != null) 'alert': alert,

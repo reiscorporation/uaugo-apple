@@ -220,4 +220,10 @@ const es6 = <String, String>{
   'Não ouvi. Digite o destino.': 'No te oí. Escribe el destino.',
   'Nenhuma parada para cancelar': 'No hay paradas para cancelar',
   'Cancelar qual parada?': '¿Cancelar cuál parada?',
+  'Nenhum outro piloto com localização ainda': 'Ningún otro piloto con ubicación todavía',
+  'Nenhum outro piloto na expedição': 'Ningún otro piloto en la expedición',
+  'Pilotos do grupo': 'Pilotos del grupo',
+  'fora do trajeto': 'fuera del trayecto',
+  'sem sinal': 'sin señal',
+  '{0} ainda sem localização': '{0} aún sin ubicación',
 };

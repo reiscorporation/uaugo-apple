@@ -40,6 +40,8 @@ object CarState {
     @Volatile var members: List<Member> = emptyList()
     /** Visão COMBOIO (todos do grupo na tela) ou SOLO (segue o piloto). */
     @Volatile var convoyView = false
+    /** Capitão, ferrolho ou líder: "Pilotos do grupo" nos pedidos (08/12). */
+    @Volatile var watchGroup = false
 
     data class Hazard(val id: String, val lat: Double, val lng: Double,
                       val emoji: String, val label: String, val mine: Boolean)
@@ -280,6 +282,7 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                         CarState.onRoute = a["onRoute"] == true
                         (a["ev"] as? Boolean)?.let { CarState.ev = it }
                         (a["account"] as? Boolean)?.let { CarState.account = it }
+                        (a["watch"] as? Boolean)?.let { CarState.watchGroup = it }
                         (a["cfg"] as? List<*>)?.let { l ->
                             CarState.cfg = l.mapNotNull { sec ->
                                 val m = sec as? Map<*, *> ?: return@mapNotNull null

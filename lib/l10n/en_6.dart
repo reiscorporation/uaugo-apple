@@ -220,4 +220,10 @@ const en6 = <String, String>{
   'Não ouvi. Digite o destino.': 'I did not hear you. Type the destination.',
   'Nenhuma parada para cancelar': 'No stop to cancel',
   'Cancelar qual parada?': 'Cancel which stop?',
+  'Nenhum outro piloto com localização ainda': 'No other rider with a location yet',
+  'Nenhum outro piloto na expedição': 'No other rider in the expedition',
+  'Pilotos do grupo': 'Group riders',
+  'fora do trajeto': 'off the route',
+  'sem sinal': 'no signal',
+  '{0} ainda sem localização': '{0} has no location yet',
 };

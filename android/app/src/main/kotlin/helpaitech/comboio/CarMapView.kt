@@ -335,8 +335,9 @@ class CarMapView(private val context: Context) {
                 inside
             }
         }
-        set3d(on)
-        overlay?.hud3d = on
+        // 08/12: visão Comboio (você e os colegas, de cima) é no 2D.
+        set3d(on && !(CarState.convoyView && CarState.groupOn))
+        overlay?.hud3d = on && !(CarState.convoyView && CarState.groupOn)
     }
     private var meIcon = ""
     private var visible: Rect? = null

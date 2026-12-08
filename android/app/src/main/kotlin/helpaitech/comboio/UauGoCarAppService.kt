@@ -1414,6 +1414,17 @@ class GroupRequestScreen(ctx: CarContext) : Screen(ctx) {
             Triple("behind", "🐢", tx("Wait, I fell behind", "Esperem, fiquei para trás")),
         )
         val list = ItemList.Builder()
+        // 08/12 (Ricardo): opções do capitão no carro: os pilotos do grupo
+        // (quem saiu do trajeto primeiro) e traçar rota até um deles.
+        if (CarState.watchGroup) {
+            list.addItem(Row.Builder()
+                .setTitle("👥  " + tx("Group riders", "Pilotos do grupo", "Pilotos del grupo"))
+                .setOnClickListener {
+                    screenManager.pop()
+                    CarState.actionSink?.invoke("pilots")
+                }
+                .build())
+        }
         for ((code, emoji, label) in kinds) {
             list.addItem(Row.Builder()
                 .setTitle("$emoji  $label")

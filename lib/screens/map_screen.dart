@@ -3947,6 +3947,20 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Pilotos mostrados no carro ("Pilotos do grupo"): o toque vem pelo número.
+  List<Member> _carPilots = const [];
+
+  List<Member> _carPilotList() {
+    int rank(Member m) => _memberOffRoute(m) ? 0 : (m.isStale ? 2 : 1);
+    return [
+      for (final m in _members)
+        if (m.uid != widget.uid) m
+    ]..sort((a, b) {
+        final r = rank(a).compareTo(rank(b));
+        return r != 0 ? r : a.name.compareTo(b.name);
+      });
+  }
+
   /// Abre o roteiro da expedição.
   Future<void> _openPlan() async {
     final start = await Navigator.of(context).push<bool>(MaterialPageRoute(
@@ -8590,6 +8604,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (onRoute) CarService.instance.routeAt(snapAlong ?? pr!.along);
     CarService.instance.update(
       convoy: _isExpedition && _view == _MapView.convoy,
+      watchGroup: _watchesGroup,
       lat: at?.lat ?? shown?.lat ?? p.latitude,
       lng: at?.lng ?? shown?.lng ?? p.longitude,
       // Parado, o road snapping mantém o último sentido (não volta ao norte).
@@ -8936,6 +8951,69 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       case 'toggleview':
         // Botão SOLO/COMBOIO do carro: troca a visão (vale no celular também).
         await _toggleView();
+        // 08/12 (Ricardo): o carro só mudava na próxima leitura do GPS (e
+        // no 3D nada mudava). Agora troca na hora; o Comboio sai do 3D.
+        if (_view == _MapView.convoy &&
+            !_members.any((m) => m.uid != widget.uid && m.hasLocation)) {
+          CarService.instance.toast(tr('Nenhum outro piloto com localização ainda'));
+        }
+        CarService.instance.updateNow();
+        final pv = _me;
+        if (pv != null) _sendToCar(pv);
+      case 'pilots':
+        // Capitão, ferrolho ou líder no carro: os pilotos do grupo, quem
+        // saiu do trajeto primeiro (como a grade do celular).
+        final l = _carPilotList();
+        if (l.isEmpty) {
+          CarService.instance.toast(tr('Nenhum outro piloto na expedição'));
+          return;
+        }
+        _carPilots = l;
+        final me = _me;
+        CarService.instance.found(tr('Pilotos do grupo'), [
+          for (final m in l)
+            (
+              name: '${_memberOffRoute(m) ? '⚠️ ' : ''}${m.name}',
+              info: [
+                if (_memberOffRoute(m)) tr('fora do trajeto'),
+                if (m.isStale) tr('sem sinal')
+                else if (m.hasLocation) '${(m.speed * 3.6).round()} km/h',
+                if (me != null && m.hasLocation)
+                  formatDistance(Geolocator.distanceBetween(
+                          me.latitude, me.longitude, m.lat!, m.lng!)
+                      .round()),
+              ].join(' · '),
+            ),
+        ], pick: 'pilot');
+      case final x when x.startsWith('pilot:'):
+        final i = int.tryParse(x.substring(6)) ?? -1;
+        if (i < 0 || i >= _carPilots.length) return;
+        final m = _carPilots[i];
+        if (!m.hasLocation) {
+          CarService.instance.toast(tr('{0} ainda sem localização', [m.name]));
+          return;
+        }
+        CarService.instance.ask(
+          tr('Traçar rota até {0}?', [m.name]),
+          m.isStale
+              ? tr('Sem sinal agora: a rota vai até a última posição recebida.')
+              : tr('A rota vai até a posição atual do piloto.'),
+          yes: 'pilotgo:${m.uid}',
+          no: 'pilotno',
+          yesLabel: tr('Traçar rota'),
+          noLabel: tr('Cancelar'),
+        );
+      case 'pilotno':
+        break;
+      case final x when x.startsWith('pilotgo:'):
+        final uid = x.substring(8);
+        final m = _members.where((e) => e.uid == uid).firstOrNull;
+        if (m == null || !m.hasLocation || !_watchesGroup) return;
+        if (_isCaptain) {
+          await _navigate(m.lat!, m.lng!);
+        } else {
+          await _goHelp(m.name, m.lat!, m.lng!, uid: m.uid);
+        }
       case 'bannertap':
         // Tocou na faixa amarela no carro: mesmas opções do celular.
         final tap = _radarBanner?.onTap;
