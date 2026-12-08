@@ -53,6 +53,11 @@ final class CarBridgeIOS {
   /// 08/12: desenho de cada colega (o mesmo do mapa do celular: foto, ou
   /// carro/moto na cor salva, com o nome), por nome.
   private(set) var memberIcons: [String: UIImage] = [:]
+  /// 08/12: casa, trabalho, locais salvos e recentes (como no Android Auto).
+  private(set) var destinations: [(name: String, lat: Double, lng: Double)] = []
+  /// 08/12: contato de emergência (SOS por mensagem / ligar).
+  private(set) var emergencyName: String?
+  private(set) var emergencyPhone: String?
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     let ch = FlutterMethodChannel(name: "uaugo/car", binaryMessenger: messenger)
@@ -146,6 +151,18 @@ final class CarBridgeIOS {
       }
       members = out
       carPlay?.refreshMini()
+      result(nil)
+    case "destinations":
+      destinations = (call.arguments as? [[String: Any]] ?? []).compactMap { m in
+        guard let n = m["n"] as? String, let la = (m["la"] as? NSNumber)?.doubleValue,
+              let lo = (m["lo"] as? NSNumber)?.doubleValue else { return nil }
+        return (n, la, lo)
+      }
+      result(nil)
+    case "emergency":
+      let m = call.arguments as? [String: Any]
+      emergencyName = m?["name"] as? String
+      emergencyPhone = m?["phone"] as? String
       result(nil)
     case "memberIcons":
       var icons: [String: UIImage] = [:]
@@ -456,7 +473,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // 03/12 (foto): com 4 botões a coluna subia até o painel do próprio
     // CarPlay e ficava por baixo dele; o zoom foi para o menu "mais".
     _ = (zoomIn, zoomOut)
-    mapTemplate.mapButtons = [view3d, more]
+    // 08/12 (Ricardo): arrastar com o dedo não chega ao app nesta tela;
+    // "Mover o mapa" direto no mapa (antes só no menu "…").
+    let move = CPMapButton { [weak self] _ in self?.startPanning() }
+    move.image = Self.badge("hand.draw")
+    mapTemplate.mapButtons = in3d ? [view3d, more] : [view3d, move, more]
   }
 
   /// Botão redondo nas cores do UauGo (marinho #0F1B2D com desenho branco,
@@ -821,8 +842,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let live = CPListItem(text: tx("🆘 Send SOS (live location)", "🆘 Enviar SOS (localização ao vivo)",
                                    "🆘 Enviar SOS (ubicación en vivo)"), detailText: nil)
     live.handler = { [weak self] _, done in
+      // O app abre a mensagem pronta para o contato (e avisa no carro).
       CarBridgeIOS.shared.action("soslive")
-      self?.toast(self?.tx("Live location on", "Localização ao vivo ligada", "Ubicación en vivo activada") ?? "")
       self?.backToMap()
       done()
     }
@@ -834,8 +855,23 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       }
       return it
     }
+    // 08/12 (Ricardo): como o SOS do celular, mensagem pronta para o contato
+    // de emergência (abre no celular) e ligar para ele pelo carro.
+    var mine: [CPListItem] = [live]
+    let b = CarBridgeIOS.shared
+    if let ph = b.emergencyPhone, !ph.isEmpty {
+      let who = (b.emergencyName ?? "").isEmpty ? tx("emergency contact", "contato de emergência", "contacto de emergencia")
+        : b.emergencyName!
+      let callIt = CPListItem(text: "📞 \(tx("Call", "Ligar para", "Llamar a")) \(who)", detailText: nil)
+      callIt.handler = { _, done in
+        let digits = ph.filter { $0.isNumber }
+        if let u = URL(string: "tel:\(digits)") { UIApplication.shared.open(u) }
+        done()
+      }
+      mine.append(callIt)
+    }
     let list = CPListTemplate(title: tx("Emergency", "Emergência", "Emergencia"), sections: [
-      CPListSection(items: [live]),
+      CPListSection(items: mine),
       CPListSection(items: [call("192", "Ambulance", "SAMU"), call("193", "Fire dept.", "Bombeiros"),
                             call("190", "Police", "Polícia"), call("191", "Highway police", "PRF")]),
     ])
@@ -874,9 +910,52 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       self?.showDestinationSearch()
       done()
     }
-    let list = CPListTemplate(title: tx("Stop on the way", "Parada no caminho", "Parada en el camino"),
-                              sections: [CPListSection(items: [dest]), CPListSection(items: items)])
+    // 08/12 (Ricardo): casa, trabalho e locais salvos (como no Android Auto).
+    let saved: [CPListItem] = CarBridgeIOS.shared.destinations.prefix(6).map { d in
+      let it = CPListItem(text: "⭐ \(d.name)", detailText: nil)
+      it.handler = { [weak self] _, done in
+        CarBridgeIOS.shared.action("hazard:voicecancel")
+        self?.goSaved(d.name, d.lat, d.lng)
+        done()
+      }
+      return it
+    }
+    var sections = [CPListSection(items: [dest])]
+    if !saved.isEmpty {
+      sections.append(CPListSection(items: saved, header: tx("Saved places", "Locais salvos", "Lugares guardados"),
+                                    sectionIndexTitle: nil))
+    }
+    sections.append(CPListSection(items: items))
+    let list = CPListTemplate(title: tx("Search", "Pesquisa", "Búsqueda"), sections: sections)
     ic?.pushTemplate(list, animated: true, completion: nil)
+  }
+
+  /// Local salvo: navegando, pergunta se é parada no caminho ou destino novo.
+  private func goSaved(_ name: String, _ lat: Double, _ lng: Double) {
+    let q = name.replacingOccurrences(of: "(", with: " ").replacingOccurrences(of: ")", with: " ")
+    let geo = "geo:\(lat),\(lng)?q=" + (q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
+    func go() {
+      CarBridgeIOS.shared.action("navigate:\(geo)")
+      toast(tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…"))
+      backToMap()
+    }
+    guard session != nil else { go(); return }
+    let stop = CPAlertAction(title: tx("Stop on the way", "Parada no caminho", "Parada en el camino"), style: .default) {
+      [weak self] _ in
+      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      CarBridgeIOS.shared.action("stopat:\(lat),\(lng)|\(name)")
+      self?.backToMap()
+    }
+    let newDest = CPAlertAction(title: tx("New destination", "Novo destino", "Nuevo destino"), style: .default) {
+      [weak self] _ in
+      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      go()
+    }
+    let cancel = CPAlertAction(title: tx("Cancel", "Cancelar", "Cancelar"), style: .cancel) {
+      [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: nil)
+    }
+    ic?.presentTemplate(CPAlertTemplate(titleVariants: [name], actions: [stop, newDest, cancel]),
+                        animated: true, completion: nil)
   }
 
   /// Busca de destino no teclado do CarPlay: o app (Dart) procura, igual à
@@ -1252,7 +1331,12 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
                members: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)],
                me: CLLocationCoordinate2D?) {
     guard isViewLoaded else { return }
-    miniView.isHidden = !on
+    if miniView.isHidden == on {
+      miniView.isHidden = !on
+      // 08/12 (foto): o minimapa cobria a rota e o veículo; o mapa abre
+      // espaço para ele à esquerda.
+      applyPadding()
+    }
     guard on else { return }
     miniView.update(route: route, members: members, me: me)
   }
@@ -1435,7 +1519,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // 60% da largura da tela, abaixo do cartão.
     let w = view.bounds.width
     let right: CGFloat = 66 // botões do CarPlay
-    let left = max(0, 2 * w * 0.6 - w + right)
+    var left = max(0, 2 * w * 0.6 - w + right)
+    if !miniView.isHidden { left = max(left, 170) }
     map.contentInset = UIEdgeInsets(top: s.top + extra, left: left, bottom: s.bottom, right: right)
     placeMe()
   }
@@ -1715,6 +1800,13 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
 
   func zoom(by d: Float) {
     zoomOffset = min(3, max(-4, zoomOffset + d))
+    // 08/12 (Ricardo: o +/− não fazia nada): sem posição do veículo ou com o
+    // mapa arrastado, a câmera não segue o veículo; aproxima/afasta direto.
+    guard let map = map else { return }
+    if panning || lastPos == nil {
+      map.setZoomLevel(map.zoomLevel + Double(d), animated: true)
+      return
+    }
     move()
   }
 

@@ -233,4 +233,5 @@ const es6 = <String, String>{
   'Não foi possível iniciar a rota agora. Tente de novo em instantes.': 'No se pudo iniciar la ruta ahora. Inténtalo de nuevo en un momento.',
   'Certo! Anotado.': '¡Listo! Anotado.',
   'Não foi possível enviar agora. Tente de novo mais tarde.': 'No se pudo enviar ahora. Inténtalo más tarde.',
+  'SOS pronto no celular: toque em Enviar.': 'SOS listo en el celular: toca Enviar.',
 };

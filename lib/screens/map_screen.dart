@@ -2464,7 +2464,20 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       var sent = false;
       // Fala na hora (mesmo sem internet o alerta fica na fila).
       _voice.alert(tr('Alerta de {0} enviado. Obrigado por avisar a comunidade!', [t.spoken]));
-      _hazardSvc.report(t, p.latitude, p.longitude, widget.uid,
+      // 08/12 (Ricardo, CarPlay): o alerta ia longe da rota (GPS do celular
+      // impreciso parado/dentro do carro). Com rota e a até 80 m dela, vai
+      // para o ponto da rota mais perto.
+      var hLat = p.latitude, hLng = p.longitude;
+      final hw = _walker;
+      if (hw != null && (_navigating || _isExpedition)) {
+        final hp = hw.project(hLat, hLng, heading: _bearing);
+        if (hp.offset.isFinite && hp.offset < 80) {
+          final q = hw.at(hp.along);
+          hLat = q.lat;
+          hLng = q.lng;
+        }
+      }
+      _hazardSvc.report(t, hLat, hLng, widget.uid,
           heading: _reportHeading).then((_) {
         sent = true;
         debugPrint('Alerta gravado: ${t.name}');
@@ -3196,6 +3209,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // Parado (saída demorada, estacionamento, GPS solto dentro de casa):
         // não recalcula a cada leitura; só conta fora da rota andando.
         if (_speedMs < 2) return;
+        // 08/12 (Ricardo, parado em casa): o GPS solto "anda" sozinho e
+        // recalculava sem parar. Com GPS impreciso só conta andando de verdade.
+        if (p.accuracy > 35 && _speedMs < 6) return;
         _offRouteCount++;
         if (_offRouteCount >= 2 && _helpTarget != null) {
           // Indo até um colega: refaz a rota dele, nunca a do grupo.
@@ -8990,8 +9006,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       case 'soslive' when _sim != null:
         CarService.instance.toast(tr('Na simulação nada é enviado.'));
       case 'soslive':
-        _sosMessage();
-        CarService.instance.toast(tr('Localização em tempo real ligada'));
+        // 08/12 (Ricardo): como o SOS do celular: abre a mensagem pronta para
+        // o contato de emergência (com a localização em tempo real).
+        if (_sosToContact()) {
+          CarService.instance.toast(tr('SOS pronto no celular: toque em Enviar.'));
+        } else {
+          _sosMessage();
+          CarService.instance.toast(tr('Localização em tempo real ligada'));
+        }
       case 'sos':
         await _sendSos();
         CarService.instance.toast(tr('SOS enviado aos pilotos'));
