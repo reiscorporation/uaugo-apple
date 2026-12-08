@@ -140,17 +140,24 @@ class RouteEngineService {
         if (avoid.isNotEmpty) 'exclude_polygons': avoidPolygons(avoid, areaSide),
         if (alternatives && points.length == 2) 'alternates': 2,
       };
-      Future<http.Response> send() => http
-          .post(Uri.parse('$url/route'),
+      // 08/12: /rota = escolha por pontuação no servidor (até 1,5 min a
+      // mais por avenida melhor, menos semáforos e risco; risco vira custo,
+      // não proibição; faixas por manobra). Se falhar, o /route de antes.
+      Future<http.Response> send([String path = 'rota']) => http
+          .post(Uri.parse('$url/$path'),
               headers: {'Content-Type': 'application/json', ..._auth},
               body: jsonEncode(body))
           .timeout(const Duration(seconds: 20));
       http.Response res;
       try {
         res = await send();
+        if (res.statusCode != 200 && res.statusCode != 400) {
+          debugPrint('Motor: /rota ${res.statusCode}, usando /route');
+          res = await send('route');
+        }
       } catch (e) {
-        debugPrint('Motor: rede falhou ($e), tentando de novo');
-        res = await send();
+        debugPrint('Motor: /rota falhou ($e), usando /route');
+        res = await send('route');
       }
       if (res.statusCode != 200) {
         debugPrint('Motor: rota ${res.statusCode}');
@@ -315,7 +322,8 @@ class RouteEngineService {
         if (li > 0 && type >= 1 && type <= 3) continue;
         final text = roundaboutText((m['instruction'] as String? ?? '').trim());
         if (text.isEmpty) continue;
-        ls.add(NavStep(at.latitude, at.longitude, text, _maneuver(type)));
+        ls.add(NavStep(at.latitude, at.longitude, text, _maneuver(type),
+            lane: laneOf(m['lanes'] as List?)));
       }
       steps.add(ls);
       path.addAll(path.isEmpty ? shape : shape.skip(1));
@@ -328,6 +336,22 @@ class RouteEngineService {
     final hasToll = (trip['summary'] as Map?)?['has_toll'] == true;
     return RouteResult(encodePolyline(simplifyPolyline(path, routeToleranceM)), legs, steps, 0,
         hasToll, summary);
+  }
+
+  /// Faixas da manobra (vindas do /rota) -> 'esquerda', 'direita:2', 'meio'
+  /// ou '' (todas servem / sem dado).
+  static String laneOf(List? lanes) {
+    if (lanes == null || lanes.length < 2) return '';
+    final ok = [
+      for (final (i, l) in lanes.indexed)
+        if (l is Map && l['valida'] == true) i
+    ];
+    if (ok.isEmpty || ok.length == lanes.length) return '';
+    final n = ok.length;
+    final count = n > 1 ? ':$n' : '';
+    if (ok.first == 0) return 'esquerda$count';
+    if (ok.last == lanes.length - 1) return 'direita$count';
+    return 'meio';
   }
 
   /// O motor manda a entrada de rotatória em inglês mesmo no pedido em português.

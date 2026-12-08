@@ -24,18 +24,50 @@ class NavStep {
   final double lng;
   final String text; // "Vire à direita na Rodovia SC 390"
   final String maneuver; // "turn-right", "roundabout-left"... ("" = seguir)
-  const NavStep(this.lat, this.lng, this.text, this.maneuver);
+  /// Faixa a usar antes da manobra, das faixas do mapa (motor próprio):
+  /// 'esquerda', 'direita', 'meio', 'esquerda:2' (2 faixas da esquerda)...
+  /// Vazio = o mapa não tem faixas aqui (usa o lado da manobra).
+  final String lane;
+  const NavStep(this.lat, this.lng, this.text, this.maneuver, {this.lane = ''});
 
   /// Formato salvo no Firestore junto com a parada (chaves curtas).
-  Map<String, dynamic> toMap() =>
-      {'la': lat, 'lo': lng, 't': text, if (maneuver.isNotEmpty) 'm': maneuver};
+  Map<String, dynamic> toMap() => {
+        'la': lat, 'lo': lng, 't': text,
+        if (maneuver.isNotEmpty) 'm': maneuver,
+        if (lane.isNotEmpty) 'f': lane,
+      };
+
+  /// 08/12 (regra do Ricardo): sempre orientar a faixa que dá preferência
+  /// para virar ou convergir. Das faixas do mapa; sem elas, pelo lado da
+  /// manobra. null = seguir reto / rotatória (não fala faixa).
+  String? get laneHint {
+    final parts = lane.split(':');
+    var side = parts[0];
+    final n = parts.length > 1 ? int.tryParse(parts[1]) ?? 1 : 1;
+    if (side.isEmpty) {
+      if (RegExp(r'(turn|uturn|keep|ramp)-(sharp-|slight-)?left|^merge-left').hasMatch(maneuver)) {
+        side = 'esquerda';
+      } else if (RegExp(r'(turn|uturn|keep|ramp)-(sharp-|slight-)?right|^merge-right').hasMatch(maneuver)) {
+        side = 'direita';
+      } else {
+        return null;
+      }
+    }
+    return switch (side) {
+      'esquerda' => n > 1 ? tr('fique nas {0} faixas da esquerda', ['$n']) : tr('fique na faixa da esquerda'),
+      'direita' => n > 1 ? tr('fique nas {0} faixas da direita', ['$n']) : tr('fique na faixa da direita'),
+      'meio' => tr('fique na faixa do meio'),
+      _ => null,
+    };
+  }
 
   /// Lê uma manobra salva; null se faltar algum campo.
   static NavStep? fromMap(dynamic m) {
     if (m is! Map) return null;
     final la = m['la'], lo = m['lo'], t = m['t'];
     if (la is! num || lo is! num || t is! String) return null;
-    return NavStep(la.toDouble(), lo.toDouble(), t, (m['m'] ?? '') as String);
+    return NavStep(la.toDouble(), lo.toDouble(), t, (m['m'] ?? '') as String,
+        lane: (m['f'] ?? '') as String);
   }
 
   /// "Continue para Rua X" é só troca de nome da rua: não precisa falar.
@@ -338,6 +370,15 @@ class TurnByTurn {
   final bool Function(double lat, double lng)? signalAt;
 
   /// Frase da manobra (com "no semáforo", quando há um na esquina).
+  /// Aviso de longe + faixa: "Em 500 metros, vire à esquerda na Rua X.
+  /// Fique na faixa da esquerda."
+  String _withLane(String t, NavStep s) {
+    final h = s.laneHint;
+    if (h == null) return t;
+    final base = t.trimRight().replaceAll(RegExp(r'[.]$'), '');
+    return '$base. ${h[0].toUpperCase()}${h.substring(1)}.';
+  }
+
   String _say(NavStep s) => s.isTurn && (signalAt?.call(s.lat, s.lng) ?? false)
       ? tr('No semáforo, {0}', [_lowerFirst(s.text)])
       : s.text;
@@ -489,7 +530,7 @@ class TurnByTurn {
     // falas da mesma saída.)
     if (!_farDone.contains(j) && d <= farAt && d > nearAt) {
       _farDone.add(j);
-      return tr('Em {0}, {1}', [spokenDistance(d), _lowerFirst(_say(s))]);
+      return _withLane(tr('Em {0}, {1}', [spokenDistance(d), _lowerFirst(_say(s))]), s);
     }
     return null;
   }
@@ -532,7 +573,7 @@ class TurnByTurn {
       }
       if (!_farSaid && d <= farAt && d > nearAt) {
         _farSaid = true;
-        return tr('Em {0}, {1}', [spokenDistance(d), _lowerFirst(_say(s))]);
+        return _withLane(tr('Em {0}, {1}', [spokenDistance(d), _lowerFirst(_say(s))]), s);
       }
       return null;
     }

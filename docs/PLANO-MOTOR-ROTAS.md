@@ -75,3 +75,14 @@ bom, o motor vira o padrão (rota, tempo e voz), o que também tira o app das re
 Aprovada = km até +5% (ou +2 km), tempo ±10% e não cruza mais áreas de risco que a alternativa mais segura do Google.
 Termos do Google: resultados do Google na régua ficam no máximo 30 dias (cache e relatórios .md apagados sozinhos);
 o `.json` guarda só números do motor. Uso interno. O antigo `E:/UauGo-motor/google_cache.json` (02/11) vence em 02/12.
+
+## 08/12/2026 — Escolha por pontuação (/rota) e faixas
+
+Regras do Ricardo, no serviço `motor-escolha` da VPS (fonte: vps-helpaitech/motor/escolha; protótipo e régua em E:/UauGo-motor/escolha.py, `ESCOLHA=1 python regua.py`):
+- **Mais rápida:** candidatas = rota + 2 alternativas, variante "avenidas" (maneuver_penalty 30), variante sem risco e até 3 desvios só das áreas que a rota cruza. Entram as que ficam até 90 s acima da mais rápida (as que desviam de risco: até 8 min / 25%). Ganha a de menor custo extra: 15 s por semáforo (exceto vias em onda_verde.json), 20 s por km fora de avenida principal, 120 s por área de risco, 4 s por manobra e 0,5 s por segundo a mais.
+- **Mais curta:** shortest; cada área de risco vale 250 m a mais; só troca por outra até 300 m / 3% mais longa se ganhar 3 min.
+- **Risco vira custo**, não proibição (o /route antigo fica de reserva no app).
+- **Tempo:** +6 s por semáforo (régua: 69 → 76 de 141 dentro de ±10%).
+- **Conversões:** valem as proibições do mapa e as nossas (restricoes.osc). Avenidas com canteiro são duas pistas, então o retorno e a volta no quarteirão já entram no caminho.
+- **Faixas:** o /rota põe `lanes` na manobra quando o mapa tem faixas (dado raro no Brasil). O app fala "Fique na faixa da ..." no aviso de longe; sem o dado, usa o lado da manobra.
+- **Régua:** 56 → 63/141 aprovadas. SP: km +19% → −0,4%, riscos 46 → 205 (o Google cruza 141). Trechos de risco: 11 → 30 áreas (Google 58), km +37% → +21%. BH: km +18% → +7,5%.

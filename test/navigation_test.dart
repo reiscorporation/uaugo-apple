@@ -1,5 +1,6 @@
 import 'package:comboio/logic/navigation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:comboio/services/route_engine_service.dart';
 
 void main() {
   group('limpeza das instruções do Google', () {
@@ -93,7 +94,7 @@ void main() {
           signalAt: (lat, lng) => (lat - -28.020).abs() < 0.0003);
       final said = drive(nav, -28.000, -28.045);
       expect(said, contains('No semáforo, vire à direita'));
-      expect(said, contains(matches(RegExp(r'^Em .+, no semáforo, vire à direita na SC 390$'))));
+      expect(said, contains(matches(RegExp(r'^Em .+, no semáforo, vire à direita na SC 390\. Fique na faixa da direita\.$'))));
       // Sem semáforo na outra esquina; a saída ("Siga...") nunca ganha o aviso.
       expect(said, contains('Vire à esquerda'));
       expect(said.first, 'Siga na direção sul na BR 101');
@@ -192,7 +193,7 @@ void main() {
     test('pela rota: distância falada é a da estrada', () {
       const ss = [NavStep(-28.0, -49.0, 'Vire à direita na SC 390', 'turn-right')];
       final nav = TurnByTurn(ss)..attachRoute((_, __) => 5000);
-      expect(nav.updateAlong(4200, 20), 'Em 800 metros, vire à direita na SC 390');
+      expect(nav.updateAlong(4200, 20), 'Em 800 metros, vire à direita na SC 390. Fique na faixa da direita.');
       expect(nav.routeDistanceTo(0, 4200), 800);
     });
 
@@ -223,5 +224,24 @@ void main() {
     expect(spokenRomanNumerals('Rua CIC Norte'), 'Rua CIC Norte');
     expect(cleanInstruction('Vire à <b>esquerda</b> na <b>Av. Leão XIII</b>'),
         'Vire à esquerda na Avenida Leão Treze');
+  });
+
+  group('faixa antes da manobra (08/12)', () {
+    test('faixas do mapa viram a dica certa', () {
+      Map v(bool ok) => {'valida': ok};
+      expect(RouteEngineService.laneOf([v(true), v(false), v(false)]), 'esquerda');
+      expect(RouteEngineService.laneOf([v(false), v(true), v(true)]), 'direita:2');
+      expect(RouteEngineService.laneOf([v(false), v(true), v(false)]), 'meio');
+      expect(RouteEngineService.laneOf([v(true), v(true)]), '');
+      expect(RouteEngineService.laneOf(null), '');
+    });
+    test('sem faixas no mapa, usa o lado da manobra; reto não fala faixa', () {
+      expect(const NavStep(0, 0, 'Vire', 'turn-left').laneHint, 'fique na faixa da esquerda');
+      expect(const NavStep(0, 0, 'Retorno', 'uturn-right').laneHint, 'fique na faixa da direita');
+      expect(const NavStep(0, 0, 'Saída', 'ramp-right').laneHint, 'fique na faixa da direita');
+      expect(const NavStep(0, 0, 'Siga', '').laneHint, isNull);
+      expect(const NavStep(0, 0, 'Vire', 'turn-left', lane: 'direita:2').laneHint,
+          'fique nas 2 faixas da direita');
+    });
   });
 }
