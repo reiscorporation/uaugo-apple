@@ -86,3 +86,4 @@ Regras do Ricardo, no serviço `motor-escolha` da VPS (fonte: vps-helpaitech/mot
 - **Conversões:** valem as proibições do mapa e as nossas (restricoes.osc). Avenidas com canteiro são duas pistas, então o retorno e a volta no quarteirão já entram no caminho.
 - **Faixas:** o /rota põe `lanes` na manobra quando o mapa tem faixas (dado raro no Brasil). O app fala "Fique na faixa da ..." no aviso de longe; sem o dado, usa o lado da manobra.
 - **Régua:** 56 → 63/141 aprovadas. SP: km +19% → −0,4%, riscos 46 → 205 (o Google cruza 141). Trechos de risco: 11 → 30 áreas (Google 58), km +37% → +21%. BH: km +18% → +7,5%.
+- **08/12, risco em SP:** peso de risco 120 → 180 s por área, folga das rotas que desviam do risco até 9 min / 30%, 5 rodadas de desvio pontual. SP: 205 → 153 áreas (Google 141), km +2,9% e tempo +7% contra o Google. Estrada: 16 → 17 aprovadas. Resposta do /rota até 1,1 s nas viagens pesadas de SP. Com peso 240 o ganho é mínimo (134 × 136 no teste só de SP).
