@@ -68,6 +68,10 @@ class CarService {
   final _actions = StreamController<String>.broadcast();
   Stream<String> get actions => _actions.stream;
 
+  /// 08/12: o UauGo está aparecendo na tela do carro (Android Auto). A
+  /// trava do celular vale só assim; conectado com outro app na tela, solta.
+  final onCarScreen = ValueNotifier<bool>(false);
+
   bool _started = false;
   String _routeSig = '';
   DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
@@ -109,6 +113,8 @@ class CarService {
           _handleWithoutMap(a);
         }
       }
+      // 08/12: o UauGo aparecendo na tela do carro (a trava do celular).
+      if (c.method == 'visible') onCarScreen.value = c.arguments == true;
       if (c.method == 'connected') {
         // Carro (re)conectado: manda a rota e os pins de novo (a tela do
         // carro pode ter sido recriada e ficava sem o trajeto).
@@ -129,6 +135,8 @@ class CarService {
     },
         onError: (_) {});
     connected.addListener(_onConnected);
+    _ch.invokeMethod<bool>('visible').then((v) => onCarScreen.value = v == true,
+        onError: (_) {});
     // Segurança (23/11): com a trava na tela, confere a cada 5 s se o carro
     // ainda está conectado (se o aviso de desconexão se perder, a tela do
     // celular volta sozinha).
@@ -137,6 +145,8 @@ class CarService {
       _ch.invokeMethod<bool>('connected').then((v) {
         if (v != true && connected.value) connected.value = false;
       }, onError: (_) {});
+      _ch.invokeMethod<bool>('visible').then((v) => onCarScreen.value = v == true,
+          onError: (_) {});
     });
     SavedPlacesService.instance.places.addListener(sendDestinations);
   }

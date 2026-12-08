@@ -89,7 +89,14 @@ class UauGoSession : Session() {
         UauGoEngine.ensureForCar(carContext)
         CarState.updateConnected(true)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onDestroy(owner: LifecycleOwner) = CarState.updateConnected(false)
+            // 08/12 (Ricardo): saindo do UauGo no carro o celular ficava
+            // travado; a trava vale só com o UauGo na tela do carro.
+            override fun onStart(owner: LifecycleOwner) = CarState.updateVisible(true)
+            override fun onStop(owner: LifecycleOwner) = CarState.updateVisible(false)
+            override fun onDestroy(owner: LifecycleOwner) {
+                CarState.updateVisible(false)
+                CarState.updateConnected(false)
+            }
         })
         handleNavigate(intent)
         return NavScreen(carContext)

@@ -235,15 +235,21 @@ class ComboioApp extends StatelessWidget {
       // Android Auto conectado: o celular não oferece nada para tocar
       // (exigência da Play, "Visual info on phone", 11/11). Tudo segue
       // rodando por baixo e a navegação continua na tela do carro.
-      builder: (ctx, child) => ValueListenableBuilder<bool>(
-        valueListenable: CarService.instance.connected,
-        builder: (_, car, __) => Stack(children: [
+      builder: (ctx, child) => ListenableBuilder(
+        // 08/12: trava só com o UauGo aparecendo na tela do carro.
+        listenable: Listenable.merge(
+            [CarService.instance.connected, CarService.instance.onCarScreen]),
+        builder: (_, __) {
+          final car = CarService.instance.connected.value &&
+              CarService.instance.onCarScreen.value;
+          return Stack(children: [
           if (child != null) child,
           // Só no Android Auto (regra da Play). No CarPlay o celular segue
           // livre: é por ele que se escolhe o destino (24/11).
           if (car && defaultTargetPlatform == TargetPlatform.android)
             const Positioned.fill(child: _CarLock()),
-        ]),
+        ]);
+        },
       ),
     ));
   }

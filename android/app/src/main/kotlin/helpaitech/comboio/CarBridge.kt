@@ -225,6 +225,16 @@ object CarState {
     // "UauGo está na tela do carro".
     val connectedSinks = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 
+    /** 08/12: o UauGo está APARECENDO na tela do carro (não só conectado).
+     *  Saiu para outro app ou para a tela do carro: a trava do celular solta. */
+    @Volatile var visible = false
+    val visibleSinks = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    fun updateVisible(on: Boolean) {
+        visible = on
+        main.post { visibleSinks.forEach { s -> runCatching { s(on) } } }
+    }
+
     fun listen(l: () -> Unit) = synchronized(listeners) { listeners.add(l) }
     fun unlisten(l: () -> Unit) = synchronized(listeners) { listeners.remove(l) }
 
@@ -330,6 +340,7 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     CarState.changed()
                     result.success(null)
                 }
+                "visible" -> result.success(CarState.connected && CarState.visible)
                 "connected" -> {
                     result.success(CarState.connected)
                     // O app acabou de subir: entrega o que o carro já pediu.
@@ -523,6 +534,7 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
             if (CarState.dartReady) channel.invokeMethod("action", a) else CarState.pending.add(a)
         }
         CarState.connectedSinks.add { on -> channel.invokeMethod("connected", on) }
+        CarState.visibleSinks.add { on -> channel.invokeMethod("visible", on) }
     }
 }
 
