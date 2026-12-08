@@ -205,7 +205,7 @@ class _MiniPainter extends CustomPainter {
           path,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 7
+            ..strokeWidth = 4.5
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round
             ..color = const Color(0xFF3A2A00));
@@ -213,23 +213,23 @@ class _MiniPainter extends CustomPainter {
           path,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 4
+            ..strokeWidth = 2.5
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round
             ..color = const Color(0xFFFFD400));
       // Chegada: quadradinho quadriculado no fim.
       final end = frame.toPx(route.last.$1, route.last.$2);
-      canvas.drawRect(Rect.fromCenter(center: end, width: 8, height: 8),
+      canvas.drawRect(Rect.fromCenter(center: end, width: 6, height: 6),
           Paint()..color = Colors.white);
-      canvas.drawRect(Rect.fromLTWH(end.dx - 4, end.dy - 4, 4, 4), Paint()..color = Colors.black);
-      canvas.drawRect(Rect.fromLTWH(end.dx, end.dy, 4, 4), Paint()..color = Colors.black);
+      canvas.drawRect(Rect.fromLTWH(end.dx - 3, end.dy - 3, 3, 3), Paint()..color = Colors.black);
+      canvas.drawRect(Rect.fromLTWH(end.dx, end.dy, 3, 3), Paint()..color = Colors.black);
     }
     // Os outros primeiro; você por cima, maior.
     final ordered = [...riders.where((r) => !r.me), ...riders.where((r) => r.me)];
     for (final r in ordered) {
       final c = frame.toPx(r.lat, r.lng);
-      final rad = r.me ? 6.5 : 5.0;
-      canvas.drawCircle(c, rad + 1.8, Paint()..color = Colors.white);
+      final rad = r.me ? 4.5 : 3.5; // 08/12: menores (pedido do Ricardo)
+      canvas.drawCircle(c, rad + 1.2, Paint()..color = Colors.white);
       canvas.drawCircle(
           c, rad, Paint()..color = r.stale ? Colors.grey : (r.me ? const Color(0xFFFF7A1A) : r.color));
     }
