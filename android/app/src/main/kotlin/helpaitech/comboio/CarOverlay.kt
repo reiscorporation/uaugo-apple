@@ -68,8 +68,9 @@ class CarOverlay(private val ctx: Context) {
     // Aviso amarelo igual ao do celular (12/11): faixa de lado a lado logo
     // abaixo da manobra, emoji grande à esquerda e texto em negrito.
     // 16/11: menor (letra 13, só a largura do texto), pedido do Ricardo.
-    private val banner = tv(13f, Color.BLACK).apply {
-        background = box(Color.rgb(255, 193, 7), 10); setPadding(dp(10), dp(3), dp(10), dp(3)); maxLines = 3 // 02/12: 2 cortava o pedágio
+    // 08/12: maior de novo (letra 17), pedido do Ricardo.
+    private val banner = tv(17f, Color.BLACK).apply {
+        background = box(Color.rgb(255, 193, 7), 12); setPadding(dp(14), dp(6), dp(14), dp(6)); maxLines = 3 // 02/12: 2 cortava o pedágio
         gravity = Gravity.CENTER_VERTICAL; elevation = dp(6).toFloat()
     }
     private val speed = tv(36f, Color.WHITE).apply { gravity = Gravity.CENTER }
@@ -709,7 +710,7 @@ class CarOverlay(private val ctx: Context) {
         val sp = t.indexOf(' ')
         if (sp <= 0 || sp > 8) return t
         val ss = android.text.SpannableString(t.substring(0, sp) + "  " + t.substring(sp + 1))
-        ss.setSpan(android.text.style.RelativeSizeSpan(1.4f), 0, sp, 0)
+        ss.setSpan(android.text.style.RelativeSizeSpan(1.5f), 0, sp, 0)
         return ss
     }
 }
