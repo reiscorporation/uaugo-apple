@@ -48,6 +48,8 @@ final class CarBridgeIOS {
   private(set) var sim3dLast: [String: String] = [:]
   /// Foto/ícone do veículo do piloto (a mesma do mapa do celular).
   private(set) var vehicleImage: UIImage?
+  /// 08/12: colegas da expedição (minimapa): nome, posição, cor e sem sinal.
+  private(set) var members: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)] = []
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     let ch = FlutterMethodChannel(name: "uaugo/car", binaryMessenger: messenger)
@@ -126,6 +128,21 @@ final class CarBridgeIOS {
         sim3dLast[key] = js
         carPlay?.run3d(js)
       }
+      result(nil)
+    case "members":
+      // [nome, lat, lng, cor RGB, sem sinal] de cada colega (08/12).
+      let a = call.arguments as? [Any] ?? []
+      var out: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)] = []
+      var i = 0
+      while i + 4 < a.count {
+        if let n = a[i] as? String, let la = (a[i + 1] as? NSNumber)?.doubleValue,
+           let lo = (a[i + 2] as? NSNumber)?.doubleValue {
+          out.append((n, la, lo, (a[i + 3] as? NSNumber)?.intValue ?? 0xFF7A1A, a[i + 4] as? Bool ?? false))
+        }
+        i += 5
+      }
+      members = out
+      carPlay?.refreshMini()
       result(nil)
     case "group":
       // Faixa do comboio (Android Auto); aqui só importa se está no comboio.
@@ -626,6 +643,15 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     ic?.pushTemplate(list, animated: true, completion: nil)
   }
 
+  /// 08/12: minimapa da expedição ligado no celular.
+  private var miniOn = false
+
+  func refreshMini() {
+    let b = CarBridgeIOS.shared
+    mapVC.setMini(on: miniOn && b.groupOn && b.route.count >= 2 && !b.members.isEmpty,
+                  route: b.route, members: b.members, me: mapVC.vehiclePos)
+  }
+
   private func showMore() {
     let b = CarBridgeIOS.shared
     let exit = CPListItem(text: tx("⛔ End navigation", "⛔ Encerrar navegação", "⛔ Terminar navegación"),
@@ -660,6 +686,27 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       done()
     }
     var items = [sum, cancelStop, exit, north]
+    // 08/12: expedição: minimapa liga/desliga e os pilotos do grupo (no
+    // CarPlay o toque no minimapa não chega ao app; os nomes ficam aqui).
+    if b.groupOn {
+      let mini = CPListItem(text: miniOn
+                              ? tx("🗺️ Hide mini map", "🗺️ Esconder o minimapa", "🗺️ Ocultar el minimapa")
+                              : tx("🗺️ Show mini map", "🗺️ Mostrar o minimapa", "🗺️ Mostrar el minimapa"),
+                            detailText: nil)
+      mini.handler = { [weak self] _, done in
+        self?.ic?.popTemplate(animated: true, completion: nil)
+        b.action("minimap")
+        done()
+      }
+      let riders = CPListItem(text: tx("👥 Group riders", "👥 Pilotos do grupo", "👥 Pilotos del grupo"),
+                              detailText: nil)
+      riders.handler = { [weak self] _, done in
+        self?.ic?.popTemplate(animated: false, completion: nil)
+        b.action("pilots")
+        done()
+      }
+      items.insert(contentsOf: [mini, riders], at: 0)
+    }
     // 03/12: no CarPlay o toque no velocímetro não chega ao app (a tela é só
     // imagem); a correção do limite da via fica aqui ("roadspeed", o mesmo
     // do toque no velocímetro do Android Auto).
@@ -1023,6 +1070,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     mapVC.setOver(speed: m["speedOver"] as? Bool ?? false, radar: m["radarOver"] as? Bool ?? false)
     mapVC.setAppDark(m["dark"] as? Bool ?? false)
     mapVC.setHint(nil)
+    miniOn = m["mini"] as? Bool ?? false
+    refreshMini()
 
     guard let text = m["text"] as? String, !text.isEmpty else {
       endNav()
@@ -1179,6 +1228,19 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// em vez do marcador do mapa animado junto com a câmera. Arrastando o
   /// mapa, volta o marcador.
   private let meView = UIImageView()
+  /// 08/12: minimapa da expedição (embaixo à esquerda).
+  private let miniView = CarMiniMapView()
+  /// Última posição do veículo (para o minimapa).
+  var vehiclePos: CLLocationCoordinate2D? { lastPos }
+
+  func setMini(on: Bool, route: [CLLocationCoordinate2D],
+               members: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)],
+               me: CLLocationCoordinate2D?) {
+    guard isViewLoaded else { return }
+    miniView.isHidden = !on
+    guard on else { return }
+    miniView.update(route: route, members: members, me: me)
+  }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -1307,6 +1369,16 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       hintLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       hintLabel.centerYAnchor.constraint(equalTo: g.centerYAnchor),
       hintLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, constant: -40),
+    ])
+    miniView.translatesAutoresizingMaskIntoConstraints = false
+    miniView.isHidden = true
+    miniView.isUserInteractionEnabled = false
+    view.addSubview(miniView)
+    NSLayoutConstraint.activate([
+      miniView.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
+      miniView.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -10),
+      miniView.widthAnchor.constraint(equalToConstant: 150),
+      miniView.heightAnchor.constraint(equalToConstant: 104),
     ])
     setHint("Abra o UauGo no iPhone")
     applyStyle()
@@ -2464,4 +2536,92 @@ final class VoiceResultsStream: NSObject, FlutterStreamHandler {
   }
 
   func send(_ json: String) { sink?(json) }
+}
+
+/// Minimapa da expedição no CarPlay (08/12): a rota inteira, como no mapa de
+/// corrida dos jogos, com um pontinho por piloto (igual ao do celular, em
+/// lib/widgets/expedition_minimap.dart).
+final class CarMiniMapView: UIView {
+  private var route: [CLLocationCoordinate2D] = []
+  private var simple: [CLLocationCoordinate2D] = []
+  private var members: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)] = []
+  private var me: CLLocationCoordinate2D?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    backgroundColor = .clear
+    isOpaque = false
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  func update(route r: [CLLocationCoordinate2D],
+              members m: [(name: String, lat: Double, lng: Double, color: Int, stale: Bool)],
+              me p: CLLocationCoordinate2D?) {
+    if r.count != route.count || r.first?.latitude != route.first?.latitude || r.last?.latitude != route.last?.latitude {
+      route = r
+      let step = max(1, r.count / 300)
+      simple = stride(from: 0, to: r.count, by: step).map { r[$0] }
+      if let l = r.last { simple.append(l) }
+    }
+    members = m
+    me = p
+    setNeedsDisplay()
+  }
+
+  override func draw(_ rect: CGRect) {
+    guard let c = UIGraphicsGetCurrentContext() else { return }
+    let box = UIBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), cornerRadius: 12)
+    UIColor(red: 15 / 255, green: 27 / 255, blue: 45 / 255, alpha: 0.85).setFill()
+    box.fill()
+    UIColor.white.withAlphaComponent(0.6).setStroke()
+    box.lineWidth = 1.5
+    box.stroke()
+    var s = 90.0, n = -90.0, w = 180.0, e = -180.0
+    func add(_ la: Double, _ lo: Double) { s = min(s, la); n = max(n, la); w = min(w, lo); e = max(e, lo) }
+    simple.forEach { add($0.latitude, $0.longitude) }
+    members.forEach { add($0.lat, $0.lng) }
+    if let p = me { add(p.latitude, p.longitude) }
+    if s > n { return }
+    let k = cos((s + n) / 2 * .pi / 180)
+    let pad = 12.0
+    let spanX = max((e - w) * k, 1e-5), spanY = max(n - s, 1e-5)
+    let scale = min((Double(bounds.width) - 2 * pad) / spanX, (Double(bounds.height) - 2 * pad) / spanY)
+    let ox = (Double(bounds.width) - spanX * scale) / 2
+    let oy = (Double(bounds.height) - spanY * scale) / 2 + spanY * scale
+    func pt(_ la: Double, _ lo: Double) -> CGPoint {
+      CGPoint(x: ox + (lo - w) * k * scale, y: oy - (la - s) * scale)
+    }
+    if simple.count >= 2 {
+      let path = UIBezierPath()
+      path.move(to: pt(simple[0].latitude, simple[0].longitude))
+      for q in simple.dropFirst() { path.addLine(to: pt(q.latitude, q.longitude)) }
+      path.lineCapStyle = .round
+      path.lineJoinStyle = .round
+      UIColor(red: 58 / 255, green: 42 / 255, blue: 0, alpha: 1).setStroke()
+      path.lineWidth = 7
+      path.stroke()
+      UIColor(red: 1, green: 212 / 255, blue: 0, alpha: 1).setStroke()
+      path.lineWidth = 4
+      path.stroke()
+      let end = pt(simple.last!.latitude, simple.last!.longitude)
+      UIColor.white.setFill()
+      c.fill(CGRect(x: end.x - 4, y: end.y - 4, width: 8, height: 8))
+      UIColor.black.setFill()
+      c.fill(CGRect(x: end.x - 4, y: end.y - 4, width: 4, height: 4))
+      c.fill(CGRect(x: end.x, y: end.y, width: 4, height: 4))
+    }
+    func dot(_ p: CGPoint, _ r: CGFloat, _ color: UIColor) {
+      UIColor.white.setFill()
+      c.fillEllipse(in: CGRect(x: p.x - r - 1.8, y: p.y - r - 1.8, width: 2 * (r + 1.8), height: 2 * (r + 1.8)))
+      color.setFill()
+      c.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+    }
+    for m in members {
+      let col = m.stale ? UIColor.gray : UIColor(red: CGFloat((m.color >> 16) & 0xFF) / 255,
+                                                  green: CGFloat((m.color >> 8) & 0xFF) / 255,
+                                                  blue: CGFloat(m.color & 0xFF) / 255, alpha: 1)
+      dot(pt(m.lat, m.lng), 5, col)
+    }
+    if let p = me { dot(pt(p.latitude, p.longitude), 6.5, UIColor(red: 1, green: 122 / 255, blue: 26 / 255, alpha: 1)) }
+  }
 }

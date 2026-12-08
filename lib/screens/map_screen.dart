@@ -9093,6 +9093,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           CarService.instance.toast(tr('{0} ainda sem localização', [m.name]));
           return;
         }
+        // Só capitão, ferrolho e líder traçam rota até o piloto.
+        if (!_watchesGroup) {
+          CarService.instance.toast(m.name);
+          return;
+        }
         CarService.instance.ask(
           tr('Traçar rota até {0}?', [m.name]),
           m.isStale
