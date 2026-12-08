@@ -21,6 +21,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/i18n.dart';
 import '../models/trip.dart';
 import '../services/expedition_service.dart';
+import '../services/notification_service.dart';
+import '../services/profile_service.dart';
+import '../services/user_service.dart';
 import '../widgets/trip_preview_sheet.dart';
 import 'login_screen.dart' show requireAccount;
 import 'map_screen.dart';
@@ -37,12 +40,27 @@ Future<void> launchTrip(
     final code = await shareTripCode(context, trip: trip, uid: uid, userName: userName);
     if (code == null || !context.mounted) return;
     // "Voltar para a expedição" na tela inicial, como nas outras.
-    (await SharedPreferences.getInstance()).setString('lastCode', code);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('lastCode', code);
+    // 08/12 (Ricardo): quem compartilhou não tinha a viagem em "Minhas
+    // expedições" (só quem entrou pelo código) e, saindo do mapa, ficava
+    // sem como voltar para encerrá-la. Agora entra na lista igual a quem
+    // entra pelo código, com os avisos do grupo e o veículo.
+    await UserService.addExpeditionHistory(code).catchError((_) {});
+    NotificationService.subscribe(code).catchError((_) {});
+    ProfileService.load()
+        .then((b) => ExpeditionService.instance.updateBike(code, uid, b))
+        .catchError((_) {});
     if (!context.mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
+    final left = await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => MapScreen(
           code: code, uid: uid, userName: userName, startNavigation: true),
     ));
+    // Saiu ou encerrou a expedição: sai da lista (como em "Entrar com código").
+    if (left == true) {
+      await prefs.remove('lastCode');
+      await UserService.removeExpeditionHistory(code).catchError((_) {});
+    }
     return;
   }
   await Navigator.of(context).push(MaterialPageRoute(

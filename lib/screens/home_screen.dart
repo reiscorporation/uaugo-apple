@@ -327,6 +327,8 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
     if (res == null || !mounted) return;
     await launchTrip(context, uid: uid, userName: _riderName, res: res);
+    // Viagem compartilhada vira expedição: atualiza "Minhas expedições".
+    if (mounted) await _loadPrefs();
   }
 
   /// Lê do celular o nome, o veículo, o clube e a última expedição.
@@ -634,6 +636,8 @@ class _HomeScreenState extends State<HomeScreen> {
         });
     MinimizedTrip.trip.value = null; // rota nova substitui a minimizada
     await launchTrip(context, uid: uid, userName: _riderName, res: res);
+    // Viagem compartilhada vira expedição: atualiza "Minhas expedições".
+    if (mounted) await _loadPrefs();
   }
 
   // ---- Viagens planejadas (prévia da rota → "Saída" → Salvar)
@@ -704,6 +708,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final res = await TripPreviewSheet.show(context, title: t.title, points: pts);
     if (res == null || !mounted) return;
     await launchTrip(context, uid: uid, userName: _riderName, res: res);
+    // Viagem compartilhada vira expedição: atualiza "Minhas expedições".
+    if (mounted) await _loadPrefs();
   }
 
   // ---- Locais salvos (Casa, Trabalho e outros; só no celular)
@@ -1205,7 +1211,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                   ],
                 ),
-              ] else if (_lastCode != null) ...[
+              ],
+              // 08/12: a última expedição fora da lista (ex.: viagem
+              // compartilhada antes desta correção) também aparece.
+              if (_lastCode != null && !_myExps.any((e) => e.$1 == _lastCode)) ...[
                 const SizedBox(height: 16),
                 FilledButton.tonalIcon(
                   onPressed: () => _join(_lastCode),
