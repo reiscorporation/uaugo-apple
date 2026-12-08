@@ -10007,17 +10007,31 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (d < 0) return;
       out.add((emoji, name, d.round(), info));
     }
+    // 08/12 (Ricardo): a lista tem que ser exatamente os alertas da rota,
+    // com os mesmos filtros dos avisos falados: perigo no mesmo sentido e
+    // na pista da rota; radar na via da rota e virado para o nosso sentido;
+    // radar marcado por piloto que já está no arquivo de radares, uma vez só.
+    final me = _me;
     for (final h in _activeHazards) {
-      add(h.lat, h.lng, h.type.emoji, h.type.label, '');
+      if (me != null && !_sameSide(me, h)) continue;
+      if (h.type == HazardType.fixedRadar &&
+          _radarsAround.any((r) => distanceMeters(r.lat, r.lng, h.lat, h.lng) < 60)) {
+        continue;
+      }
+      add(h.lat, h.lng, h.type.emoji, h.type.label, '', side: 30);
     }
     for (final r in _radarsAround) {
       if (r.unverified) continue;
+      final d = radarAheadOnRoute(r,
+          project: (a, b) => w.project(a, b, after: pr.along),
+          riderAlong: pr.along, range: 1e9);
+      if (d == null || !_radarOnRouteRoad(r, w)) continue;
       final name = switch (r.kind) {
         RadarKind.redLight => tr('Radar de semáforo'),
         RadarKind.section => tr('Radar de trecho'),
         RadarKind.fixed => tr('Radar de velocidade'),
       };
-      add(r.lat, r.lng, '📷', name, r.limit > 0 ? '${r.limit} km/h' : '', side: 40);
+      out.add(('📷', name, d.round(), r.limit > 0 ? '${r.limit} km/h' : ''));
     }
     for (final t in _tollEst?.list ?? const <TollPlaza>[]) {
       if (t.pts.isEmpty) continue;
