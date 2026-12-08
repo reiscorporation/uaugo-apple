@@ -628,7 +628,7 @@ class CarService {
       // aceitos) a tela inicial não abre e o pedido ficava sem resposta.
       Future<void>.delayed(const Duration(seconds: 8), () {
         if (SharedPlaceService.instance.pending.value == geo) {
-          toast(tr('Abra o UauGo no celular para concluir a configuração e navegar até o destino'));
+          toast(tr('Não foi possível iniciar a rota agora. Tente de novo em instantes.'));
         }
       });
       return;

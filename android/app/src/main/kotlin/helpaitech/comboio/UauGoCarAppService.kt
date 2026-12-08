@@ -445,7 +445,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                     .setIcon(icon(R.drawable.car_radar))
                     .setOnClickListener {
                         val sink = CarState.actionSink
-                        if (sink == null) toast(tx("Open UauGo on the phone", "Abra o UauGo no celular")) else sink("radar")
+                        if (sink == null) toast(carStartingMsg(carContext)) else sink("radar")
                     }
                     .build())
                 if (touch && !in3d) {
@@ -556,7 +556,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         if (CarState.sosArmed) {
             CarState.sosArmed = false
             val sink = CarState.actionSink
-            if (sink == null) toast(tx("Open UauGo on the phone", "Abra o UauGo no celular")) else sink("sos")
+            if (sink == null) toast(carStartingMsg(carContext)) else sink("sos")
         } else {
             CarState.sosArmed = true
             sosTimer.postDelayed(sosDisarm, 3000)
@@ -573,7 +573,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             hit == "alert" -> openAlerts()
             hit == "radar" -> {
                 val sink = CarState.actionSink
-                if (sink == null) toast(tx("Open UauGo on the phone", "Abra o UauGo no celular")) else sink("radar")
+                if (sink == null) toast(carStartingMsg(carContext)) else sink("radar")
             }
             hit == "to3d" -> setMode3d(2)
             hit == "tomap" -> setMode3d(0)
@@ -597,7 +597,7 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             hit == "settings" -> screenManager.push(CarSettingsScreen(carContext))
             hit == "bannertap" || hit == "roadspeed" -> {
                 val sink = CarState.actionSink
-                if (sink == null) toast(tx("Open UauGo on the phone", "Abra o UauGo no celular")) else sink(hit)
+                if (sink == null) toast(carStartingMsg(carContext)) else sink(hit)
             }
             hit != null -> screenManager.push(RemoveAlertScreen(carContext, hit.removePrefix("hazard:")))
         }
@@ -715,7 +715,7 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
                 val sink = CarState.actionSink
                 if (sink == null) {
                     CarToast.makeText(carContext,
-                        tx("Open UauGo on the phone", "Abra o UauGo no celular"),
+                        carStartingMsg(carContext),
                         CarToast.LENGTH_LONG).show()
                 } else {
                     sink("place:$id|$name")
@@ -741,7 +741,7 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
                 if (sink == null) {
                     CarState.searching = false
                     CarToast.makeText(carContext,
-                        tx("Open UauGo on the phone", "Abra o UauGo no celular"),
+                        carStartingMsg(carContext),
                         CarToast.LENGTH_LONG).show()
                 } else {
                     sink("search:$t")
@@ -915,7 +915,7 @@ class EmergencyScreen(ctx: CarContext) : Screen(ctx) {
             runCatching {
                 carContext.startCarApp(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$num")))
             }.onFailure {
-                CarToast.makeText(carContext, tx("Call $num on the phone", "Ligue $num pelo celular", "Llama al $num desde el celular"),
+                CarToast.makeText(carContext, tx("Emergency: $num", "Emergência: $num", "Emergencia: $num"),
                     CarToast.LENGTH_LONG).show()
             }
         }
@@ -976,7 +976,7 @@ class CarSettingsScreen(ctx: CarContext) : Screen(ctx) {
             .setBrowsable(true)
             .setOnClickListener { screenManager.push(CarSettingsSection(carContext, -1)) }
             .build())
-        if (CarState.cfg.isEmpty()) list.setNoItemsMessage(tx("Open UauGo on the phone", "Abra o UauGo no celular"))
+        if (CarState.cfg.isEmpty()) list.setNoItemsMessage(carStartingMsg(carContext))
         return ListTemplate.Builder()
             .setTitle(tx("Settings", "Configurações"))
             .setHeaderAction(Action.BACK)
@@ -1040,7 +1040,7 @@ class MusicScreen(ctx: CarContext) : Screen(ctx) {
         val now = CarMedia.now(carContext)
         when {
             !CarMedia.hasAccess(carContext) -> list.setNoItemsMessage(
-                tx("Allow music access in UauGo on the phone (Settings)", "Libere o acesso à música no UauGo do celular (Configurações)"))
+                tx("Music controls are not available right now.", "Os comandos de música não estão disponíveis agora.", "Los controles de música no están disponibles ahora."))
             now == null -> list.setNoItemsMessage(
                 tx("Nothing playing. Start music in your music app.", "Nada tocando. Abra seu app de música (Spotify, YouTube Music...)."))
             else -> {
@@ -1200,7 +1200,7 @@ private fun sendToApp(ctx: CarContext, code: String): Boolean {
     val sink = CarState.actionSink
     if (sink == null) {
         CarToast.makeText(ctx,
-            tx("Open UauGo on the phone", "Abra o UauGo no celular"),
+            carStartingMsg(ctx),
             CarToast.LENGTH_LONG).show()
         return false
     }
@@ -1328,7 +1328,7 @@ class AlertListScreen(ctx: CarContext) : Screen(ctx) {
                 val sink = CarState.actionSink
                 if (sink == null) {
                     CarToast.makeText(carContext,
-                        tx("Open UauGo on the phone", "Abra o UauGo no celular"),
+                        carStartingMsg(carContext),
                         CarToast.LENGTH_SHORT).show()
                 } else {
                     sink("hazard:voice")
@@ -1349,7 +1349,7 @@ class AlertListScreen(ctx: CarContext) : Screen(ctx) {
                     val sink = CarState.actionSink
                     if (sink == null) {
                         CarToast.makeText(carContext,
-                            tx("Open UauGo on the phone", "Abra o UauGo no celular"),
+                            carStartingMsg(carContext),
                             CarToast.LENGTH_SHORT).show()
                     } else {
                         sink("hazard:$code")
@@ -1386,7 +1386,7 @@ class RemoveAlertScreen(ctx: CarContext, private val only: String? = null) : Scr
                     val sink = CarState.actionSink
                     if (sink == null) {
                         CarToast.makeText(carContext,
-                            tx("Open UauGo on the phone", "Abra o UauGo no celular"),
+                            carStartingMsg(carContext),
                             CarToast.LENGTH_SHORT).show()
                     } else {
                         sink("unhazard:${h.id}")
@@ -1442,7 +1442,7 @@ class GroupRequestScreen(ctx: CarContext) : Screen(ctx) {
                     val sink = CarState.actionSink
                     if (sink == null) {
                         CarToast.makeText(carContext,
-                            tx("Open UauGo on the phone", "Abra o UauGo no celular"),
+                            carStartingMsg(carContext),
                             CarToast.LENGTH_SHORT).show()
                     } else {
                         sink("group:$code")
@@ -1457,4 +1457,15 @@ class GroupRequestScreen(ctx: CarContext) : Screen(ctx) {
             .setSingleList(list.build())
             .build()
     }
+}
+
+/**
+ * 08/12 (rejeição da Play, "Visual info on phone"): a tela do carro nunca
+ * manda mexer no celular. Sem o app pronto ainda (motor do Flutter
+ * iniciando), pede para tentar de novo e já liga o motor.
+ */
+fun carStartingMsg(ctx: CarContext): String {
+    runCatching { UauGoEngine.ensureForCar(ctx) }
+    return tx("UauGo is starting… try again in a moment", "O UauGo está iniciando… tente de novo em instantes",
+        "UauGo se está iniciando… inténtalo de nuevo en un momento")
 }

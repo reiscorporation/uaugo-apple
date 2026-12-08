@@ -230,4 +230,7 @@ const en6 = <String, String>{
   'Minimapa: ligar/desligar': 'Mini map: on/off',
   'Minimapa ligado': 'Mini map on',
   'Minimapa desligado': 'Mini map off',
+  'Não foi possível iniciar a rota agora. Tente de novo em instantes.': 'Could not start the route now. Try again in a moment.',
+  'Certo! Anotado.': 'OK! Noted.',
+  'Não foi possível enviar agora. Tente de novo mais tarde.': 'Could not send now. Try again later.',
 };

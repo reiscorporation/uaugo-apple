@@ -662,7 +662,7 @@ class CarOverlay(private val ctx: Context) {
         if (musicOpen) {
             val now = CarMedia.now(ctx)
             musicTitle.text = when {
-                !CarMedia.hasAccess(ctx) -> tx("Allow music access on the phone", "Libere o acesso à música no celular")
+                !CarMedia.hasAccess(ctx) -> tx("Music unavailable", "Música indisponível", "Música no disponible")
                 now == null -> tx("Nothing playing", "Nada tocando")
                 else -> listOf(now.title, now.artist).filter { it.isNotEmpty() }.joinToString(" · ")
             }

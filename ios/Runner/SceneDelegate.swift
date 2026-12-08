@@ -1395,7 +1395,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       miniView.widthAnchor.constraint(equalToConstant: 150),
       miniView.heightAnchor.constraint(equalToConstant: 104),
     ])
-    setHint("Abra o UauGo no iPhone")
+    setHint("Iniciando o UauGo…")
     applyStyle()
   }
 
@@ -1483,7 +1483,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let night = traitCollection.userInterfaceStyle == .dark || appDark
     if night == styleNight { return }
     guard let url = Self.styleFile(night: night) else {
-      setHint("Abra o UauGo no iPhone")
+      setHint("Iniciando o UauGo…")
       return
     }
     styleNight = night

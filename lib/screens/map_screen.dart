@@ -2812,7 +2812,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (identical(_carTollPick, c)) _carTollPick = null;
       if (cents == null) {
         _tollsToFix[t.key] = t;
-        CarService.instance.toast(tr('Certo! Corrija o valor no celular quando parar.'));
+        CarService.instance.toast(tr('Certo! Anotado.'));
         return;
       }
       if (isMoto) {
@@ -2829,7 +2829,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       CarService.instance.toast(tr('Confirmado. Obrigado!'));
     } catch (_) {
       _tollsToFix[t.key] = t; // confere no celular depois
-      CarService.instance.toast(tr('Não foi possível enviar agora. Confira no celular depois.'));
+      CarService.instance.toast(tr('Não foi possível enviar agora. Tente de novo mais tarde.'));
     }
   }
 
