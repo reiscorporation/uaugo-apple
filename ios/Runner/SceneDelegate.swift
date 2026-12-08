@@ -1353,6 +1353,10 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     map.automaticallyAdjustsContentInset = false
     map.compassView.isHidden = true
     map.logoView.isHidden = true
+    // 08/12 (Ricardo: o "i" não abria nada): no CarPlay o toque não chega ao
+    // mapa; o "i" dos créditos do mapa só confundia. Os créditos do
+    // OpenStreetMap ficam no app (Sobre).
+    map.attributionButton.isHidden = true
     map.setCenter(CLLocationCoordinate2D(latitude: -15.78, longitude: -47.93), zoomLevel: 3, animated: false)
     map.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(map)
@@ -1837,9 +1841,18 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       map.setCenter(c, zoomLevel: zoom, direction: cam.heading, animated: false)
       return
     }
-    map.setCamera(cam, withDuration: 1.0,
+    // 08/12 (vídeo do Ricardo: o mapa andava aos pulinhos): as posições
+    // chegam a cada ~1 a 1,5 s; com 1 s fixo a câmera parava e esperava a
+    // próxima. A animação dura o intervalo entre as últimas posições, então
+    // o movimento fica contínuo.
+    let now = Date()
+    let gap = now.timeIntervalSince(lastMoveAt)
+    lastMoveAt = now
+    let dur = gap > 3 ? 1.0 : min(2.0, max(0.5, gap * 1.08))
+    map.setCamera(cam, withDuration: dur,
                   animationTimingFunction: CAMediaTimingFunction(name: .linear))
   }
+  private var lastMoveAt = Date.distantPast
 
   /// Dedo arrastando o mapa: move a câmera e volta ao veículo 5 s depois.
   func pan(by d: CGPoint, holdSeconds: Double = 5, animated: Bool = false) {
