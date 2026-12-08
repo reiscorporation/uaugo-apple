@@ -1,13 +1,14 @@
 // ============================================================================
-// CarMapView.kt — Mapa do Google na tela do carro (Android Auto)
+// CarMapView.kt — Mapa próprio (MapLibre) na tela do carro (Android Auto)
 //
-// O que faz: Desenha um mapa de verdade (Google Maps) na superfície da tela
-//   do carro: uma "tela virtual" do Android recebe uma Presentation com um
+// O que faz: Desenha o MESMO mapa do celular e do CarPlay (MapLibre, ruas da
+//   nossa VPS, estilo dia/noite mandado pelo app) na superfície da tela do
+//   carro: uma "tela virtual" do Android recebe uma Presentation com o
 //   MapView. O mapa segue o piloto (girado para a frente, inclinado), com a
-//   rota em azul, a seta do piloto, a velocidade, a placa do limite e o aviso
-//   de radar por cima. Os dados vêm do CarState (alimentado pelo celular).
-//   Por cima do mapa pode entrar a estrada em 3D (Car3DView), conforme
-//   CarState.mode3d: nas saídas vai de 400 m antes a 400 m depois da manobra.
+//   rota, o veículo, a velocidade, a placa do limite e os avisos por cima. Os
+//   dados vêm do CarState (alimentado pelo celular). Por cima do mapa pode
+//   entrar a estrada em 3D (Car3DView), conforme CarState.mode3d.
+//   08/12 (Ricardo): saiu o Google Maps; Android Auto e CarPlay com o nosso mapa.
 // Quem usa: NavScreen (UauGoCarAppService.kt). Se o mapa falhar, a tela
 //   volta para o desenho simples (MapRenderer).
 // ============================================================================
@@ -22,119 +23,83 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.view.Gravity
 import android.view.Surface
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.MapView
-import com.google.android.gms.maps.MapsInitializer
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.Marker
-import com.google.android.gms.maps.model.MarkerOptions
-import com.google.android.gms.maps.model.Polyline
-import com.google.android.gms.maps.model.Polygon
-import com.google.android.gms.maps.model.PolygonOptions
-import com.google.android.gms.maps.model.PolylineOptions
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
+import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
 import kotlin.math.max
 
-/** Estilo noturno do mapa (fundo escuro, ruas e nomes claros). */
-/** Sem os nomes de lugares (opção "Nomes de lugares no mapa do carro"). */
-private const val NO_PLACES = """{"featureType":"poi","elementType":"labels.text","stylers":[{"visibility":"off"}]},
-{"featureType":"transit","elementType":"labels.text","stylers":[{"visibility":"off"}]},"""
+/** Estilo do mapa próprio (o mesmo do celular), mandado pelo app (Dart) e
+ *  guardado em arquivo: o carro abre com ele mesmo antes de o app responder. */
+object CarMapStyle {
+    @Volatile var version = 0
+    private fun file(ctx: Context, dark: Boolean) =
+        java.io.File(ctx.filesDir, if (dark) "carro-mapa-noite.json" else "carro-mapa-dia.json")
 
-/** Estilo do mapa: noite/dia e, se pedido, sem nomes de lugares. */
-private fun styleFor(dark: Boolean, places: Boolean): String {
-    val base = if (dark) NIGHT else DAY
-    return if (places) base else "[" + NO_PLACES + base.trim().removePrefix("[")
+    fun save(ctx: Context, day: String, night: String) {
+        runCatching {
+            if (load(ctx, false) == day && load(ctx, true) == night) return
+            file(ctx, false).writeText(day)
+            file(ctx, true).writeText(night)
+            version++
+        }
+    }
+
+    fun load(ctx: Context, dark: Boolean): String? =
+        runCatching { file(ctx, dark).takeIf { it.exists() }?.readText() }.getOrNull()
+
+    /** Antes do 1º estilo chegar: só o fundo na cor do mapa. */
+    fun fallback(dark: Boolean) = """{"version":8,"sources":{},"layers":[{"id":"bg","type":"background",""" +
+        """"paint":{"background-color":"${if (dark) "#162338" else "#e8eaed"}"}}]}"""
 }
 
-/** 23/11 (comparando com o Waze no painel da moto): mapa limpo, sem nomes
- *  de bairro, comércio e ônibus; só as ruas.
- *  Dia: nomes em cinza, mais discretos (12/11: "bem sutil"). Dia e noite sem
- *  as plaquinhas de número de rodovia (15/11: dezenas de "SP-330"/"050"). */
-private const val DAY = """[
-{"featureType":"administrative.neighborhood","elementType":"labels","stylers":[{"visibility":"off"}]},
-{"featureType":"administrative.land_parcel","elementType":"labels","stylers":[{"visibility":"off"}]},
-{"featureType":"poi","elementType":"labels","stylers":[{"visibility":"off"}]},
-{"featureType":"poi.business","stylers":[{"visibility":"off"}]},
-{"featureType":"transit","elementType":"labels","stylers":[{"visibility":"off"}]},
-{"featureType":"road.local","elementType":"labels","stylers":[{"visibility":"simplified"}]},
-{"elementType":"labels.text.fill","stylers":[{"color":"#6b7584"}]},
-{"featureType":"road","elementType":"labels.icon","stylers":[{"visibility":"off"}]}
-]"""
+/** Zoom do MapLibre (ladrilhos de 512) = zoom do Google - 1. */
+private const val ML_ZOOM_SHIFT = -1f
 
-private const val NIGHT = """[
-{"featureType":"administrative.neighborhood","elementType":"labels","stylers":[{"visibility":"off"}]},
-{"featureType":"administrative.land_parcel","elementType":"labels","stylers":[{"visibility":"off"}]},
-{"featureType":"poi","elementType":"labels","stylers":[{"visibility":"off"}]},
-{"featureType":"poi.business","stylers":[{"visibility":"off"}]},
-{"featureType":"transit","elementType":"labels","stylers":[{"visibility":"off"}]},
-{"featureType":"road.local","elementType":"labels","stylers":[{"visibility":"simplified"}]},
-{"elementType":"geometry","stylers":[{"color":"#1d2c4d"}]},
-{"elementType":"labels.text.fill","stylers":[{"color":"#d0dcef"}]},
-{"elementType":"labels.text.stroke","stylers":[{"color":"#1a3646"}]},
-{"featureType":"administrative","elementType":"geometry","stylers":[{"color":"#4b6878"}]},
-{"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#162338"}]},
-{"featureType":"poi","elementType":"geometry","stylers":[{"color":"#283d6a"}]},
-{"featureType":"poi.park","elementType":"geometry.fill","stylers":[{"color":"#023e58"}]},
-{"featureType":"road","elementType":"geometry","stylers":[{"color":"#304a7d"}]},
-{"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#a9bcd8"}]},
-{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#2c6675"}]},
-{"featureType":"road.highway","elementType":"geometry.stroke","stylers":[{"color":"#255763"}]},
-{"featureType":"road.highway","elementType":"labels.text.fill","stylers":[{"color":"#b0d5ce"}]},
-{"featureType":"transit","elementType":"labels.text.fill","stylers":[{"color":"#98a5be"}]},
-{"featureType":"water","elementType":"geometry","stylers":[{"color":"#0e1626"}]},
-{"featureType":"road","elementType":"labels.icon","stylers":[{"visibility":"off"}]},
-{"featureType":"water","elementType":"labels.text.fill","stylers":[{"color":"#4e6d70"}]}
-]"""
-
-/** Mapa do Google desenhado na tela do carro. */
-/** Escala das letras do mapa do carro (1 = padrão do Google). */
-// 26/11 noite: 0,85 -> 0,65 (nome da rodovia cobria o veículo e a rota).
-const val MAP_FONT_SCALE = 0.65f
-
-/** Densidade do mapa do carro: o Google desenha nomes de rua pela densidade
- *  da tela (a escala de letra quase não muda de perto). 0,75 = letras ~3
- *  pontos menores; o zoom compensa para mostrar a mesma área (12/11). */
-const val MAP_DENSITY_SCALE = 0.42f
+/** Largura da linha da rota no mapa do carro (como no CarPlay). */
+const val ROUTE_LINE_WIDTH = 7f
 
 /** Inclinação do mapa do carro seguindo a direção (17/11: 45 -> 60, como o
  *  Google Maps no Android Auto). */
 const val CAR_TILT = 60f
 
-/** Largura da linha da rota (e do trânsito por cima dela) no mapa do carro.
- *  23/11: 4 -> 1,5 ("tosca", grossa demais na tela do carro); 26/11: 1. */
-const val ROUTE_WIDTH_PX = 1f
-
 /** Tamanho do veículo no mapa do carro (px). 23/11: 56 -> 38 ("muito
  *  grande"); 26/11: 52 (pedido: maior, com a rota mais fina); 26/11
  *  noite: 72 ("ficou pequeno" no carro). */
 const val CAR_VEHICLE_PX = 72
-val MAP_ZOOM_FIX = (Math.log(1.0 / MAP_DENSITY_SCALE) / Math.log(2.0)).toFloat()
 
 class CarMapView(private val context: Context) {
     private var display: VirtualDisplay? = null
     private var presentation: Presentation? = null
     private var mapView: MapView? = null
-    private var map: GoogleMap? = null
-    private var routeLine: Polyline? = null
-    private val trafficLines = mutableListOf<Polyline>()
+    private var map: MapLibreMap? = null
+    /** Estilo carregado (null enquanto troca dia/noite). */
+    private var style: Style? = null
+    private var styleKey = ""
+    /** Rota desenhada (para apagar o trecho percorrido). */
+    private var routePts: List<LatLng> = emptyList()
     private var trafficDrawn: Any? = null
     private var routeSig = 0
     /** Sem internet: estrada desenhada embaixo da rota (como no celular). */
-    private var offlineRoad: Polyline? = null
     private var offlineShown = false
-    /** Sem internet: fundo liso na cor do mapa (o do Google fica cinza-claro). */
-    private var offlineBg: Polygon? = null
     private var trimIdx = 0
     private var poiSig = 0
     private val poiMarkers = mutableListOf<CarPin>()
@@ -175,7 +140,7 @@ class CarMapView(private val context: Context) {
     private var poisShown = true
 
     /** Alertas da comunidade, com o emoji do tipo (como no celular). */
-    private fun drawHazards(g: GoogleMap) {
+    private fun drawHazards(g: MapLibreMap) {
         val list = CarState.hazards
         val sig = list.hashCode()
         if (sig == hazardSig) return
@@ -194,7 +159,7 @@ class CarMapView(private val context: Context) {
     private val memberIcons = HashMap<String, Bitmap>()
 
     /** Colegas do comboio (bolinha laranja com o nome), como no celular. */
-    private fun drawMembers(g: GoogleMap) {
+    private fun drawMembers(g: MapLibreMap) {
         val list = if (CarState.groupOn) CarState.members else emptyList()
         while (memberMarkers.size > list.size) memberMarkers.removeAt(memberMarkers.size - 1).remove()
         for ((i, m) in list.withIndex()) {
@@ -226,7 +191,7 @@ class CarMapView(private val context: Context) {
     }
 
     /** Pins de radares e postos policiais (só redesenha quando mudam). */
-    private fun drawPois(g: com.google.android.gms.maps.GoogleMap) {
+    private fun drawPois(g: MapLibreMap) {
         val list = CarState.pois
         val sig = list.size * 31 + (list.firstOrNull()?.contentHashCode() ?: 0)
         if (sig == poiSig) return
@@ -269,8 +234,7 @@ class CarMapView(private val context: Context) {
      *  carro vem com pontos espaçados (até centenas de metros na estrada):
      *  mede a distância até cada TRECHO, não até os pontos. */
     private fun trimPassed(pts: List<DoubleArray>, pos: LatLng) {
-        val line = routeLine ?: return
-        if (pts.size < 2) return
+        if (routePts.isEmpty() || pts.size < 2) return
         val k = Math.cos(Math.toRadians(pos.latitude))
         var best = -1
         var bestD = Double.MAX_VALUE
@@ -302,7 +266,7 @@ class CarMapView(private val context: Context) {
             return
         }
         trimIdx = best
-        line.points = listOf(pos) + pts.subList(best + 1, pts.size).map { LatLng(it[0], it[1]) }
+        setLine("uau-rota", listOf(pos) + pts.subList(best + 1, pts.size).map { LatLng(it[0], it[1]) })
     }
 
     private var me: CarPin? = null
@@ -384,22 +348,14 @@ class CarMapView(private val context: Context) {
         stop()
         width = w
         height = h
-        MapsInitializer.initialize(context)
+        MapLibre.getInstance(context)
         val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val vd = dm.createVirtualDisplay(
             "UauGoCarMap", w, h, dpi, surface,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
         display = vd
         val p = Presentation(context, vd.display)
-        // Letra grande do celular não vale aqui: o mapa do carro é outra tela.
-        // 12/11: nomes de rua e bairro grandes demais na tela do carro:
-        // ~3 pontos a menos que o padrão do Google (0,7).
-        val cfg = android.content.res.Configuration(p.context.resources.configuration)
-        cfg.fontScale = MAP_FONT_SCALE
-        cfg.densityDpi = (dpi * MAP_DENSITY_SCALE).toInt()
-        val mv = MapView(android.view.ContextThemeWrapper(p.context, 0).apply {
-            applyOverrideConfiguration(cfg)
-        })
+        val mv = MapView(p.context)
         mv.onCreate(null)
         val root = FrameLayout(p.context)
         root.addView(mv, FrameLayout.LayoutParams(-1, -1))
@@ -434,22 +390,18 @@ class CarMapView(private val context: Context) {
         mv.getMapAsync { g ->
             map = g
             g.uiSettings.setAllGesturesEnabled(false)
-            g.uiSettings.isMapToolbarEnabled = false
             g.uiSettings.isCompassEnabled = false
-            g.isTrafficEnabled = false // o trânsito vai só na linha da rota
-            g.isBuildingsEnabled = false // mais leve
-            g.setOnCameraMoveListener { placePins() }
-            g.setOnCameraIdleListener { placePins() }
-            runCatching {
-                g.setMapStyle(com.google.android.gms.maps.model.MapStyleOptions(styleFor(dark, CarState.placeNames)))
-                stylePlaces = CarState.placeNames
-            }
+            g.uiSettings.isLogoEnabled = false
+            g.uiSettings.isAttributionEnabled = false
+            g.addOnCameraMoveListener { placePins() }
+            g.addOnCameraIdleListener { placePins() }
             applyPadding()
             // Sem posição ainda: Brasil inteiro, não o ponto 0,0 (Golfo da
             // Guiné aparecia na tela do carro nos primeiros segundos).
             if (!CarState.hasPosition) {
-                g.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(-15.78, -47.93), 3.5f + MAP_ZOOM_FIX))
+                g.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(-15.78, -47.93), (3.5f + ML_ZOOM_SHIFT).toDouble()))
             }
+            applyStyle()
             update()
         }
         presentation = p
@@ -470,13 +422,61 @@ class CarMapView(private val context: Context) {
         view3d?.dark = on
         if (on == dark && map != null) return
         dark = on
-        routeSig = 0 // fundo do "sem internet" na cor nova
-        map?.let { g ->
-            runCatching {
-                g.setMapStyle(com.google.android.gms.maps.model.MapStyleOptions(styleFor(on, CarState.placeNames)))
-                stylePlaces = CarState.placeNames
+        applyStyle()
+    }
+
+    /** Carrega o estilo dia/noite (o mesmo do celular). Ao terminar, põe as
+     *  camadas da rota, do trânsito e do "sem internet" por cima. */
+    private fun applyStyle() {
+        val g = map ?: return
+        val key = "$dark|${CarMapStyle.version}"
+        if (key == styleKey) return
+        styleKey = key
+        style = null
+        val json = CarMapStyle.load(context, dark) ?: CarMapStyle.fallback(dark)
+        runCatching {
+            g.setStyle(Style.Builder().fromJson(json)) { s ->
+                if (map !== g || styleKey != key) return@setStyle
+                addOurLayers(s)
+                style = s
+                routeSig = 0
+                trafficDrawn = null
+                stylePlaces = !CarState.placeNames // reaplica a opção
+                update()
             }
         }
+    }
+
+    private fun empty() = FeatureCollection.fromFeatures(emptyList<Feature>())
+
+    private fun addOurLayers(s: Style) {
+        fun line(id: String, color: Int, w: Float) {
+            s.addSource(GeoJsonSource(id, empty()))
+            s.addLayer(LineLayer(id, id).withProperties(
+                PropertyFactory.lineColor(color),
+                PropertyFactory.lineWidth(w),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)))
+        }
+        s.addSource(GeoJsonSource("uau-off-bg", empty()))
+        s.addLayer(FillLayer("uau-off-bg", "uau-off-bg").withProperties(
+            PropertyFactory.fillColor(if (dark) Color.rgb(22, 35, 56) else Color.rgb(232, 234, 237))))
+        line("uau-off-road", Color.rgb(74, 80, 90), ROUTE_LINE_WIDTH * 2.2f)
+        // azul da rota do celular; à noite ciano neon (01/12), como no CarPlay
+        line("uau-rota", if (dark) Color.rgb(0, 229, 255) else Color.rgb(31, 135, 230), ROUTE_LINE_WIDTH)
+        line("uau-tr0", Color.rgb(46, 160, 67), ROUTE_LINE_WIDTH)
+        line("uau-tr1", Color.rgb(249, 168, 37), ROUTE_LINE_WIDTH)
+        line("uau-tr2", Color.rgb(211, 47, 47), ROUTE_LINE_WIDTH)
+    }
+
+    private fun pt(l: LatLng) = Point.fromLngLat(l.longitude, l.latitude)
+
+    /** Troca o traçado de uma camada (vazio = some). */
+    private fun setLine(id: String, pts: List<LatLng>) {
+        val src = style?.getSourceAs<GeoJsonSource>(id) ?: return
+        if (id == "uau-rota") routePts = pts
+        if (pts.size < 2) { src.setGeoJson(empty()); return }
+        src.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(pts.map { pt(it) })))
     }
 
     /** ♪ no carro: abre/fecha o mini player. */
@@ -530,11 +530,10 @@ class CarMapView(private val context: Context) {
         presentation = null
         display = null
         map = null
-        routeLine = null
-        offlineRoad = null
-        offlineBg = null
+        style = null
+        styleKey = ""
+        routePts = emptyList()
         offlineShown = false
-        trafficLines.clear()
         trafficDrawn = null
         poiMarkers.clear()
         poiSig = 0
@@ -561,10 +560,14 @@ class CarMapView(private val context: Context) {
     fun update() {
         syncPanel()
         val g = map ?: return
-        // Opção "nomes de lugares" mudou no celular: refaz o estilo.
-        if (stylePlaces != CarState.placeNames) runCatching {
-            g.setMapStyle(com.google.android.gms.maps.model.MapStyleOptions(styleFor(dark, CarState.placeNames)))
+        // Estilo novo mandado pelo app (ou 1º estilo): recarrega.
+        applyStyle()
+        val st = style
+        // Opção "nomes de lugares" mudou no celular: cidades e bairros.
+        if (st != null && stylePlaces != CarState.placeNames) runCatching {
             stylePlaces = CarState.placeNames
+            st.getLayer("place")?.setProperties(PropertyFactory.visibility(
+                if (stylePlaces) Property.VISIBLE else Property.NONE))
         }
         // Rota (só redesenha quando muda).
         val pts = CarState.route
@@ -578,54 +581,33 @@ class CarMapView(private val context: Context) {
         // tira o mapa e desenha a estrada da rota embaixo da linha azul.
         if (CarState.offline != offlineShown) {
             offlineShown = CarState.offline
-            g.mapType = if (offlineShown) GoogleMap.MAP_TYPE_NONE else GoogleMap.MAP_TYPE_NORMAL
             routeSig = 0
         }
-        if (sig != routeSig) {
+        if (st != null && sig != routeSig) {
             routeSig = sig
-            offlineRoad?.remove()
-            offlineBg?.remove()
-            offlineBg = if (offlineShown && pts.isNotEmpty()) {
+            val line = pts.map { LatLng(it[0], it[1]) }
+            // Sem internet: fundo liso + a estrada da rota embaixo da linha.
+            val bg = st.getSourceAs<GeoJsonSource>("uau-off-bg")
+            if (offlineShown && pts.isNotEmpty()) {
                 val la = pts.map { it[0] }; val lo = pts.map { it[1] }
                 val s = la.min() - 1; val n = la.max() + 1; val w = lo.min() - 1; val e = lo.max() + 1
-                g.addPolygon(PolygonOptions()
-                    .add(LatLng(s, w), LatLng(n, w), LatLng(n, e), LatLng(s, e))
-                    .fillColor(if (dark) Color.rgb(22, 35, 56) else Color.rgb(232, 234, 237))
-                    .strokeWidth(0f)
-                    .zIndex(0f))
-            } else null
-            offlineRoad = if (offlineShown && pts.size >= 2) g.addPolyline(
-                PolylineOptions()
-                    .addAll(pts.map { LatLng(it[0], it[1]) })
-                    .color(Color.rgb(74, 80, 90))
-                    .width(14f)
-                    .jointType(com.google.android.gms.maps.model.JointType.ROUND)
-                    .zIndex(1f)) else null
-            routeLine?.remove()
+                bg?.setGeoJson(Feature.fromGeometry(Polygon.fromLngLats(listOf(listOf(
+                    Point.fromLngLat(w, s), Point.fromLngLat(w, n), Point.fromLngLat(e, n),
+                    Point.fromLngLat(e, s), Point.fromLngLat(w, s))))))
+            } else bg?.setGeoJson(empty())
+            setLine("uau-off-road", if (offlineShown) line else emptyList())
             trimIdx = 0
-            routeLine = if (pts.size >= 2) g.addPolyline(
-                PolylineOptions()
-                    .addAll(pts.map { LatLng(it[0], it[1]) })
-                    // azul da rota do celular; à noite ciano neon (01/12)
-                    .color(if (dark) Color.rgb(0, 229, 255) else Color.rgb(26, 115, 232))
-                    // 17/11: 6 -> 4 px ("muito larga" no mapa do carro).
-                    .width(ROUTE_WIDTH_PX)
-                    .zIndex(2f)) else null
+            setLine("uau-rota", line)
         }
-        if (CarState.traffic !== trafficDrawn) {
+        if (st != null && CarState.traffic !== trafficDrawn) {
             trafficDrawn = CarState.traffic
-            trafficLines.forEach { it.remove() }
-            trafficLines.clear()
-            for ((level, line) in CarState.traffic) {
-                trafficLines.add(g.addPolyline(PolylineOptions()
-                    .addAll(line.map { LatLng(it[0], it[1]) })
-                    .color(when (level) {
-                        2 -> Color.rgb(211, 47, 47)
-                        1 -> Color.rgb(249, 168, 37)
-                        else -> Color.rgb(46, 160, 67)
-                    })
-                    .width(ROUTE_WIDTH_PX)
-                    .zIndex(3f)))
+            for (lvl in 0..2) {
+                val lines = CarState.traffic.filter { (if (it.first > 2) 2 else it.first) == lvl }
+                    .map { (_, l) -> l.map { p -> Point.fromLngLat(p[1], p[0]) } }
+                    .filter { it.size >= 2 }
+                val src = st.getSourceAs<GeoJsonSource>("uau-tr$lvl")
+                if (lines.isEmpty()) src?.setGeoJson(empty())
+                else src?.setGeoJson(Feature.fromGeometry(MultiLineString.fromLngLats(lines)))
             }
         }
         // Norte para cima liga/desliga: o veículo muda de altura na tela.
@@ -694,9 +676,9 @@ class CarMapView(private val context: Context) {
             CarState.speedKmh >= 90 -> 12.2f
             CarState.speedKmh >= 50 -> 13.0f
             else -> 13.8f
-        } + CarState.zoomOffset + (if (nearTurn) 1.2f else 0f)).coerceIn(10f, 19f) + MAP_ZOOM_FIX
+        } + CarState.zoomOffset + (if (nearTurn) 1.2f else 0f)).coerceIn(10f, 19f) + ML_ZOOM_SHIFT
         // Mapa bem afastado: os radares viram um amontoado que cobre as ruas.
-        val show = zoom >= 13f
+        val show = zoom >= 13f + ML_ZOOM_SHIFT
         if (show != poisShown) {
             poisShown = show
             poiMarkers.forEach { it.isVisible = show; placePin(it) }
@@ -715,7 +697,7 @@ class CarMapView(private val context: Context) {
             val dens = context.resources.displayMetrics.density
             val sizeDp = minOf(width, height) / dens
             val z = (Math.log(156543.03 * k * sizeDp / spanM) / Math.log(2.0)).toFloat()
-                .coerceIn(8f, 16f) + MAP_ZOOM_FIX
+                .coerceIn(8f, 16f) + ML_ZOOM_SHIFT
             ticker.removeCallbacks(glide)
             shownPos = null
             me?.position = pos
@@ -723,7 +705,8 @@ class CarMapView(private val context: Context) {
             meView?.visibility = android.view.View.GONE
             runCatching {
                 g.animateCamera(CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.Builder().target(c).zoom(z).bearing(0f).tilt(0f).build()), 800, null)
+                    CameraPosition.Builder().target(c).zoom(z.toDouble()).bearing(0.0).tilt(0.0)
+                        .padding(pad).build()), 800)
             }
             return
         }
@@ -768,7 +751,8 @@ class CarMapView(private val context: Context) {
         val g = map ?: return
         if (view3d != null) return
         ticker.removeCallbacks(glide)
-        runCatching { g.moveCamera(CameraUpdateFactory.scrollBy(dx, dy)) }
+        // MapLibre move o conteúdo: o contrário do "scrollBy" do Google.
+        runCatching { g.scrollBy(-dx, -dy, 0) }
         ticker.removeCallbacks(autoRecenter)
         ticker.postDelayed(autoRecenter, 5000)
         if (!panning) {
@@ -784,7 +768,7 @@ class CarMapView(private val context: Context) {
         val step = (Math.log(factor.toDouble()) / Math.log(2.0)).toFloat()
         CarState.zoomOffset = (CarState.zoomOffset + step).coerceIn(-4f, 3f)
         if (panning) {
-            map?.let { g -> runCatching { g.moveCamera(CameraUpdateFactory.zoomBy(step)) } }
+            map?.let { g -> runCatching { g.moveCamera(CameraUpdateFactory.zoomBy(step.toDouble())) } }
             ticker.removeCallbacks(autoRecenter)
             ticker.postDelayed(autoRecenter, 5000)
         } else update()
@@ -834,8 +818,10 @@ class CarMapView(private val context: Context) {
             shownZoom = glideZoomFrom + (glideZoomTo - glideZoomFrom) * t
             me?.position = p
             g.moveCamera(CameraUpdateFactory.newCameraPosition(
-                CameraPosition.Builder().target(p).zoom(shownZoom)
-                    .bearing(shownBearing).tilt(if (CarState.northUp) 0f else CAR_TILT).build()))
+                CameraPosition.Builder().target(p).zoom(shownZoom.toDouble())
+                    .bearing(shownBearing.toDouble())
+                    .tilt(if (CarState.northUp) 0.0 else CAR_TILT.toDouble())
+                    .padding(pad).build()))
             if (t < 1f) ticker.postDelayed(this, 50)
         }
     }
@@ -883,7 +869,7 @@ class CarMapView(private val context: Context) {
         val g = map
         val sp = shownPos ?: pos
         val onMap = g?.projection?.toScreenLocation(sp)
-        val lineStart = routeLine?.points?.firstOrNull()?.let { g?.projection?.toScreenLocation(it) }
+        val lineStart = routePts.firstOrNull()?.let { g?.projection?.toScreenLocation(it) }
         val iv = meView
         val icon = if (iv != null) "${(iv.translationX + iv.width / 2f).toInt()},${(iv.translationY + iv.height / 2f).toInt()}" else "-"
         android.util.Log.d("UauGoCarPos", "src=${if (fromDart) "celular" else "gps-carro"} " +
@@ -966,11 +952,19 @@ class CarMapView(private val context: Context) {
     }
 
     /** O centro do mapa fica na área livre, mais para baixo (vê à frente). */
+    /** Margens da câmera (esq., cima, dir., baixo) em pixels. */
+    private var pad = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+
     private fun applyPadding() {
         val g = map ?: return
         val r = visible ?: Rect(0, 0, width, height)
         val extraTop = extraTop(r)
-        g.setPadding(r.left + extraLeft(r), r.top + extraTop, max(0, width - mapRight(r)), max(0, height - r.bottom))
+        pad = doubleArrayOf((r.left + extraLeft(r)).toDouble(), (r.top + extraTop).toDouble(),
+            max(0, width - mapRight(r)).toDouble(), max(0, height - r.bottom).toDouble())
+        runCatching {
+            g.moveCamera(CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder(g.cameraPosition).padding(pad).build()))
+        }
     }
 
     /** Seta do piloto (branca com borda azul), sempre apontando para cima. */
@@ -1045,10 +1039,8 @@ class CarMapView(private val context: Context) {
     }
 }
 
-/** Ícone desenhado pelo UauGo sobre o mapa do carro (26/11). Os Markers do
- *  Google saem deslocados nesta tela virtual de densidade reduzida (foto do
- *  testador: alerta marcado na via aparecia longe da rota, como o veículo
- *  em 15/11). A posição na tela vem da projeção do próprio mapa. */
+/** Ícone desenhado pelo UauGo sobre o mapa do carro (26/11). A posição na
+ *  tela vem da projeção do próprio mapa. */
 class CarPin(val view: android.widget.ImageView, var position: LatLng,
              private val ax: Float, private val ay: Float) {
     var isVisible = true
@@ -1060,7 +1052,7 @@ class CarPin(val view: android.widget.ImageView, var position: LatLng,
         }
     }
     fun remove() { (view.parent as? android.view.ViewGroup)?.removeView(view) }
-    fun place(p: android.graphics.Point) {
+    fun place(p: android.graphics.PointF) {
         val lp = view.layoutParams
         view.translationX = p.x - lp.width * ax
         view.translationY = p.y - lp.height * ay

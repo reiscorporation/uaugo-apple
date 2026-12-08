@@ -182,10 +182,10 @@ class CarService {
     });
   }
 
-  /// iPhone: o 2D do CarPlay usa o mapa próprio (07/12), com o mesmo estilo
-  /// do celular (dia e noite). O CarPlay guarda para abrir mesmo sem o app.
+  /// O 2D do CarPlay (07/12) e do Android Auto (08/12) usa o mapa próprio,
+  /// com o mesmo estilo do celular (dia e noite). O carro guarda para abrir
+  /// mesmo sem o app.
   void _sendMapStyle() {
-    if (defaultTargetPlatform != TargetPlatform.iOS) return;
     _ch.invokeMethod('mapStyle', {
       'day': uauMapStyle(dark: false, buildings: false),
       'night': uauMapStyle(dark: true, buildings: false),

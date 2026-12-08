@@ -448,6 +448,17 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     CarState.changed()
                     result.success(null)
                 }
+                "mapStyle" -> {
+                    // 08/12: estilo do mapa próprio (o do celular) para o carro.
+                    val m = call.arguments as? Map<*, *>
+                    val day = m?.get("day") as? String
+                    val night = m?.get("night") as? String
+                    if (day != null && night != null) {
+                        CarMapStyle.save(ctx, day, night)
+                        CarState.changed()
+                    }
+                    result.success(null)
+                }
                 "clearNav" -> {
                     // Navegação encerrada: some a manobra e a rota da tela do carro.
                     CarState.nav = null

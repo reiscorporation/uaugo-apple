@@ -86,7 +86,9 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.75")
     // Modo carro (Android Auto): UauGoCarAppService.kt.
     implementation("androidx.car.app:app:1.4.0")
-    // Mapa do Google na tela do carro (CarMapView.kt); mesma versão do plugin
-    // do mapa do Flutter.
+    // Mapa do Google (ainda usado em telas do celular).
     implementation("com.google.android.gms:play-services-maps:20.0.0")
+    // Mapa próprio na tela do carro (CarMapView.kt, 08/12): o MESMO MapLibre
+    // do plugin maplibre_gl (renderer opengl, mesma versão).
+    implementation("org.maplibre.gl:android-sdk-opengl:13.7.1")
 }
