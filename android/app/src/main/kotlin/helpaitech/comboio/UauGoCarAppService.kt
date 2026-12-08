@@ -400,6 +400,12 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             .setOnClickListener {
                 val shown3d = CarState.mode3d == 2 && CarState.route.size >= 2 && CarState.nav != null
                 setMode3d(if (shown3d) 0 else 2)
+                // 08/12: na expedição o celular começa a navegar e sai do
+                // Comboio (como o botão 3D dele); o 3D entra quando chegar.
+                if (!shown3d && CarState.groupOn && CarState.route.size >= 2) {
+                    toast(tx("3D always", "3D sempre"))
+                    return@setOnClickListener
+                }
                 if (!shown3d && (CarState.route.size < 2 || CarState.nav == null)) {
                     toast(tx("3D opens when navigating", "O 3D abre ao navegar", "El 3D se abre al navegar"))
                     return@setOnClickListener
@@ -583,6 +589,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             hit?.startsWith("do:") == true -> CarState.actionSink?.invoke(hit.removePrefix("do:"))
             hit == "toggleview" -> CarState.actionSink?.invoke("toggleview")
             hit == "mini" -> {} // o minimapa já mostrou o nome
+            // 08/12: ✕ do minimapa esconde; o botãozinho 🗺️ mostra de novo.
+            hit == "miniclose" || hit == "minishow" -> CarState.actionSink?.invoke("minimap")
             // 24/11: minimizar/restaurar os próximos passos.
             hit == "stepsmin" || hit == "stepsrestore" -> {
                 CarState.stepsMin = hit == "stepsmin"

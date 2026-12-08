@@ -194,6 +194,14 @@ class CarOverlay(private val ctx: Context) {
     /** Coluna de botões da direita (música, ⚙, bússola, visão, pedidos). */
     private var sideColumn: LinearLayout? = null
     private val expMini = CarExpMiniMap(ctx).apply { visibility = View.GONE }
+    /** 08/12: minimapa escondido → botãozinho 🗺️ no mesmo canto para mostrar de novo. */
+    private val expMiniChip = TextView(ctx).apply {
+        text = "🗺️"; textSize = 20f; gravity = Gravity.CENTER; visibility = View.GONE
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(Color.argb(217, 15, 27, 45)); setStroke(2, Color.argb(150, 255, 255, 255))
+        }
+    }
     private val groupBar = tv(15f, Color.WHITE).apply {
         setPadding(dp(12), dp(8), dp(12), dp(8)); maxLines = 2
     }
@@ -272,9 +280,9 @@ class CarOverlay(private val ctx: Context) {
             !old && inside(expMini) -> {
                 val o = IntArray(2)
                 expMini.getLocationInWindow(o)
-                expMini.tapAt(x - o[0], y - o[1])
-                "mini"
+                if (expMini.tapAt(x - o[0], y - o[1])) "miniclose" else "mini"
             }
+            !old && inside(expMiniChip) -> "minishow"
             // Faixa amarela: confirmar/corrigir velocidade, radar não existe.
             inside(banner) -> "bannertap"
             // Velocímetro: confirmar/corrigir o limite da via (23/11), como
@@ -440,6 +448,9 @@ class CarOverlay(private val ctx: Context) {
         root.addView(expMini, FrameLayout.LayoutParams(dp(170), dp(120), Gravity.BOTTOM or Gravity.START).apply {
             setMargins(dp(10), 0, 0, dp(6))
         })
+        root.addView(expMiniChip, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM or Gravity.START).apply {
+            setMargins(dp(10), 0, 0, dp(6))
+        })
         root.addView(stepsPanel, FrameLayout.LayoutParams(0, -1, Gravity.END))
         root.addView(stepsTab, FrameLayout.LayoutParams(0, -1, Gravity.END))
     }
@@ -481,10 +492,17 @@ class CarOverlay(private val ctx: Context) {
         }
         b.layoutParams = blp
         c.layoutParams = clp
+        // 08/12 (Ricardo): minimapa como no celular deitado: canto de baixo
+        // à ESQUERDA da tela (não no meio, ao lado dos cartões do Android Auto).
         (expMini.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.gravity = Gravity.BOTTOM or Gravity.START
-            lp.setMargins(r.left + dp(10), 0, 0, bottomGap + dp(6))
+            lp.width = dp(160); lp.height = dp(110)
+            lp.setMargins(dp(10), 0, 0, bottomGap + dp(6))
             expMini.layoutParams = lp
+        }
+        (expMiniChip.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.setMargins(dp(10), 0, 0, bottomGap + dp(6))
+            expMiniChip.layoutParams = lp
         }
         sideColumn?.let { sc ->
             val slp = sc.layoutParams as FrameLayout.LayoutParams
@@ -720,9 +738,10 @@ class CarOverlay(private val ctx: Context) {
         // da lupa.
         for (v in listOf(turn, info, alertBtn, radarBtn, view3dBtn, musicBtn, settingsBtn,
                 sosBtn, musicBar, requestBtn, viewBtn)) v.visibility = View.GONE
-        val mini = CarState.groupOn && CarState.miniMap && CarState.route.size >= 2 &&
-            CarState.members.isNotEmpty()
+        val miniOk = CarState.groupOn && CarState.route.size >= 2 && CarState.members.isNotEmpty()
+        val mini = miniOk && CarState.miniMap
         expMini.visibility = if (mini) View.VISIBLE else View.GONE
+        expMiniChip.visibility = if (miniOk && !CarState.miniMap) View.VISIBLE else View.GONE
         if (mini) expMini.invalidate()
     }
 

@@ -8611,6 +8611,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Ícones dos colegas para o carro (08/12): o mesmo desenho do celular
   /// (foto, ou carro/moto na cor salva, com o nome), só quando mudam.
   String _carMemberIconsSig = '';
+  int _carMemberIconsGen = 0;
   void _sendMemberIconsToCar() {
     final list = [
       for (final m in _members)
@@ -8619,6 +8620,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final sig = list.map((m) => '${m.name}|${m.bike.cacheKey}').join(';');
     if (sig == _carMemberIconsSig) return;
     _carMemberIconsSig = sig;
+    // 08/12: um desenho antigo (ex.: veículo padrão antes do salvo chegar)
+    // que termina depois do novo não pode sobrescrever o certo.
+    final gen = ++_carMemberIconsGen;
     () async {
       final out = <String, Uint8List>{};
       for (final m in list) {
@@ -8626,6 +8630,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           out[m.name] = await bikeMarkerPng(name: m.name, bike: m.bike, scale: 0.5);
         } catch (_) {}
       }
+      if (gen != _carMemberIconsGen) return;
       CarService.instance.memberIcons(out);
     }();
   }
@@ -8860,6 +8865,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _onCarConnected() {
     if (!mounted) return;
+    // 08/12: carro (re)conectado recebe de novo os veículos dos colegas e o seu.
+    if (CarService.instance.connected.value) {
+      _carMemberIconsSig = '';
+      _carBikeSig = '';
+    }
     // Carro entrou/saiu com o celular bloqueado: liga ou desliga a economia
     // de segundo plano (01/12) e o GPS no serviço.
     _syncBackgroundWork();
@@ -8983,7 +8993,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // Troca 3D/mapa feita no carro (botão 3D ou toque no minimapa):
       // vale também no celular.
       case 'view:3d':
+        // 08/12 (Ricardo): na expedição o 3D do carro não entrava. Igual ao
+        // botão 3D do celular: começa a navegar e sai da visão Comboio.
+        if (_isExpedition && !_navigating && _sim == null) _startNavigation();
+        if (_view == _MapView.convoy) await _toggleView();
         if (_mode3d != _Mode3d.always) _setMode3d(_Mode3d.always);
+        CarService.instance.updateNow();
+        final pv3 = _me;
+        if (pv3 != null) _sendToCar(pv3);
         return;
       case 'view:map':
         if (_mode3d != _Mode3d.map) _setMode3d(_Mode3d.map);

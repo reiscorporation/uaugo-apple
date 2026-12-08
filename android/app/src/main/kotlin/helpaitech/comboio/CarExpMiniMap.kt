@@ -30,6 +30,9 @@ class CarExpMiniMap(ctx: Context) : View(ctx) {
         strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val xPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = Color.rgb(15, 27, 45); strokeCap = Paint.Cap.ROUND
+    }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK; textSize = 13f * d; isFakeBoldText = true
     }
@@ -81,8 +84,14 @@ class CarExpMiniMap(ctx: Context) : View(ctx) {
         return Frame(s, w, k, scale, ox, oy)
     }
 
-    /** Toque (coordenadas da própria vista): mostra o nome do mais perto. */
-    fun tapAt(x: Float, y: Float) {
+    /** Botão ✕ (08/12): canto de cima à direita, esconde o minimapa. */
+    private fun closeX() = width - 15f * d
+    private fun closeY() = 15f * d
+
+    /** Toque (coordenadas da própria vista): true = tocou no ✕ (esconder);
+     *  senão mostra o nome do pontinho mais perto. */
+    fun tapAt(x: Float, y: Float): Boolean {
+        if (Math.hypot((x - closeX()).toDouble(), (y - closeY()).toDouble()) < 24 * d) return true
         val ds = dots()
         val f = frame(route(), ds)
         val best = ds.minByOrNull { Math.hypot((f.x(it.lng) - x).toDouble(), (f.y(it.lat) - y).toDouble()) }
@@ -92,6 +101,7 @@ class CarExpMiniMap(ctx: Context) : View(ctx) {
         shownUntil = android.os.SystemClock.uptimeMillis() + 4000
         invalidate()
         postDelayed({ invalidate() }, 4100)
+        return false
     }
 
     override fun onDraw(c: Canvas) {
@@ -119,6 +129,13 @@ class CarExpMiniMap(ctx: Context) : View(ctx) {
             fill.color = Color.WHITE; c.drawCircle(x, y, rad + 1.8f * d, fill)
             fill.color = if (o.stale) Color.GRAY else o.color; c.drawCircle(x, y, rad, fill)
         }
+        // ✕ para esconder.
+        val cx = closeX(); val cy = closeY(); val cr = 10f * d
+        fill.color = Color.argb(230, 255, 255, 255); c.drawCircle(cx, cy, cr, fill)
+        xPaint.strokeWidth = 2.2f * d
+        val k = 4f * d
+        c.drawLine(cx - k, cy - k, cx + k, cy + k, xPaint)
+        c.drawLine(cx - k, cy + k, cx + k, cy - k, xPaint)
         if (android.os.SystemClock.uptimeMillis() < shownUntil) {
             ordered.firstOrNull { it.id == shown }?.let { o ->
                 val label = o.name.take(18)
