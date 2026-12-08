@@ -8698,6 +8698,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         if (mounted && CarService.instance.connected.value) _askResumeOnCar();
       });
     }
+    // 08/12 (Ricardo): desconectou o Android Auto com a rota traçada. Ao
+    // sair, o carro manda "parar navegação" (carstop) e a rota ficava
+    // pausada no celular: sem o botão 3D e "Sair" encerrava sem perguntar.
+    // A viagem segue no celular, navegando normalmente.
+    if (!CarService.instance.connected.value && _trip != null &&
+        (_carPaused || _askingResume) && _sim == null && !widget.simulate) {
+      _askingResume = false;
+      _resumeFromCar();
+    }
     setState(() {}); // o 3D do celular sai/volta com o carro
     // Carro desconectou parado: corrige os pedágios marcados "Não".
     if (!CarService.instance.connected.value && _tollsToFix.isNotEmpty && _speedMs < 2) {
@@ -8960,6 +8969,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         }
         // O carro pediu para parar (não foi o motorista): pausa sem apagar.
         if (!_navigating) return;
+        // Carro já desconectado (o "parar" chega junto com a saída do
+        // Android Auto): a navegação continua no celular (08/12).
+        if (!CarService.instance.connected.value) return;
         _carPaused = true;
         setState(() {
           _navigating = false;
