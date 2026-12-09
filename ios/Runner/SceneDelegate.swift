@@ -378,9 +378,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   func mapStyleChanged() { mapVC.reloadStyle() }
 
-  /// 3D só navegando com rota (como no Android Auto).
+  /// 3D só com rota na tela (como no Android Auto). 09/12 (foto do Ricardo):
+  /// na expedição a rota aparece antes da primeira manobra chegar, então a
+  /// sessão do CarPlay ainda não existe; basta a rota para abrir o 3D.
   private var shows3d: Bool {
-    CarBridgeIOS.shared.mode3d == 2 && CarBridgeIOS.shared.route.count >= 2 && session != nil
+    CarBridgeIOS.shared.mode3d == 2 && CarBridgeIOS.shared.route.count >= 2
   }
 
   func update3d() {
@@ -392,7 +394,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   private func set3d(_ on: Bool) {
     let b = CarBridgeIOS.shared
-    if on && (b.route.count < 2 || session == nil) {
+    if on && b.route.count < 2 {
       toast(tx("3D opens when navigating", "O 3D abre ao navegar", "El 3D se abre al navegar"))
       return
     }
