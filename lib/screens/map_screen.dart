@@ -5747,6 +5747,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       identityHashCode(_policeMarkers),
       identityHashCode(_signalMarkers),
       identityHashCode(_chargers),
+      _detail,
       _chargerIcon != null,
       _policeIcon != null,
       _bikeIcons.length,
@@ -6079,6 +6080,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     ];
   }
 
+  /// 09/12 (Ricardo: afastando o mapa no celular, radares e semáforos
+  /// cobriam a rota). Quanto mais longe, menos detalhe: 3 = tudo; 2 = sem
+  /// semáforos; 1 = sem radares/polícia; 0 = sem alertas da comunidade.
+  /// Paradas, grupo e SOS aparecem sempre.
+  int _detail = 3;
+
+  static int _detailFor(double zoom) =>
+      zoom >= 14 ? 3 : zoom >= 12 ? 2 : zoom >= 11 ? 1 : 0;
+
   /// Marcadores que mudam pouco: paradas, grupo, SOS, alertas e radares.
   Set<Marker> _buildStaticMarkers() {
     final markers = <Marker>{};
@@ -6134,7 +6144,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ),
       ));
     }
-    if (_policeIcon case final icon?) {
+    if (_policeIcon case final icon? when _detail >= 2) {
       for (final q in _policeMarkers) {
         markers.add(Marker(
           markerId: MarkerId('police_${q.id}'),
@@ -6163,7 +6173,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ));
       }
     }
-    if (_signalIcon case final icon?) {
+    if (_signalIcon case final icon? when _detail >= 3) {
       for (final (la, lo) in _signalMarkers) {
         markers.add(Marker(
           markerId: MarkerId('signal_${la}_$lo'),
@@ -6175,7 +6185,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ));
       }
     }
-    for (final r in _radarMarkers) {
+    for (final r in _detail >= 2 ? _radarMarkers : const <Never>[]) {
       final icon = _radarIcons[r.kind];
       if (icon == null) break;
       markers.add(Marker(
@@ -6195,7 +6205,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ),
       ));
     }
-    for (final h in _activeHazards) {
+    for (final h in _detail >= 1 ? _activeHazards : const <Never>[]) {
       markers.add(Marker(
         markerId: MarkerId('hazard_${h.id}'),
         position: LatLng(h.lat, h.lng),
@@ -6373,6 +6383,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           // Giro do mapa para a bússola (também quando gira com os dedos).
           onCameraMove: (c) {
             if ((c.bearing - _mapBearing.value).abs() > 0.5) _mapBearing.value = c.bearing;
+            final d = _detailFor(c.zoom);
+            if (d != _detail) setState(() => _detail = d);
           },
         ),
         );
