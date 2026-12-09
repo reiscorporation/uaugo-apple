@@ -16,6 +16,13 @@ class SceneDelegate: FlutterSceneDelegate {
       let engine = app.flutterEngine
       let vc = (engine.viewController as? FlutterViewController)
         ?? FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+      // 09/12: o app pode ter aberto só pelo CarPlay; aí a tela do Flutter
+      // estava escondida atrás do mapa do carro. Vem para o celular.
+      if vc.parent != nil {
+        vc.willMove(toParent: nil)
+        vc.view.removeFromSuperview()
+        vc.removeFromParent()
+      }
       vc.view.window?.rootViewController = nil
       let w = UIWindow(windowScene: ws)
       w.rootViewController = vc
@@ -327,6 +334,27 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   private var maneuver: CPManeuver?
   private var maneuverKey = ""
 
+  /// 09/12 (Ricardo: "o ícone do UauGo não inicia no CarPlay; o do Waze
+  /// sim, sem abrir no celular"). Aberto só pelo carro, o iPhone não cria a
+  /// tela do celular; sem ela o Flutter não monta nenhuma tela (nem a
+  /// inicial, que abre o "Dirigir agora" ao ver o carro) e o CarPlay ficava
+  /// em "Iniciando o UauGo…". A tela do Flutter fica então escondida atrás do
+  /// mapa do carro, do tamanho da tela do celular; quando o celular abre o
+  /// app, ela passa para lá (SceneDelegate).
+  private func attachHiddenFlutterIfNeeded() {
+    guard let app = UIApplication.shared.delegate as? AppDelegate else { return }
+    let engine = app.flutterEngine
+    if let vc = engine.viewController, vc.view.window != nil { return }
+    let vc = (engine.viewController as? FlutterViewController)
+      ?? FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    if vc.parent != nil { return }
+    mapVC.addChild(vc)
+    vc.view.frame = CGRect(origin: .zero, size: UIScreen.main.bounds.size)
+    vc.view.isUserInteractionEnabled = false
+    mapVC.view.insertSubview(vc.view, at: 0)
+    vc.didMove(toParent: mapVC)
+  }
+
   func templateApplicationScene(
     _ templateApplicationScene: CPTemplateApplicationScene,
     didConnect interfaceController: CPInterfaceController,
@@ -348,6 +376,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     gps.pausesLocationUpdatesAutomatically = false
     gps.startUpdatingLocation()
     window.rootViewController = mapVC
+    attachHiddenFlutterIfNeeded()
     mapTemplate.mapDelegate = self
     setupButtons()
     interfaceController.setRootTemplate(mapTemplate, animated: false, completion: nil)
