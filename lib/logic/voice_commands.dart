@@ -14,7 +14,7 @@
 import 'dart:convert';
 
 import '../models/hazard.dart';
-import 'alert_intent.dart' show normalizeSpoken;
+import 'alert_intent.dart' show alertFromSpeech, normalizeSpoken;
 import 'find_places.dart';
 import 'group_requests.dart';
 
@@ -167,6 +167,44 @@ class AnswerCommand extends VoiceCommand {
 /// em comando, ou null se não for um comando claro. Com [context] (logo
 /// depois de um "UauGo" sozinho), a frase vale sem a palavra de ativação.
 VoiceCommand? parseVoiceResult(String json, {VoiceContext? context}) {
+  final strict = _parseStrict(json, context: context);
+  if (strict != null) return strict;
+  // 08/12 (Ricardo: no iPhone "UauGo, radar" e outros alertas não
+  // funcionavam): a Apple escreve a frase livre ("UauGo, tem um radar aqui",
+  // "UauGo alerta de buraco"); vale o alerta achado depois do "UauGo".
+  try {
+    final raw = (jsonDecode(json) as Map<String, dynamic>)['raw'];
+    if (raw is String) return lenientAlert(raw, context: context);
+  } catch (_) {}
+  return null;
+}
+
+/// Alerta falado do jeito que a pessoa fala (iPhone). null = não é alerta.
+ReportCommand? lenientAlert(String raw, {VoiceContext? context}) {
+  var t = ' ${normalizeSpoken(raw)} ';
+  const wake = ' uau go ';
+  if (t.startsWith(wake)) {
+    t = ' ${t.substring(wake.length)}';
+  } else if (context != VoiceContext.wake) {
+    return null;
+  }
+  if (t.contains(' cancelar ') || t.startsWith(' ir para ')) return null;
+  // Primeiro as palavras do comando exato ("radar" = radar móvel), a mais
+  // longa vale; depois as frases do botão de alerta.
+  HazardType? type;
+  var best = 0;
+  for (final e in voiceAlertWords.entries) {
+    final k = normalizeSpoken(e.key);
+    if (k.length > best && t.contains(' $k ')) {
+      type = e.value;
+      best = k.length;
+    }
+  }
+  type ??= alertFromSpeech(t);
+  return type == null ? null : ReportCommand(type);
+}
+
+VoiceCommand? _parseStrict(String json, {VoiceContext? context}) {
   final Map<String, dynamic> r;
   try {
     r = jsonDecode(json) as Map<String, dynamic>;

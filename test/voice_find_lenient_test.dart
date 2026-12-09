@@ -1,4 +1,5 @@
 import 'package:comboio/logic/find_places.dart';
+import 'package:comboio/models/hazard.dart';
 import 'package:comboio/logic/voice_commands.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,5 +31,12 @@ void main() {
         '{"text":"uau go procurar [unk] posto [unk] gasolina","result":[],"raw":"uau go procure um posto de gasolina"}');
     expect(c, isA<FindCommand>());
     expect((c as FindCommand).category, FindCategory.fuel);
+  });
+  test('alerta falado do jeito que a Apple escreve (iPhone)', () {
+    expect(lenientAlert('uau go tem um radar aqui')?.type, HazardType.radar);
+    expect(lenientAlert('uau go alerta de buraco')?.type, isNotNull);
+    expect(lenientAlert('tem um radar aqui'), isNull);
+    expect(lenientAlert('radar', context: VoiceContext.wake)?.type, HazardType.radar);
+    expect(lenientAlert('uau go cancelar radar'), isNull);
   });
 }

@@ -393,7 +393,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       self.mapVC.recenter()
     }
     panIdle = w
-    DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
   }
 
   func mapTemplate(_ mapTemplate: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
@@ -403,7 +403,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     if direction.contains(.down) { d.y -= b.height / 3 }
     if direction.contains(.left) { d.x += b.width / 3 }
     if direction.contains(.right) { d.x -= b.width / 3 }
-    mapVC.pan(by: d, holdSeconds: 9, animated: true)
+    mapVC.pan(by: d, holdSeconds: 7, animated: true)
     armPanIdle()
   }
 
@@ -1344,6 +1344,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   override func viewDidLoad() {
     super.viewDidLoad()
     map = MLNMapView(frame: view.bounds)
+    // 08/12 (iPhone esquentando com o CarPlay): 30 quadros por segundo bastam na tela do carro.
+    map.preferredFramesPerSecond = .lowPower
     map.delegate = self
     // 06/12 (vídeo no carro): o arrasto não chegava ao app. O mapa não
     // recebe toque (o CarPlay entrega o arrasto pelo mapTemplate).
@@ -1463,9 +1465,11 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       limitLabel.topAnchor.constraint(equalTo: speedBox.topAnchor, constant: -16),
       limitLabel.widthAnchor.constraint(equalToConstant: 40),
       limitLabel.heightAnchor.constraint(equalToConstant: 40),
-      bannerLabel.leadingAnchor.constraint(greaterThanOrEqualTo: g.leadingAnchor, constant: 10),
-      bannerLabel.trailingAnchor.constraint(equalTo: speedBox.trailingAnchor),
-      bannerLabel.bottomAnchor.constraint(equalTo: speedBox.topAnchor, constant: -24),
+      // 08/12 (foto): o aviso ficava embaixo; agora no alto à direita, ao
+      // lado dos botões do CarPlay, igual no 2D e no 3D.
+      bannerLabel.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66),
+      bannerLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
+      bannerLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, multiplier: 0.45),
       toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       toastLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
       toastLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, constant: -24),
@@ -1875,6 +1879,13 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     panning = false
     showMe()
     paintVehicle()
+    // 08/12 (Ricardo: depois das setas o mapa não voltava): a câmera volta
+    // direto ao veículo, sem depender da próxima posição do GPS.
+    if let c = lastPos, let map = map, map.style != nil {
+      lastMoveAt = .distantPast
+      map.setCenter(c, zoomLevel: Double(autoZoom) - 1,
+                    direction: northUp ? 0 : lastBearing, animated: true)
+    }
     move()
   }
 
@@ -2513,9 +2524,9 @@ final class VoiceBridgeIOS {
     var t = " " + text.lowercased() + " "
     t = t.replacingOccurrences(of: "[.,!?;:\"“”]", with: " ", options: .regularExpression)
     // "UauGo" chega como "Uau Go", "Wow, go", "Uaugo"...
-    t = t.replacingOccurrences(of: "\\b(uau|uáu|wow|uao|ual|uol|au|wau|vau|uai|wal|uaw)\\s*(go|gô|gó|gou|gol|goo)\\b",
+    t = t.replacingOccurrences(of: "\\b(uau|uáu|wow|uao|ual|uol|au|wau|vau|uai|wal|uaw|uão|wall|u)\\s*(go|gô|gó|gou|gol|goo|god)\\b",
                                with: "uau go", options: .regularExpression)
-    t = t.replacingOccurrences(of: "\\b(uaugo|uago|wowgo|uaogo|waugo|augo|uaigo)\\b",
+    t = t.replacingOccurrences(of: "\\b(uaugo|uago|wowgo|uaogo|waugo|augo|uaigo|wago|wagô|ugo|hugo|ualgo)\\b",
                                with: "uau go", options: .regularExpression)
     var words: [[String: Any]] = []
     for w in t.split(separator: " ").map(String.init) {

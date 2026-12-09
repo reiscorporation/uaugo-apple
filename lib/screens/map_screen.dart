@@ -1020,7 +1020,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// tela) ou na simulação; no resto, conforme a configuração.
   /// Também aplica o brilho máximo ao navegar (Configurações → Tela).
   void _applyWakelock() {
-    final nav = _navigating || _sim != null;
+    // 08/12 (Ricardo: o iPhone esquentava muito com o CarPlay): com o
+    // CarPlay ligado a navegação roda pela tela do carro; o celular não
+    // precisa ficar aceso no brilho máximo desenhando um segundo mapa.
+    final car = Platform.isIOS && CarService.instance.connected.value;
+    final nav = (_navigating || _sim != null) && !car;
     AppSettings.instance.keepScreenOn.value || nav
         ? WakelockPlus.enable()
         : WakelockPlus.disable();
@@ -8863,6 +8867,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     // Carro entrou/saiu com o celular bloqueado: liga ou desliga a economia
     // de segundo plano (01/12) e o GPS no serviço.
+    _applyWakelock();
     _syncBackgroundWork();
     if (_sim == null && _inBackground && _bgGps != _keepGpsInBackground) {
       _keepGpsInBackground ? _keepGpsGoing() : _stopGps();
