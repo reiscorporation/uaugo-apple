@@ -25,6 +25,7 @@
  */
 
 const zlib = require("zlib");
+const rotaBiker = require("./rota_biker");
 
 const UFS = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG",
   "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC",
@@ -170,10 +171,14 @@ async function buildTurismo({ previous = {}, save, budgetMs = 1500000, log = con
     .filter((uf) => !ufs[uf] || Date.now() - (ufs[uf].version || 0) > old)
     .sort((x, y) => (ufs[x]?.version || 0) - (ufs[y]?.version || 0));
   let changed = 0;
+  // 09/12: monumentos da Rota Biker vêm do site oficial (o OpenStreetMap só
+  // tem parte deles); os do OSM saem para não repetir.
+  const biker = due.length ? await rotaBiker.monumentos(log) : [];
   for (const uf of due) {
     if (Date.now() - start > budgetMs) break;
     try {
-      const { a, f, bbox } = compact(await fetchUf(uf));
+      const osm = (await fetchUf(uf)).filter((e) => !rotaBiker.ehMonumentoOsm(e));
+      const { a, f, bbox } = compact([...osm, ...rotaBiker.elementosDoEstado(biker, uf)]);
       const gz = zlib.gzipSync(JSON.stringify({ v: 1, uf, a, f }), { level: 9 });
       await save("turismo", uf, gz);
       ufs[uf] = { ...(ufs[uf] || {}), bbox, atracoes: a.length, postos: f.length, version: Date.now(), bytes: gz.length };

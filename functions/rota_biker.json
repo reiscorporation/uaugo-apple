@@ -1,0 +1,416 @@
+[
+ {
+  "n": 1,
+  "local": "Serpenteando Café",
+  "cidade": "Bocaiúva do Sul",
+  "uf": "PR",
+  "obra": false,
+  "lat": -25.0777701,
+  "lng": -49.0862979
+ },
+ {
+  "n": 3,
+  "local": "Mirante do 12",
+  "cidade": "Lauro Müller",
+  "uf": "SC",
+  "obra": false,
+  "lat": -28.3848397,
+  "lng": -49.4850811
+ },
+ {
+  "n": 4,
+  "local": "Rota 370",
+  "cidade": "Urubici",
+  "uf": "SC",
+  "obra": false,
+  "lat": -27.9987446,
+  "lng": -49.5544447
+ },
+ {
+  "n": 5,
+  "local": "Parada Rota 218",
+  "cidade": "Carlópolis",
+  "uf": "PR",
+  "obra": false,
+  "lat": -23.4197284,
+  "lng": -49.7087751
+ },
+ {
+  "n": 6,
+  "local": "Parada Rota Bike Café",
+  "cidade": "Rio dos Cedros",
+  "uf": "SC",
+  "obra": false,
+  "lat": -26.672074,
+  "lng": -49.3214022
+ },
+ {
+  "n": 7,
+  "local": "Container da Serra",
+  "cidade": "Doutor Pedrinho",
+  "uf": "SC",
+  "obra": false,
+  "lat": -26.6254623,
+  "lng": -49.5165773
+ },
+ {
+  "n": 8,
+  "local": "Parada 261",
+  "cidade": "Guapiara",
+  "uf": "SP",
+  "obra": false,
+  "lat": -24.1898018,
+  "lng": -48.5367075
+ },
+ {
+  "n": 9,
+  "local": "Posto Rota 090",
+  "cidade": "Piraí do Sul",
+  "uf": "PR",
+  "obra": false,
+  "lat": -24.5377613,
+  "lng": -49.9592831
+ },
+ {
+  "n": 10,
+  "local": "Terrasul Motos",
+  "cidade": "Jaguarão",
+  "uf": "RS",
+  "obra": false,
+  "lat": -32.5522043,
+  "lng": -53.3838142
+ },
+ {
+  "n": 11,
+  "local": "Pad Bier Cervejaria",
+  "cidade": "Paranoá",
+  "uf": "DF",
+  "obra": false,
+  "lat": -15.9990196,
+  "lng": -47.5603231
+ },
+ {
+  "n": 12,
+  "local": "Centro Cultural Movimento",
+  "cidade": "Socorro",
+  "uf": "SP",
+  "obra": false,
+  "lat": -22.5972528,
+  "lng": -46.5256306
+ },
+ {
+  "n": 13,
+  "local": "Rota 513",
+  "cidade": "Ponta Grossa",
+  "uf": "PR",
+  "obra": false,
+  "lat": -25.1421648,
+  "lng": -49.9811553
+ },
+ {
+  "n": 14,
+  "local": "Parador 158",
+  "cidade": "Itaara",
+  "uf": "RS",
+  "obra": false,
+  "lat": -29.6010665,
+  "lng": -53.7677307
+ },
+ {
+  "n": 15,
+  "local": "Garimpo em Atividade",
+  "cidade": "Ametista do Sul",
+  "uf": "RS",
+  "obra": false,
+  "lat": -27.3577814,
+  "lng": -53.1916744
+ },
+ {
+  "n": 16,
+  "local": "Bar Original – Pier SP-270",
+  "cidade": "Piraju",
+  "uf": "SP",
+  "obra": false,
+  "lat": -23.184275,
+  "lng": -49.3906025
+ },
+ {
+  "n": 17,
+  "local": "Armazém Canastra",
+  "cidade": "Piumhi",
+  "uf": "MG",
+  "obra": false,
+  "lat": -20.4576587,
+  "lng": -45.9784098
+ },
+ {
+  "n": 18,
+  "local": "Box 1200",
+  "cidade": "Jundiaí",
+  "uf": "SP",
+  "obra": false,
+  "lat": -23.1918773,
+  "lng": -46.9628832
+ },
+ {
+  "n": 19,
+  "local": "Rancho Terra Crua",
+  "cidade": "Salesópolis",
+  "uf": "SP",
+  "obra": false,
+  "lat": -23.5212416,
+  "lng": -45.8982779
+ },
+ {
+  "n": 20,
+  "local": "Casa Rural",
+  "cidade": "Barra do Ribeiro",
+  "uf": "RS",
+  "obra": false,
+  "lat": -30.4075303,
+  "lng": -51.4541004
+ },
+ {
+  "n": 21,
+  "local": "Parada Penhasco",
+  "cidade": "Penha",
+  "uf": "SC",
+  "obra": false,
+  "lat": -26.8112913,
+  "lng": -48.6664038
+ },
+ {
+  "n": 22,
+  "local": "Restaurante Mata Virgem",
+  "cidade": "Três Corações",
+  "uf": "MG",
+  "obra": false,
+  "lat": -21.6144094,
+  "lng": -45.2614054
+ },
+ {
+  "n": 23,
+  "local": "Bar do Hélio",
+  "cidade": "Santo Antônio da Alegria",
+  "uf": "SP",
+  "obra": false,
+  "lat": -21.0256805,
+  "lng": -47.1669616
+ },
+ {
+  "n": 24,
+  "local": "Pousada e Camping Poço do Caixão",
+  "cidade": "Timbé do Sul",
+  "uf": "SC",
+  "obra": false,
+  "lat": -28.8141693,
+  "lng": -49.8813927
+ },
+ {
+  "n": 25,
+  "local": "Os Independentes",
+  "cidade": "Barretos",
+  "uf": "SP",
+  "obra": false,
+  "lat": -20.5095141,
+  "lng": -48.5976393
+ },
+ {
+  "n": 26,
+  "local": "Restaurante Portal Grill",
+  "cidade": "Porto União",
+  "uf": "SC",
+  "obra": false,
+  "lat": -26.2742813,
+  "lng": -51.0541948
+ },
+ {
+  "n": 27,
+  "local": "Restaurante Pedra do Baú",
+  "cidade": "São Bento do Sapucaí",
+  "uf": "SP",
+  "obra": false,
+  "lat": -22.680331,
+  "lng": -45.6632399
+ },
+ {
+  "n": 28,
+  "local": "Hotel Barra Bonita",
+  "cidade": "Barra Bonita",
+  "uf": "SP",
+  "obra": false,
+  "lat": -22.4980628,
+  "lng": -48.5620735
+ },
+ {
+  "n": 29,
+  "local": "Rancho Gastronomia e Cultura",
+  "cidade": "São José do Barreiro",
+  "uf": "SP",
+  "obra": false,
+  "lat": -22.6452812,
+  "lng": -44.5767615
+ },
+ {
+  "n": 30,
+  "local": "Drei Schritte Restô Bar",
+  "cidade": "Katueté",
+  "uf": "PY",
+  "obra": false,
+  "lat": -24.253942,
+  "lng": -54.7702719
+ },
+ {
+  "n": 31,
+  "local": "Pro Tork",
+  "cidade": "Siqueira Campos",
+  "uf": "PR",
+  "obra": false,
+  "lat": -23.6704833,
+  "lng": -49.836561
+ },
+ {
+  "n": 32,
+  "local": "Hell's Dogs Motorcycle Bar",
+  "cidade": "Foz do Iguaçu",
+  "uf": "PR",
+  "obra": false,
+  "lat": -25.5159988,
+  "lng": -54.5751596
+ },
+ {
+  "n": 33,
+  "local": "Zapata Garage",
+  "cidade": "Garça",
+  "uf": "SP",
+  "obra": false,
+  "lat": -22.2001017,
+  "lng": -49.6494886
+ },
+ {
+  "n": 34,
+  "local": "Parada da Búfala",
+  "cidade": "Sete Barras",
+  "uf": "SP",
+  "obra": false,
+  "lat": -24.2769151,
+  "lng": -47.9479979
+ },
+ {
+  "n": 35,
+  "local": "Portal de São Lourenço",
+  "cidade": "São Lourenço",
+  "uf": "MG",
+  "obra": false,
+  "lat": -22.1270713,
+  "lng": -45.0392427
+ },
+ {
+  "n": 36,
+  "local": "Route 60",
+  "cidade": "Abadiânia",
+  "uf": "GO",
+  "obra": false,
+  "lat": -16.1849568,
+  "lng": -48.688318
+ },
+ {
+  "n": 37,
+  "local": "Bela Vista Mall",
+  "cidade": "Conceição do Mato Dentro",
+  "uf": "MG",
+  "obra": false,
+  "lat": -19.0441262,
+  "lng": -43.4223614
+ },
+ {
+  "n": 38,
+  "local": "Mapy",
+  "cidade": "Mauá da Serra",
+  "uf": "PR",
+  "obra": false,
+  "lat": -23.9122125,
+  "lng": -51.1844918
+ },
+ {
+  "n": 39,
+  "local": "Mar & Sol Praia Hotel",
+  "cidade": "Prado",
+  "uf": "BA",
+  "obra": true,
+  "lat": -17.340253,
+  "lng": -39.2181944
+ },
+ {
+  "n": 40,
+  "local": "Quiosque Romano",
+  "cidade": "Morro Redondo",
+  "uf": "RS",
+  "obra": true,
+  "lat": -31.5159801,
+  "lng": -52.599415
+ },
+ {
+  "n": 41,
+  "local": "Rota 41",
+  "cidade": "Casca",
+  "uf": "RS",
+  "obra": true,
+  "lat": -28.6400737,
+  "lng": -51.9385666
+ },
+ {
+  "n": 42,
+  "local": "Tapioca do Irmão Firmino",
+  "cidade": "Cajá",
+  "uf": "PB",
+  "obra": true,
+  "lat": -7.1684174,
+  "lng": -35.3509599
+ },
+ {
+  "n": 43,
+  "local": "Parada Route",
+  "cidade": "São Miguel do Passa Quatro",
+  "uf": "GO",
+  "obra": false,
+  "lat": -17.0708946,
+  "lng": -48.6570364
+ },
+ {
+  "n": 44,
+  "local": "Laranja Doce - Pão com Linguiça",
+  "cidade": "Martinopolis",
+  "uf": "SP",
+  "obra": false,
+  "lat": -22.131556,
+  "lng": -51.1689638
+ },
+ {
+  "n": 45,
+  "local": "Empório Caconde",
+  "cidade": "Caconde",
+  "uf": "SP",
+  "obra": true,
+  "lat": -21.5996867,
+  "lng": -46.6383175
+ },
+ {
+  "n": 46,
+  "local": "Cervejaria Dolomitas",
+  "cidade": "Tapejara",
+  "uf": "PR",
+  "obra": true,
+  "lat": -23.7434204,
+  "lng": -52.8564705
+ },
+ {
+  "n": 47,
+  "local": "Área 73",
+  "cidade": "Nova Friburgo",
+  "uf": "RJ",
+  "obra": true,
+  "lat": -22.3424413,
+  "lng": -42.5125229
+ }
+]
