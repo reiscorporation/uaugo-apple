@@ -37,6 +37,13 @@ final class CarBridgeIOS {
   weak var carPlay: CarPlaySceneDelegate?
   /// Última posição mandada pelo celular (sem ela, o CarPlay usa o GPS dele).
   var lastUpdateAt = Date.distantPast
+  /// 09/12: quando a posição mandada pelo celular mudou pela última vez. Com o
+  /// iPhone bloqueado o app podia seguir mandando a MESMA posição (GPS do app
+  /// parado) e o GPS do CarPlay nunca assumia: o carro congelava.
+  var lastMoveAt = Date.distantPast
+  private var lastLat = 0.0, lastLng = 0.0
+  /// O GPS do CarPlay está movendo o veículo (o do app ficou parado).
+  var nativeDrives = false
   private(set) var connected = false
   private(set) var last: [String: Any] = [:]
   private(set) var route: [CLLocationCoordinate2D] = []
@@ -77,6 +84,14 @@ final class CarBridgeIOS {
       if let m = call.arguments as? [String: Any] {
         last = m
         lastUpdateAt = Date()
+        let la = (m["lat"] as? NSNumber)?.doubleValue ?? 0
+        let lo = (m["lng"] as? NSNumber)?.doubleValue ?? 0
+        if abs(la - lastLat) > 0.000002 || abs(lo - lastLng) > 0.000002 {
+          lastLat = la
+          lastLng = lo
+          lastMoveAt = Date()
+          nativeDrives = false
+        }
         carPlay?.apply(m)
       }
       result(nil)
@@ -328,8 +343,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   }
 
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-    guard let l = locations.last, l.horizontalAccuracy >= 0,
-          Date().timeIntervalSince(CarBridgeIOS.shared.lastUpdateAt) > 3 else { return }
+    guard let l = locations.last, l.horizontalAccuracy >= 0 else { return }
+    let b = CarBridgeIOS.shared
+    // Sem notícias do app há 3 s, ou o carro andando (> 11 km/h) e a posição
+    // do app parada há 5 s: o GPS do CarPlay assume o veículo (09/12).
+    let silent = Date().timeIntervalSince(b.lastUpdateAt) > 3
+    let frozen = l.speed > 3 && Date().timeIntervalSince(b.lastMoveAt) > 5
+    guard silent || frozen else { return }
+    b.nativeDrives = true
     let kmh = max(0, Int((l.speed * 3.6).rounded()))
     if l.course >= 0 && l.speed > 1.5 { gpsBearing = l.course }
     mapVC.setDrive(speedKmh: kmh, nearTurn: false)
@@ -1225,9 +1246,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let turn = m["maneuver"] as? String ?? ""
     mapVC.setDrive(speedKmh: speedKmh,
                    nearTurn: !(m["text"] as? String ?? "").isEmpty && toTurn < 400 && !turn.isEmpty && turn != "straight")
-    mapVC.setVehicle(CLLocationCoordinate2D(latitude: lat, longitude: lng), bearing: bearing)
-    mapVC.setSpeed((m["speedKmh"] as? NSNumber)?.intValue ?? 0,
-                   limit: (m["limitKmh"] as? NSNumber)?.intValue ?? 0)
+    // Posição do app parada com o carro andando: quem move o veículo e mostra
+    // a velocidade é o GPS do CarPlay (não volta para o ponto velho).
+    if !CarBridgeIOS.shared.nativeDrives {
+      mapVC.setVehicle(CLLocationCoordinate2D(latitude: lat, longitude: lng), bearing: bearing)
+      mapVC.setSpeed((m["speedKmh"] as? NSNumber)?.intValue ?? 0,
+                     limit: (m["limitKmh"] as? NSNumber)?.intValue ?? 0)
+    }
     mapVC.setBanner(m["banner"] as? String, alert: m["alert"] as? String)
     // Mesmas regras do celular: velocímetro vermelho acima do limite e faixa
     // do radar piscando acima do limite dele (calculado no app).

@@ -220,6 +220,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// ("inactive"), o Android recusava (SecurityException) e o grupo deixava
   /// de ver o piloto. Por isso ele também não é reiniciado ao sair.
   void _startGps() {
+    // 09/12 (Ricardo: "celular bloqueado, o CarPlay para a rota e o GPS"):
+    // no iPhone fora da tela o GPS desligado não volta (o iOS só deixa ligar
+    // com o app na tela). Religar aqui (rota retomada pelo carro, carro
+    // conectando, economia...) matava o GPS que estava funcionando. Fora da
+    // tela mantém o que já está ligado; o modo é trocado ao voltar à tela.
+    if (Platform.isIOS && _inBackground && _gpsSub != null) {
+      _bgGps = _keepGpsInBackground;
+      return;
+    }
     _gpsSub?.cancel();
     _idleSince = null;
     final service = _keepGpsInBackground;
