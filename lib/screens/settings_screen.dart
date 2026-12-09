@@ -1153,7 +1153,7 @@ class _VoiceCommandsTileState extends State<_VoiceCommandsTile> {
             builder: (_, helmet, __) => SwitchListTile(
               secondary: const Icon(Icons.headset_mic),
               title: Text(tr('Microfone do comunicador do capacete')),
-              subtitle: Text(tr('Ouve pelo comunicador Bluetooth: alerta falado, pesquisa por voz e comandos "UauGo". O app espera o comunicador conectar antes de ouvir. Enquanto ouve, a música no comunicador fica com qualidade de ligação. Sem comunicador conectado, usa o microfone do celular.')),
+              subtitle: Text(tr('Ao tocar no alerta ou na lupa, ouve pelo comunicador Bluetooth só durante a frase; depois o som volta ao normal. Os comandos "UauGo" usam o microfone do celular. Sem comunicador conectado, usa o microfone do celular.')),
               value: helmet,
               onChanged: _svc.setHelmetMic,
             ),

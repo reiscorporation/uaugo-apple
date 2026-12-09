@@ -2626,12 +2626,15 @@ final class VoiceBridgeIOS {
   /// 03/12: o testador notou que o comunicador ouvia pelo microfone do
   /// celular (parado, falando alto, funcionava). Prefere o microfone do carro
   /// (CarPlay), depois o do comunicador/fone Bluetooth, fone com fio ou USB.
-  static func preferExternalMic() {
+  static func preferExternalMic(helmet: Bool = false) {
     let s = AVAudioSession.sharedInstance()
-    // 09/12 (Ricardo: comunicador pareado no iPhone, mas no CarPlay ouvia
-    // pelo "microfone do carro"): o Bluetooth do capacete vem primeiro.
-    let order: [AVAudioSession.Port] = [.bluetoothHFP, .carAudio, .headsetMic, .usbAudio]
+    // 09/12 (Ricardo): o microfone do capacete só abre na lupa e no alerta
+    // (com "Microfone do comunicador" ligado); a escuta do "UauGo" não usa o
+    // Bluetooth de ligação, que deixava o som do comunicador ruim.
+    let order: [AVAudioSession.Port] = helmet ? [.bluetoothHFP, .carAudio, .headsetMic, .usbAudio]
+      : [.carAudio, .headsetMic, .usbAudio]
     let ins = s.availableInputs ?? []
+    if !helmet, s.preferredInput?.portType == .bluetoothHFP { try? s.setPreferredInput(nil) }
     for t in order {
       if let p = ins.first(where: { $0.portType == t }) {
         if s.preferredInput?.uid != p.uid { try? s.setPreferredInput(p) }
@@ -2640,35 +2643,11 @@ final class VoiceBridgeIOS {
     }
   }
 
-  /// 09/12 (Ricardo: com o comunicador pareado, o "UauGo" ouvia pelo
-  /// celular, com e sem CarPlay). Com o música em alta qualidade (A2DP)
-  /// liberada, o iPhone manda o som para o fone e deixa o microfone no
-  /// celular. Com "Microfone do comunicador" ligado, só o Bluetooth de
-  /// ligação (HFP): som e microfone pelo capacete.
+  /// Escuta do "UauGo": música em alta qualidade no Bluetooth (A2DP); o
+  /// Bluetooth de ligação só no CarPlay (como antes).
   private func contBtOptions(_ opts: inout AVAudioSession.CategoryOptions) {
-    if contHelmet || CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
-    if !contHelmet { opts.insert(.allowBluetoothA2DP) }
-  }
-
-  /// O Bluetooth do capacete demora a aparecer depois da troca de áudio:
-  /// tenta de novo em 1 s e 3 s, e religa o microfone se a entrada mudou.
-  private func contPreferLater() {
-    guard contHelmet else { return }
-    for t in [1.0, 3.0] {
-      DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in
-        guard let self = self, self.cont else { return }
-        let s = AVAudioSession.sharedInstance()
-        let now = s.currentRoute.inputs.first?.portType
-        guard now != .bluetoothHFP,
-              (s.availableInputs ?? []).contains(where: { $0.portType == .bluetoothHFP }) else { return }
-        Self.preferExternalMic()
-        if s.currentRoute.inputs.first?.portType == .bluetoothHFP {
-          // O formato do microfone mudou: liga o motor de novo.
-          self.contHalt()
-          self.contRetry(after: 0.2)
-        }
-      }
-    }
+    if CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
+    opts.insert(.allowBluetoothA2DP)
   }
 
   private var contMicName = ""
@@ -2707,7 +2686,6 @@ final class VoiceBridgeIOS {
       }
       try s.setActive(true)
       Self.preferExternalMic()
-      contPreferLater()
     } catch {
       contReport("Microfone: o iPhone não liberou o áudio", error)
       return false
@@ -2958,7 +2936,9 @@ final class VoiceBridgeIOS {
     // ouvir a frase, a escuta contínua desligava o microfone e tentava ligar
     // outro, e o iPhone travado não deixa. Com o microfone já ligado, a frase
     // usa o mesmo (a escuta contínua só pausa o reconhecimento).
-    if CarBridgeIOS.shared.carPlay != nil, let e = contEngine, e.isRunning {
+    // 09/12 (Ricardo): lupa e alerta com "Microfone do comunicador" ligado
+    // abrem o microfone do capacete só para esta frase.
+    if !helmet, CarBridgeIOS.shared.carPlay != nil, let e = contEngine, e.isRunning {
       contEndTask()
       let req = SFSpeechAudioBufferRecognitionRequest()
       req.shouldReportPartialResults = true
@@ -2975,15 +2955,39 @@ final class VoiceBridgeIOS {
     let s = AVAudioSession.sharedInstance()
     do {
       // Com o comunicador do capacete: microfone Bluetooth.
+      // Sem A2DP: o Bluetooth do capacete vira som e microfone (HFP).
       var opts: AVAudioSession.CategoryOptions = [.duckOthers, .defaultToSpeaker]
       if helmet || CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
       try s.setCategory(.playAndRecord, mode: .measurement, options: opts)
       try s.setActive(true, options: .notifyOthersOnDeactivation)
-      Self.preferExternalMic()
+      Self.preferExternalMic(helmet: helmet)
     } catch {
       result(nil)
       return
     }
+    pending = result
+    phraseGen += 1
+    let gen = phraseGen
+    // O Bluetooth de ligação demora até ~2 s para abrir: espera o microfone
+    // do capacete antes de ouvir (senão ouviria pelo celular).
+    let hasHfp = (s.availableInputs ?? []).contains { $0.portType == .bluetoothHFP }
+    func go(_ n: Int) {
+      guard gen == phraseGen, pending != nil else { return }
+      let inp = s.currentRoute.inputs.first?.portType
+      if helmet, hasHfp, inp != .bluetoothHFP, n < 20 {
+        if n == 5 { Self.preferExternalMic(helmet: true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { go(n + 1) }
+        return
+      }
+      startPhraseEngine(rec)
+    }
+    go(0)
+  }
+
+  private var phraseGen = 0
+
+  private func startPhraseEngine(_ rec: SFSpeechRecognizer) {
+    guard let result = pending else { return }
     let req = SFSpeechAudioBufferRecognitionRequest()
     req.shouldReportPartialResults = true
     request = req
@@ -3080,12 +3084,14 @@ final class VoiceBridgeIOS {
         // Sai do modo "medição" (voz baixa e estranha) sem soltar o microfone.
         try? AVAudioSession.sharedInstance().setCategory(
           .playAndRecord, mode: .default,
-          options: contHelmet ? [.mixWithOthers, .defaultToSpeaker, .allowBluetooth]
-            : [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
+          options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
+        Self.preferExternalMic()
         contRetry(after: 0.3)
         return
       }
       let s = AVAudioSession.sharedInstance()
+      // Solta o microfone do capacete (o som volta à qualidade de música).
+      if s.preferredInput?.portType == .bluetoothHFP { try? s.setPreferredInput(nil) }
       try? s.setActive(false, options: .notifyOthersOnDeactivation)
       // Volta para o modo de fala do GPS: o modo de gravação (measurement)
       // deixava a voz baixa e estranha nas frases seguintes.

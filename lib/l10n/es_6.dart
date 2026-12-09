@@ -248,4 +248,5 @@ const es6 = <String, String>{
   'Você já está neste comboio.': 'Ya estás en este convoy.',
   'Trocar de comboio?': '¿Cambiar de convoy?',
   'Você sai deste comboio e entra no {0}.': 'Sales de este convoy y entras al {0}.',
+  'Ao tocar no alerta ou na lupa, ouve pelo comunicador Bluetooth só durante a frase; depois o som volta ao normal. Os comandos "UauGo" usam o microfone do celular. Sem comunicador conectado, usa o microfone do celular.': 'Al tocar la alerta o la lupa, escucha por el intercomunicador Bluetooth solo durante la frase; después el sonido vuelve a lo normal. Los comandos "UauGo" usan el micrófono del celular. Sin intercomunicador conectado, usa el micrófono del celular.',
 };
