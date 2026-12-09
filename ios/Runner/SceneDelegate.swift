@@ -272,6 +272,18 @@ final class CarBridgeIOS {
   func action(_ a: String) {
     channel?.invokeMethod("action", arguments: a)
   }
+
+  /// 09/12 (Ricardo: "CarPlay precisa funcionar com o iPhone bloqueado"):
+  /// o GPS da cena do CarPlay segue com o celular bloqueado. Cada leitura vai
+  /// ao app, que usa quando o GPS dele parar (a navegação inteira continua:
+  /// setas, distância, chegada, radares).
+  func sendGps(_ l: CLLocation) {
+    channel?.invokeMethod("gps", arguments: [
+      l.coordinate.latitude, l.coordinate.longitude, l.horizontalAccuracy,
+      l.altitude, l.verticalAccuracy, l.course, l.courseAccuracy,
+      l.speed, l.speedAccuracy, l.timestamp.timeIntervalSince1970 * 1000,
+    ])
+  }
 }
 
 // MARK: - Tela do CarPlay
@@ -345,6 +357,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard let l = locations.last, l.horizontalAccuracy >= 0 else { return }
     let b = CarBridgeIOS.shared
+    b.sendGps(l)
     // Sem notícias do app há 3 s, ou o carro andando (> 11 km/h) e a posição
     // do app parada há 5 s: o GPS do CarPlay assume o veículo (09/12).
     let silent = Date().timeIntervalSince(b.lastUpdateAt) > 3

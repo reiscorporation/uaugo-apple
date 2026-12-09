@@ -240,7 +240,23 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       notificationText: LiveSos.active.value != null
           ? tr('SOS: compartilhando sua localização em tempo real')
           : tr('Compartilhando sua localização com o comboio'),
-    ).listen(_onPosition, onError: (e) => _snack('GPS: $e'));
+    ).listen((p) {
+      _appGpsAt = DateTime.now();
+      _onPosition(p);
+    }, onError: (e) => _snack('GPS: $e'));
+  }
+
+  /// Última leitura do GPS do próprio app.
+  DateTime _appGpsAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// 09/12 (Ricardo: o CarPlay parava com o iPhone bloqueado; no Android
+  /// funcionava): o GPS do app pode parar com o celular bloqueado (o iOS
+  /// não deixa religar fora da tela). O GPS da cena do CarPlay continua; sem
+  /// leitura do app há 2,5 s, a navegação segue com ele.
+  void _onCarGps(Position p) {
+    if (!mounted || _sim != null) return;
+    if (DateTime.now().difference(_appGpsAt) < const Duration(milliseconds: 2500)) return;
+    _onPosition(p);
   }
 
   /// O SOS em tempo real ligou/desligou: o GPS entra ou sai do serviço com a
@@ -676,6 +692,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _subs.add(_voiceCmd.commands.listen(_onVoiceCommand));
     // Botões da tela do carro (Android Auto).
     _subs.add(CarService.instance.actions.listen(_onCarAction));
+    _subs.add(CarService.instance.carGps.listen(_onCarGps));
     CarService.instance.connected.addListener(_onCarConnected);
     // Rota retomada depois de o Android fechar o app: pergunta no carro.
     if (widget.resumed && !widget.simulate) {

@@ -41,6 +41,7 @@ import 'recent_places_service.dart';
 import 'saved_places_service.dart';
 import 'shared_place_service.dart';
 import 'user_service.dart';
+import 'location_service.dart';
 import 'minimized_trip.dart';
 import 'voice_command_service.dart';
 import '../logic/alert_intent.dart' show alertFromSpeech;
@@ -68,6 +69,11 @@ class CarService {
   /// Botões do carro: "radar", "hazard", "stop".
   final _actions = StreamController<String>.broadcast();
   Stream<String> get actions => _actions.stream;
+
+  /// 09/12: leituras do GPS da cena do CarPlay (seguem com o iPhone
+  /// bloqueado). O mapa usa quando o GPS do app para.
+  final _carGps = StreamController<Position>.broadcast();
+  Stream<Position> get carGps => _carGps.stream;
 
   /// 09/12 (Ricardo): entrar num comboio pela tela do carro (Android Auto e
   /// CarPlay). A tela inicial ouve e entra, como o botão do celular.
@@ -127,6 +133,26 @@ class CarService {
         } else {
           _handleWithoutMap(a);
         }
+      }
+      if (c.method == 'gps') {
+        final v = (c.arguments as List).cast<num>();
+        if (v.length >= 10) {
+          final p = Position(
+            latitude: v[0].toDouble(),
+            longitude: v[1].toDouble(),
+            accuracy: v[2].toDouble(),
+            altitude: v[3].toDouble(),
+            altitudeAccuracy: v[4] < 0 ? 0 : v[4].toDouble(),
+            heading: v[5].toDouble(),
+            headingAccuracy: v[6] < 0 ? 0 : v[6].toDouble(),
+            speed: v[7] < 0 ? 0 : v[7].toDouble(),
+            speedAccuracy: v[8] < 0 ? 0 : v[8].toDouble(),
+            timestamp: DateTime.fromMillisecondsSinceEpoch(v[9].toInt()),
+          );
+          LocationService.last = p;
+          _carGps.add(p);
+        }
+        return;
       }
       // 08/12: o UauGo aparecendo na tela do carro (a trava do celular).
       if (c.method == 'visible') onCarScreen.value = c.arguments == true;
