@@ -2185,9 +2185,12 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// Dedo arrastando o mapa: move a câmera e volta ao veículo 5 s depois.
   func pan(by d: CGPoint, holdSeconds: Double = 5, animated: Bool = false) {
     guard let map = map, web == nil else { return }
+    // 09/12 (Ricardo: "ameaça mover e volta no lugar"): o arrasto chega em
+    // pedacinhos; cada um partia do ponto do veículo, não de onde o mapa já
+    // estava. Já arrastado, parte do centro atual do mapa.
+    let f = panning ? map.convert(map.centerCoordinate, toPointTo: map) : followPoint
     panning = true
     showMe()
-    let f = followPoint
     let to = map.convert(CGPoint(x: f.x - d.x, y: f.y - d.y), toCoordinateFrom: map)
     map.setCenter(to, animated: animated)
     paintVehicle()
