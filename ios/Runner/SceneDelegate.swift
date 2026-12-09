@@ -55,6 +55,8 @@ final class CarBridgeIOS {
   private(set) var memberIcons: [String: UIImage] = [:]
   /// 08/12: casa, trabalho, locais salvos e recentes (como no Android Auto).
   private(set) var destinations: [(name: String, lat: Double, lng: Double)] = []
+  /// 09/12: comboios da pessoa (código, nome) para entrar pelo CarPlay.
+  private(set) var expeditions: [(code: String, name: String)] = []
   /// 08/12: contato de emergência (SOS por mensagem / ligar).
   private(set) var emergencyName: String?
   private(set) var emergencyPhone: String?
@@ -157,6 +159,12 @@ final class CarBridgeIOS {
         guard let n = m["n"] as? String, let la = (m["la"] as? NSNumber)?.doubleValue,
               let lo = (m["lo"] as? NSNumber)?.doubleValue else { return nil }
         return (n, la, lo)
+      }
+      result(nil)
+    case "expeditions":
+      expeditions = (call.arguments as? [[String: Any]] ?? []).compactMap { m in
+        guard let c = m["c"] as? String else { return nil }
+        return (c, (m["n"] as? String) ?? c)
       }
       result(nil)
     case "emergency":
@@ -912,7 +920,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     }
     // 08/12 (Ricardo): casa, trabalho e locais salvos (como no Android Auto).
     let saved: [CPListItem] = CarBridgeIOS.shared.destinations.prefix(6).map { d in
-      let it = CPListItem(text: "⭐ \(d.name)", detailText: nil)
+      // Casa e Trabalho já vêm com 🏠/💼 (09/12); os outros com ⭐.
+      let fixo = d.name.hasPrefix("🏠") || d.name.hasPrefix("💼")
+      let it = CPListItem(text: fixo ? d.name : "⭐ \(d.name)", detailText: nil)
       it.handler = { [weak self] _, done in
         CarBridgeIOS.shared.action("hazard:voicecancel")
         self?.goSaved(d.name, d.lat, d.lng)
@@ -923,6 +933,22 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     var sections = [CPListSection(items: [dest])]
     if !saved.isEmpty {
       sections.append(CPListSection(items: saved, header: tx("Saved places", "Locais salvos", "Lugares guardados"),
+                                    sectionIndexTitle: nil))
+    }
+    // 09/12 (Ricardo): entrar num comboio pelo CarPlay (ou digitar o código
+    // na busca). Um toque entra; o celular confere e pergunta se for trocar.
+    let convoys: [CPListItem] = CarBridgeIOS.shared.expeditions.prefix(5).map { e in
+      let it = CPListItem(text: "👥 \(e.name)", detailText: tx("Code \(e.code)", "Código \(e.code)", "Código \(e.code)"))
+      it.handler = { [weak self] _, done in
+        CarBridgeIOS.shared.action("hazard:voicecancel")
+        CarBridgeIOS.shared.action("joinexp:\(e.code)")
+        self?.ic?.popToRootTemplate(animated: true, completion: nil)
+        done()
+      }
+      return it
+    }
+    if !convoys.isEmpty {
+      sections.append(CPListSection(items: convoys, header: tx("Join a convoy", "Entrar num comboio", "Unirse a un convoy"),
                                     sectionIndexTitle: nil))
     }
     sections.append(CPListSection(items: items))

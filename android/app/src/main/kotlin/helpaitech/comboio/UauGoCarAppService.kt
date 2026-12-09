@@ -804,11 +804,17 @@ class DestinationsScreen(ctx: CarContext) : Screen(ctx) {
                 .setOnClickListener { UauGoEngine.send(carContext, "stops:cancel") }
                 .build())
         }
+        // 09/12 (Ricardo): entrar num comboio pelo carro (lista ou código na busca).
+        list.addItem(Row.Builder()
+            .setTitle(tx("👥 Join a convoy", "👥 Entrar num comboio", "👥 Unirse a un convoy"))
+            .addText(tx("Your expeditions or type the code in the search",
+                "Suas expedições ou digite o código na busca",
+                "Tus expediciones o escribe el código en la búsqueda"))
+            .setOnClickListener { screenManager.push(ConvoysScreen(carContext)) }
+            .build())
+        // Casa e Trabalho vêm primeiro (o celular manda nessa ordem).
         val all = CarState.destinations
-        if (all.isEmpty()) {
-            list.setNoItemsMessage(tx("No saved places yet. Use the search", "Nenhum local salvo ainda. Use a busca"))
-        }
-        for ((name, lat, lng) in all.take(if (navigating) 3 else 5)) {
+        for ((name, lat, lng) in all.take(if (navigating) 2 else 4)) {
             list.addItem(Row.Builder()
                 .setTitle(name)
                 .setOnClickListener {
@@ -828,6 +834,36 @@ class DestinationsScreen(ctx: CarContext) : Screen(ctx) {
         }
         return ListTemplate.Builder()
             .setTitle(tx("Go to", "Destinos"))
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
+/** Comboios da pessoa (09/12): um toque entra; o celular confere a conta e,
+ *  se já estiver em outro comboio, pergunta antes de trocar. */
+class ConvoysScreen(ctx: CarContext) : Screen(ctx) {
+    override fun onGetTemplate(): Template {
+        val list = ItemList.Builder()
+        val all = CarState.expeditions
+        if (all.isEmpty()) {
+            list.setNoItemsMessage(tx(
+                "No expeditions yet. Type the convoy code in the search",
+                "Nenhuma expedição ainda. Digite o código do comboio na busca",
+                "Ninguna expedición aún. Escribe el código del convoy en la búsqueda"))
+        }
+        for ((code, name) in all.take(6)) {
+            list.addItem(Row.Builder()
+                .setTitle(name)
+                .addText(tx("Code $code", "Código $code", "Código $code"))
+                .setOnClickListener {
+                    UauGoEngine.send(carContext, "joinexp:$code")
+                    screenManager.popToRoot()
+                }
+                .build())
+        }
+        return ListTemplate.Builder()
+            .setTitle(tx("Join a convoy", "Entrar num comboio", "Unirse a un convoy"))
             .setHeaderAction(Action.BACK)
             .setSingleList(list.build())
             .build()

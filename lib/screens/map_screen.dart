@@ -5309,6 +5309,23 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// Sair da expedição (ou, para o líder, encerrar para todos).
+  /// Destino pedido no carro esperando "Sair do comboio?" (09/12).
+  String? _carLeaveFor;
+
+  /// Comboio pedido no carro esperando "Trocar de comboio?" (09/12).
+  String? _carJoinNext;
+
+  /// Sai do comboio pelo carro (sem diálogo no celular), fecha o mapa e,
+  /// com a tela inicial na frente, faz [then] (rota nova ou outro comboio).
+  Future<void> _leaveAndThen(void Function() then) async {
+    await _voice.stop();
+    await _leaveNow('leave');
+    CarService.instance.clearNavigation();
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+    Future.delayed(const Duration(milliseconds: 700), then);
+  }
+
   Future<void> _leave() async {
     // O líder pode encerrar a expedição para todos (apaga do Firebase; cada
     // piloto fica com a viagem salva no próprio celular).
@@ -5335,6 +5352,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       ),
     );
     if (choice == null) return;
+    await _leaveNow(choice);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  /// Sai (ou encerra, [choice] = 'end') sem perguntar: grava a viagem,
+  /// para de ouvir o grupo e tira o piloto da expedição.
+  Future<void> _leaveNow(String choice) async {
     await _saveRecord();
     for (final s in _subs) {
       await s.cancel();
@@ -5351,7 +5375,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       await _svc.leave(_code, widget.uid).catchError((_) {});
     }
     await NotificationService.unsubscribe(_code);
-    if (mounted) Navigator.pop(context, true);
   }
 
   // ------------------------------------------------------------ histórico
@@ -8974,11 +8997,77 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
     // Destino pedido ao Assistente/Gemini no carro: rota nova, inicia sozinha.
-    if (a.startsWith('navigate:')) {
-      if (_isExpedition) {
-        CarService.instance.toast(tr('No comboio, o destino segue o roteiro do grupo.'));
+    // 09/12 (Ricardo): no comboio, um destino próprio pergunta se quer sair
+    // do comboio (antes só avisava que o destino é o do grupo).
+    if (a.startsWith('navigate:') && _isExpedition) {
+      _carLeaveFor = a.substring(9);
+      final q = Uri.tryParse(_carLeaveFor!.replaceFirst('geo:', 'geo://'))?.queryParameters['q'];
+      CarService.instance.ask(
+          tr('Sair do comboio?'),
+          q == null || q.isEmpty
+              ? tr('No comboio o destino é o do grupo. Para ir a outro lugar, você sai do comboio.')
+              : tr('Para ir até {0}, você sai do comboio. O grupo continua sem você.', [q]),
+          yes: 'leavego:yes',
+          no: 'leavego:no',
+          yesLabel: tr('Sair e ir'),
+          noLabel: tr('Ficar no comboio'));
+      return;
+    }
+    if (a == 'leavego:no') {
+      _carLeaveFor = null;
+      return;
+    }
+    if (a == 'leavego:yes') {
+      final geo = _carLeaveFor;
+      _carLeaveFor = null;
+      if (geo == null || !_isExpedition) return;
+      await _leaveAndThen(() {
+        SharedPlaceService.instance.fromVoice = true;
+        SharedPlaceService.instance.pending.value = geo;
+      });
+      CarService.instance.toast(tr('Você saiu do comboio. Calculando a rota…'));
+      return;
+    }
+    // 09/12: entrar num comboio pela tela do carro.
+    if (a.startsWith('joinexp:')) {
+      final code = a.substring(8);
+      if (_isExpedition && code == _code) {
+        CarService.instance.toast(tr('Você já está neste comboio.'));
         return;
       }
+      if (_isExpedition) {
+        _carJoinNext = code;
+        CarService.instance.ask(
+            tr('Trocar de comboio?'),
+            tr('Você sai deste comboio e entra no {0}.', [code]),
+            yes: 'leavejoin:yes',
+            no: 'leavejoin:no',
+            yesLabel: tr('Trocar'),
+            noLabel: tr('Ficar'));
+        return;
+      }
+      // Sozinho ("Dirigir agora" ou rota própria): fecha o mapa e entra.
+      await _voice.stop();
+      CarService.instance.clearNavigation();
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      Future.delayed(const Duration(milliseconds: 700), () {
+        CarService.instance.joinRequest.value = code;
+      });
+      return;
+    }
+    if (a == 'leavejoin:no') {
+      _carJoinNext = null;
+      return;
+    }
+    if (a == 'leavejoin:yes') {
+      final code = _carJoinNext;
+      _carJoinNext = null;
+      if (code == null || !_isExpedition) return;
+      await _leaveAndThen(() => CarService.instance.joinRequest.value = code);
+      return;
+    }
+    if (a.startsWith('navigate:')) {
       await _voice.stop();
       CarService.instance.clearNavigation();
       if (!mounted) return;

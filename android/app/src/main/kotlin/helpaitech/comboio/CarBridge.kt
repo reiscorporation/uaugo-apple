@@ -122,6 +122,8 @@ object CarState {
     @Volatile var zoomOffset = 0f
     /** Destinos para escolher no carro: (nome, lat, lng). */
     @Volatile var destinations: List<Triple<String, Double, Double>> = emptyList()
+    /** Comboios da pessoa para entrar pelo carro: (código, nome), 09/12. */
+    @Volatile var expeditions: List<Pair<String, String>> = emptyList()
     /** Resultado da busca feita no carro: (id, nome, endereço). */
     @Volatile var searchResults: List<Triple<String, String, String>> = emptyList()
     @Volatile var searching = false
@@ -382,6 +384,15 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                         val la = (m["la"] as? Number)?.toDouble() ?: return@mapNotNull null
                         val lo = (m["lo"] as? Number)?.toDouble() ?: return@mapNotNull null
                         Triple(n, la, lo)
+                    }
+                    result.success(null)
+                }
+                "expeditions" -> {
+                    val l = call.arguments as? List<*> ?: emptyList<Any>()
+                    CarState.expeditions = l.mapNotNull { e ->
+                        val m = e as? Map<*, *> ?: return@mapNotNull null
+                        val c = m["c"] as? String ?: return@mapNotNull null
+                        Pair(c, (m["n"] as? String) ?: c)
                     }
                     result.success(null)
                 }

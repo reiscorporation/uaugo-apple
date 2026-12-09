@@ -40,6 +40,7 @@ import 'osm_hours_service.dart';
 import 'recent_places_service.dart';
 import 'saved_places_service.dart';
 import 'shared_place_service.dart';
+import 'user_service.dart';
 import 'minimized_trip.dart';
 import 'voice_command_service.dart';
 import '../logic/alert_intent.dart' show alertFromSpeech;
@@ -67,6 +68,17 @@ class CarService {
   /// Botões do carro: "radar", "hazard", "stop".
   final _actions = StreamController<String>.broadcast();
   Stream<String> get actions => _actions.stream;
+
+  /// 09/12 (Ricardo): entrar num comboio pela tela do carro (Android Auto e
+  /// CarPlay). A tela inicial ouve e entra, como o botão do celular.
+  final joinRequest = ValueNotifier<String?>(null);
+
+  /// Código de expedição digitado na busca do carro ("ABCD2345"): mesmas
+  /// letras e números que o app usa (sem I, O, 0 e 1), 6 ou 8 caracteres.
+  static String? expeditionCode(String text) {
+    final t = text.trim().toUpperCase().replaceAll(' ', '');
+    return RegExp(r'^([A-HJ-NP-Z2-9]{6}|[A-HJ-NP-Z2-9]{8})$').hasMatch(t) ? t : null;
+  }
 
   /// 08/12: o UauGo está aparecendo na tela do carro (Android Auto). A
   /// trava do celular vale só assim; conectado com outro app na tela, solta.
@@ -165,6 +177,7 @@ class CarService {
     _frames = null;
     if (!connected.value) return;
     sendDestinations();
+    _sendStoredExpeditions();
     _sendMapStyle();
     _frames = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return;
@@ -207,13 +220,38 @@ class CarService {
       if (name.isEmpty || !seen.add(key) || list.length >= 12) return;
       list.add({'n': name, 'la': lat, 'lo': lng});
     }
-    for (final p in SavedPlacesService.instance.places.value) {
+    // 09/12 (Ricardo: "não aparecem casa nem trabalho" no carro): iam com o
+    // nome do endereço, misturados. Agora vêm primeiro, como 🏠 Casa e
+    // 💼 Trabalho.
+    final saved = SavedPlacesService.instance.places.value;
+    for (final k in [savedHome, savedWork]) {
+      for (final p in saved.where((p) => p.key == k)) {
+        add(k == savedHome ? '🏠 ${tr('Casa')}' : '💼 ${tr('Trabalho')}', p.lat, p.lng);
+      }
+    }
+    for (final p in saved.where((p) => p.key != savedHome && p.key != savedWork)) {
       add(p.name, p.lat, p.lng);
     }
     for (final p in recent) {
       add(p.name, p.lat, p.lng);
     }
     _ch.invokeMethod('destinations', list).catchError((_) => null);
+  }
+
+  /// Comboios da pessoa (código e nome) para entrar pela tela do carro.
+  /// A tela inicial manda a lista conferida no servidor; ao conectar, vai a
+  /// que o celular já conhece.
+  void expeditions(List<(String, String)> list) {
+    if (!connected.value) return;
+    _ch.invokeMethod('expeditions', [
+      for (final (c, n) in list.take(6)) {'c': c, 'n': n},
+    ]).catchError((_) => null);
+  }
+
+  Future<void> _sendStoredExpeditions() async {
+    final codes = (await UserService.loadExpeditionHistory()).take(6);
+    final names = await UserService.loadExpeditionNames();
+    expeditions([for (final c in codes) (c, names[c] ?? c)]);
   }
 
   /// Aviso curto na tela do carro.
@@ -354,6 +392,12 @@ class CarService {
       ]);
       return;
     }
+    // 09/12: código de comboio digitado na busca: a 1ª linha entra nele.
+    final code = expeditionCode(text);
+    final join = [
+      if (code != null)
+        {'id': 'joinexp:$code', 'n': '👥 ${tr('Entrar no comboio {0}', [code])}', 's': tr('Código da expedição')},
+    ];
     Position? me;
     try {
       me = await Geolocator.getLastKnownPosition();
@@ -380,6 +424,7 @@ class CarService {
           .timeout(Duration(seconds: live ? 3 : 8));
     } catch (_) {}
     await reply([
+      ...join,
       for (final s in top)
         {
           'id': s.placeId,
@@ -400,6 +445,10 @@ class CarService {
   Future<void> _placeFromCar(String arg) async {
     final i = arg.indexOf('|');
     final id = i < 0 ? arg : arg.substring(0, i);
+    if (id.startsWith('joinexp:')) {
+      _actions.hasListener ? _actions.add(id) : _handleWithoutMap(id);
+      return;
+    }
     if (id.startsWith('coord:')) {
       final c = parseCoordinates(id.substring(6));
       if (c == null) return;
@@ -617,6 +666,12 @@ class CarService {
   /// Radar/Perigo marcam o alerta na posição atual; Encerrar não tem o que
   /// encerrar.
   Future<void> _handleWithoutMap(String a) async {
+    // 09/12: entrar num comboio pela tela do carro (lista ou código).
+    if (a.startsWith('joinexp:')) {
+      joinRequest.value = a.substring(8);
+      toast(tr('Entrando no comboio…'));
+      return;
+    }
     // Destino pedido ao Assistente/Gemini no carro: a tela inicial traça a
     // rota e inicia sozinha.
     if (a.startsWith('navigate:')) {

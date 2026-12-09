@@ -84,6 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
     SavedPlacesService.instance.load();
     PlannedTripsService.instance.load();
     SharedPlaceService.instance.pending.addListener(_onShared);
+    CarService.instance.joinRequest.addListener(_onCarJoin);
     // 28/11 (Play, Android Auto): "Navegue até X" com o app fechado chega
     // antes desta tela existir; o aviso já estava guardado e se perdia.
     WidgetsBinding.instance.addPostFrameCallback((_) => _sharedOnStart());
@@ -141,7 +142,33 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     SharedPlaceService.instance.pending.removeListener(_onShared);
     CarService.instance.connected.removeListener(_onCar);
+    CarService.instance.joinRequest.removeListener(_onCarJoin);
     super.dispose();
+  }
+
+  /// 09/12 (Ricardo): comboio escolhido na tela do carro (lista ou código
+  /// digitado na busca). Espera a tela inicial ficar livre (o mapa do
+  /// "Dirigir agora" fechando) e entra, como o botão do celular.
+  Future<void> _onCarJoin() async {
+    final code = CarService.instance.joinRequest.value;
+    if (!mounted || code == null) return;
+    for (var i = 0; i < 20; i++) {
+      if (!_busy && (ModalRoute.of(context)?.isCurrent ?? true)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      if (!mounted) return;
+    }
+    if (CarService.instance.joinRequest.value != code) return;
+    CarService.instance.joinRequest.value = null;
+    if (_busy || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      CarService.instance.toast(tr('Termine o que está aberto no celular e tente de novo'));
+      return;
+    }
+    // Sem conta ou sem nome: no carro não dá para resolver (fica no celular).
+    if (AuthService.isAnonymous || _nameCtrl.text.trim().isEmpty) {
+      CarService.instance.toast(tr('Para entrar num comboio, entre com sua conta no celular (parado).'));
+      return;
+    }
+    _join(code);
   }
 
   /// Conectou no Android Auto com a tela inicial aberta: abre o "Dirigir
@@ -385,6 +412,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     await UserService.saveExpeditionNames(fresh);
     if (mounted) setState(() => _myExps = found);
+    CarService.instance.expeditions(found);
   }
 
   /// Mostra uma mensagem rápida no rodapé.
