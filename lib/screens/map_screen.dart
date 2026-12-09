@@ -845,7 +845,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     _voiceCmd.cancelDestination();
     _voiceCmd.mapOpen = false;
-    _voiceCmd.stop();
+    // Outro mapa já aberto (troca de mapa): a escuta continua para ele.
+    if (!_voiceCmd.mapOpen) _voiceCmd.stop();
     CarService.instance.clear();
     _gpsSub?.cancel();
     BatteryService.instance.saving.removeListener(_onSavingChanged);

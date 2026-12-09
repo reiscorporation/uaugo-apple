@@ -152,8 +152,12 @@ class VoiceCommandService {
     return null;
   }
 
-  /// O mapa está aberto (ele liga ao abrir e desliga ao fechar).
-  bool mapOpen = false;
+  /// O mapa está aberto (ele liga ao abrir e desliga ao fechar). 09/12:
+  /// conta os mapas abertos: trocando de mapa (Dirigir agora → comboio), o
+  /// que fechava desligava a escuta do que acabou de abrir.
+  int _maps = 0;
+  bool get mapOpen => _maps > 0;
+  set mapOpen(bool open) => _maps = open ? _maps + 1 : (_maps > 0 ? _maps - 1 : 0);
 
   /// Desliga (o modelo baixado fica guardado para religar sem baixar de novo).
   Future<void> disable() async {

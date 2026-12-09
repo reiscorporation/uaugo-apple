@@ -459,7 +459,10 @@ class VoiceService {
           // mídia; o pedido agora sai no canal de navegação, igual à fala.
           if (android) await _navFocus(true);
           try {
-            await _tts.speak(say, focus: !android);
+            // 09/12: com limite, como a voz do UauGo (fala presa = microfone
+            // da escuta pausado para sempre).
+            await _tts.speak(say, focus: !android)
+                .timeout(Duration(seconds: 8 + say.length ~/ 8), onTimeout: () => null);
           } finally {
             if (android) await _navFocus(false);
           }

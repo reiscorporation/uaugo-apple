@@ -252,8 +252,14 @@ class OfflineVoiceService {
         await _preparePlayer(nav: nav);
         await _player.play(DeviceFileSource(wav));
       }
-      // Parada no meio (stop) também libera a espera.
-      await Future.any([done, stopped]);
+      // Parada no meio (stop) também libera a espera. 09/12: com limite (no
+      // CarPlay o fim do áudio podia nunca chegar; a fala ficava "em curso"
+      // para sempre e o microfone da escuta, pausado).
+      await Future.any([
+        done,
+        stopped,
+        Future<void>.delayed(Duration(seconds: 8 + text.length ~/ 8)),
+      ]);
       return true;
     } catch (e) {
       debugPrint('Voz do UauGo: falha ao falar: $e');

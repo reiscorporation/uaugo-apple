@@ -453,7 +453,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   }
 
   func refreshButtons() {
-    let group = CarBridgeIOS.shared.groupOn
+    let groupOn = CarBridgeIOS.shared.groupOn
     // Emojis coloridos, como os botões do celular (o CarPlay pinta os
     // desenhos da barra de uma cor só; o emoji mantém as cores).
     let search = CPBarButton(title: "🔍") { [weak self] _ in self?.showSearch() }
@@ -464,8 +464,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let radar = CPBarButton(title: "📸 Radar") { _ in
       CarBridgeIOS.shared.action("radar")
     }
+    // 09/12 (Ricardo): no comboio, os pedidos ao grupo ("Preciso abastecer"…)
+    // num toque, no lugar do radar (o radar móvel continua na lista de
+    // alertas), como o 📢 do Android Auto.
+    let group = CPBarButton(title: tx("📢 Group", "📢 Grupo", "📢 Grupo")) { [weak self] _ in
+      self?.showGroupRequests()
+    }
     mapTemplate.leadingNavigationBarButtons = [search, sos]
-    mapTemplate.trailingNavigationBarButtons = [alert, radar]
+    mapTemplate.trailingNavigationBarButtons = groupOn ? [alert, group] : [alert, radar]
 
     // No mapa (máx. 4): 3D/mapa, zoom + e − e "mais" (encerrar navegação,
     // norte para cima, ver o comboio).
@@ -485,7 +491,45 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // "Mover o mapa" direto no mapa (antes só no menu "…").
     let move = CPMapButton { [weak self] _ in self?.startPanning() }
     move.image = Self.badge("hand.draw")
-    mapTemplate.mapButtons = in3d ? [view3d, more] : [view3d, move, more]
+    var buttons = in3d ? [view3d, more] : [view3d, move, more]
+    // 09/12 (Ricardo: "não tinha o X para fechar o minimapa"): o toque no
+    // minimapa não chega ao app no CarPlay; o ✕ fica na coluna do mapa.
+    if mapVC.miniShown {
+      let close = CPMapButton { _ in CarBridgeIOS.shared.action("minimap") }
+      close.image = Self.badge("xmark")
+      buttons.insert(close, at: 0)
+    }
+    mapTemplate.mapButtons = buttons
+  }
+
+  /// Pedidos ao comboio (09/12), os mesmos do 📢 do Android Auto e do
+  /// celular: um toque avisa o grupo.
+  private func showGroupRequests() {
+    let kinds: [(String, String)] = [
+      ("fuel", tx("⛽ I need to refuel", "⛽ Preciso abastecer", "⛽ Necesito cargar combustible")),
+      ("restroom", tx("🚻 Restroom stop", "🚻 Parada para banheiro", "🚻 Parada para el baño")),
+      ("rest", tx("☕ I need a rest", "☕ Preciso descansar", "☕ Necesito descansar")),
+      ("problem", tx("🔧 Vehicle problem", "🔧 Problema no veículo", "🔧 Problema en el vehículo")),
+      ("behind", tx("🐢 Wait, I fell behind", "🐢 Esperem, fiquei para trás", "🐢 Esperen, me quedé atrás")),
+    ]
+    let items: [CPListItem] = kinds.map { (code, label) in
+      let it = CPListItem(text: label, detailText: nil)
+      it.handler = { [weak self] _, done in
+        CarBridgeIOS.shared.action("group:\(code)")
+        self?.ic?.popTemplate(animated: true, completion: nil)
+        done()
+      }
+      return it
+    }
+    let riders = CPListItem(text: tx("👥 Group riders", "👥 Pilotos do grupo", "👥 Pilotos del grupo"), detailText: nil)
+    riders.handler = { [weak self] _, done in
+      self?.ic?.popTemplate(animated: false, completion: nil)
+      CarBridgeIOS.shared.action("pilots")
+      done()
+    }
+    let list = CPListTemplate(title: tx("Message the convoy", "Avisar o comboio", "Avisar al grupo"),
+                              sections: [CPListSection(items: items), CPListSection(items: [riders])])
+    ic?.pushTemplate(list, animated: true, completion: nil)
   }
 
   /// Botão redondo nas cores do UauGo (marinho #0F1B2D com desenho branco,
@@ -1352,6 +1396,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   private let meView = UIImageView()
   /// 08/12: minimapa da expedição (embaixo à esquerda).
   private let miniView = CarMiniMapView()
+  /// O minimapa está na tela (o CarPlay mostra o ✕ para fechar, 09/12).
+  var miniShown: Bool { isViewLoaded && !miniView.isHidden }
   /// Última posição do veículo (para o minimapa).
   var vehiclePos: CLLocationCoordinate2D? { lastPos }
 
@@ -1363,7 +1409,10 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       miniView.isHidden = !on
       // 08/12 (foto): o minimapa cobria a rota e o veículo; o mapa abre
       // espaço para ele à esquerda.
+      view.layoutIfNeeded()
       applyPadding()
+      // 09/12: o botão ✕ do minimapa aparece/some na coluna do mapa.
+      CarBridgeIOS.shared.carPlay?.refreshButtons()
     }
     guard on else { return }
     miniView.update(route: route, members: members, me: me)
@@ -1557,7 +1606,14 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let w = view.bounds.width
     let right: CGFloat = 66 // botões do CarPlay
     var left = max(0, 2 * w * 0.6 - w + right)
-    if !miniView.isHidden { left = max(left, 170) }
+    // 09/12 (foto do Ricardo): o minimapa fica embaixo, no começo da área
+    // livre, e o veículo caía bem atrás dele. Agora o veículo vai para a
+    // direita do minimapa (com folga), sem passar dos botões.
+    if !miniView.isHidden {
+      let mx = miniView.frame.maxX > 0 ? miniView.frame.maxX : s.left + 160
+      let need = 2 * (mx + 50) - w + right
+      left = max(left, min(need, w - right - 2 * 90))
+    }
     map.contentInset = UIEdgeInsets(top: s.top + extra, left: left, bottom: s.bottom, right: right)
     placeMe()
   }
