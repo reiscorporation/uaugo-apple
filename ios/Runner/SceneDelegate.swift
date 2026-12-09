@@ -2628,7 +2628,9 @@ final class VoiceBridgeIOS {
   /// (CarPlay), depois o do comunicador/fone Bluetooth, fone com fio ou USB.
   static func preferExternalMic() {
     let s = AVAudioSession.sharedInstance()
-    let order: [AVAudioSession.Port] = [.carAudio, .bluetoothHFP, .headsetMic, .usbAudio]
+    // 09/12 (Ricardo: comunicador pareado no iPhone, mas no CarPlay ouvia
+    // pelo "microfone do carro"): o Bluetooth do capacete vem primeiro.
+    let order: [AVAudioSession.Port] = [.bluetoothHFP, .carAudio, .headsetMic, .usbAudio]
     let ins = s.availableInputs ?? []
     for t in order {
       if let p = ins.first(where: { $0.portType == t }) {
@@ -2765,7 +2767,8 @@ final class VoiceBridgeIOS {
           self.contText = r.bestTranscription.formattedString
           self.contArmSilence()
           if r.isFinal { self.contEmit() }
-        } else if err != nil {
+        } else if let err = err {
+          if Self.testFlight { self.contReport("Reconhecimento falhou", err) }
           self.contEmit()
         }
       }
@@ -2784,8 +2787,15 @@ final class VoiceBridgeIOS {
     }
   }
 
+  /// 09/12: só no TestFlight (testes), a tela do carro mostra o que o
+  /// microfone entendeu, para achar por que o "UauGo" não responde.
+  static let testFlight = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+
   private func contEmit() {
     let text = contText
+    if Self.testFlight, !text.isEmpty {
+      CarBridgeIOS.shared.carPlay?.toast("🎙️ Ouvi: " + text)
+    }
     let short = Date().timeIntervalSince(contStartedAt) < 1.5
     contEndTask()
     if !text.isEmpty { contSend(text) }
@@ -2828,6 +2838,9 @@ final class VoiceBridgeIOS {
   private func contDuck(_ on: Bool) {
     let s = AVAudioSession.sharedInstance()
     guard s.category == .playAndRecord else { return }
+    // 09/12 (Ricardo: voz cortando no CarPlay): trocar o áudio no começo de
+    // cada fala cortava o início. Só troca se houver música tocando.
+    if on && !s.isOtherAudioPlaying { return }
     var opts: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
     if contHelmet || CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
     opts.insert(on ? .duckOthers : .mixWithOthers)
