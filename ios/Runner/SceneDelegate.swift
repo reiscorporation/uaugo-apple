@@ -363,6 +363,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let silent = Date().timeIntervalSince(b.lastUpdateAt) > 3
     let frozen = l.speed > 3 && Date().timeIntervalSince(b.lastMoveAt) > 5
     guard silent || frozen else { return }
+    // Sem notícias do app: a faixa de alerta que estava na tela ficou velha.
+    if silent { mapVC.setBanner(nil, alert: nil) }
     b.nativeDrives = true
     let kmh = max(0, Int((l.speed * 3.6).rounded()))
     if l.course >= 0 && l.speed > 1.5 { gpsBearing = l.course }
@@ -1326,6 +1328,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     trip = nil
     maneuver = nil
     maneuverKey = ""
+    // 09/12 (foto do Ricardo): encerrada a navegação, a faixa amarela do
+    // alerta ficava na tela (o app para de mandar atualizações e ninguém a
+    // apagava). Some junto, com o pisca do radar.
+    mapVC.setBanner(nil, alert: nil)
+    mapVC.setOver(speed: false, radar: false)
   }
 
   /// Só o nome da via ("Curva acentuada à esquerda para permanecer na Avenida
