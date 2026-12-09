@@ -1314,6 +1314,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   private let speedLabel = UILabel()
   private let limitLabel = UILabel()
   private let bannerLabel = PaddedLabel()
+  /// No 3D o minimapa redondo fica no alto à direita: o aviso desce abaixo dele.
+  private var bannerTop: NSLayoutConstraint!
   private let hintLabel = PaddedLabel()
   private let toastLabel = PaddedLabel()
   private var toastTimer: Timer?
@@ -1450,6 +1452,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     toastLabel.textAlignment = .center
 
     let g = view.safeAreaLayoutGuide
+    bannerTop = bannerLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10)
     NSLayoutConstraint.activate([
       // 03/12 (foto): embaixo à direita, ao lado dos botões do CarPlay (longe
       // do cartão da manobra).
@@ -1468,7 +1471,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       // 08/12 (foto): o aviso ficava embaixo; agora no alto à direita, ao
       // lado dos botões do CarPlay, igual no 2D e no 3D.
       bannerLabel.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66),
-      bannerLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
+      bannerTop,
       bannerLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, multiplier: 0.45),
       toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       toastLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
@@ -1925,6 +1928,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       web = nil
       webReady = false
       speedBox.isHidden = false
+      bannerTop.constant = 10
       return
     }
     let uc = WKUserContentController()
@@ -2011,6 +2015,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // borda esquerda e se alarga além da direita, com o centro no meio da
     // parte livre.
     let width = max(b.width, 2 * visMid)
+    // Abaixo do minimapa do 3D (até 120 pt, mesma conta da página).
+    bannerTop.constant = 10 + max(80, min(120, b.height * 0.32)) + 10
     w.frame = CGRect(x: 0, y: 0, width: width, height: b.height)
     guard webReady else { return }
     // Na página: à esquerda, o que fica sob o cartão; à direita, o que passa da tela.
