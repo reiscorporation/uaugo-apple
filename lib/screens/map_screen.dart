@@ -9873,6 +9873,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Botão de música: sem a opção ou sem o acesso do Android, explica e leva
   /// à liberação; liberado e nada tocando, abre o app de música.
   Future<void> _onMusicButton() async {
+    // 09/12 (Ricardo: no iPhone o botão não fazia nada): o iPhone não deixa
+    // ver nem controlar a música de outro app; o botão abre o app de música.
+    if (Platform.isIOS) return _openIosMusicApp();
     final s = AppSettings.instance;
     final access = await MediaService.instance.hasAccess();
     if (!mounted) return;
@@ -9902,6 +9905,50 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // Ao voltar para o app, _resumeWork liga o acompanhamento.
       await MediaService.instance.openSettings();
     }
+  }
+
+  /// iPhone: abre o app de música instalado; com mais de um, pergunta qual
+  /// uma vez e lembra (se o escolhido sair do celular, pergunta de novo).
+  Future<void> _openIosMusicApp() async {
+    const apps = [
+      ('Spotify', 'spotify:'),
+      ('YouTube Music', 'youtubemusic:'),
+      ('Deezer', 'deezer:'),
+      ('Apple Music', 'music:'),
+    ];
+    final installed = <(String, String)>[];
+    for (final a in apps) {
+      if (await canLaunchUrl(Uri.parse(a.$2))) installed.add(a);
+    }
+    if (!mounted) return;
+    if (installed.isEmpty) {
+      _snack(tr('Nenhum app de música encontrado no celular.'));
+      return;
+    }
+    final p = await SharedPreferences.getInstance();
+    final saved = p.getString('iosMusicApp');
+    var pick = installed.where((a) => a.$2 == saved).firstOrNull;
+    if (pick == null && installed.length == 1) pick = installed.first;
+    if (pick == null) {
+      if (!mounted) return;
+      pick = await showModalBottomSheet<(String, String)>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(title: Text(tr('Abrir qual app de música?'))),
+            for (final a in installed)
+              ListTile(
+                leading: const Icon(Icons.music_note),
+                title: Text(a.$1),
+                onTap: () => Navigator.pop(ctx, a),
+              ),
+          ]),
+        ),
+      );
+      if (pick == null) return;
+      await p.setString('iosMusicApp', pick.$2);
+    }
+    await launchUrl(Uri.parse(pick.$2), mode: LaunchMode.externalApplication);
   }
 
   /// Posição da pílula de música (fração da área do mapa); o piloto

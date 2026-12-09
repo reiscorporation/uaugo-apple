@@ -249,4 +249,5 @@ const en6 = <String, String>{
   'Trocar de comboio?': 'Switch convoy?',
   'Você sai deste comboio e entra no {0}.': 'You leave this convoy and join {0}.',
   'Ao tocar no alerta ou na lupa, ouve pelo comunicador Bluetooth só durante a frase; depois o som volta ao normal. Os comandos "UauGo" usam o microfone do celular. Sem comunicador conectado, usa o microfone do celular.': 'When you tap the alert or the magnifier, listens through the Bluetooth intercom only during that phrase; then the sound goes back to normal. "UauGo" commands use the phone microphone. With no intercom connected, the phone microphone is used.',
+  'Abrir qual app de música?': 'Open which music app?',
 };
