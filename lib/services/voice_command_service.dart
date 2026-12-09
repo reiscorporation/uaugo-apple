@@ -58,6 +58,11 @@ class VoiceCommandService {
   /// Disponível neste aparelho? Android (Vosk) e iPhone (Apple, 26/11).
   static bool get supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
+  /// Escuta contínua do "UauGo": só no Android. 09/12 (Ricardo): no iPhone
+  /// não funcionava como no Android; lá os comandos ficam com a Siri e o
+  /// microfone só abre no alerta e na lupa.
+  static bool get alwaysListen => !kIsWeb && Platform.isAndroid;
+
   /// iPhone: não usa o modelo do Vosk (nada para baixar).
   static bool get _needsModel => !kIsWeb && Platform.isAndroid;
 
@@ -101,7 +106,7 @@ class VoiceCommandService {
   Future<void> load() async {
     if (!supported) return;
     final p = await SharedPreferences.getInstance();
-    enabled.value = p.getBool(_kEnabled) ?? false;
+    enabled.value = alwaysListen && (p.getBool(_kEnabled) ?? false);
     routeByVoice.value = p.getBool(_kRoute) ?? false;
     helmetMic.value = p.getBool(_kHelmet) ?? false;
     if (enabled.value && (!_needsModel || await _modelReady())) {
@@ -118,7 +123,7 @@ class VoiceCommandService {
   /// Liga a função: pede o microfone e baixa o modelo (se ainda não tiver).
   /// Devolve uma mensagem de erro, ou null se deu certo.
   Future<String?> enable() async {
-    if (!supported) return tr('Ainda não disponível neste sistema.');
+    if (!alwaysListen) return tr('Ainda não disponível neste sistema.');
     final mic = await _method.invokeMethod<bool>('requestMic') ?? false;
     if (!mic) return tr('Sem permissão do microfone, os comandos de voz não funcionam.');
     if (!_needsModel) {
@@ -325,7 +330,7 @@ class VoiceCommandService {
   /// Começa a ouvir (chamado pelo MapScreen ao abrir / voltar ao app).
   Future<void> start() async {
     debugPrint('Comandos de voz: start (ligado=${enabled.value}, ouvindo=$_listening)');
-    if (!supported || !enabled.value || _listening) return;
+    if (!alwaysListen || !enabled.value || _listening) return;
     if (_needsModel && !await _modelReady()) return;
     if (!(await _method.invokeMethod<bool>('hasMic') ?? false)) return;
     _results ??= _events.receiveBroadcastStream().listen(_onResult,

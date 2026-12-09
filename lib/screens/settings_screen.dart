@@ -1116,9 +1116,17 @@ class _VoiceCommandsTileState extends State<_VoiceCommandsTile> {
     return ValueListenableBuilder<bool>(
       valueListenable: _svc.enabled,
       builder: (_, on, __) => Column(children: [
-        SwitchListTile(
-          secondary: const Icon(Icons.mic),
-          title: Text(tr('Comandos de voz (mãos livres)')),
+        // iPhone: sem o "UauGo"; os comandos falados ficam com a Siri.
+        if (!VoiceCommandService.alwaysListen)
+          ListTile(
+            leading: const Icon(Icons.mic),
+            title: Text(tr('Comandos de voz pela Siri')),
+            subtitle: Text(tr('Diga "E aí Siri" e: "Navegar com o UauGo", "Ir para casa com o UauGo", "Procurar posto no UauGo", "Marcar radar no UauGo" ou "Quanto falta no UauGo". O alerta e a lupa do mapa também ouvem o que você fala.')),
+          ),
+        if (VoiceCommandService.alwaysListen)
+          SwitchListTile(
+            secondary: const Icon(Icons.mic),
+            title: Text(tr('Comandos de voz (mãos livres)')),
           subtitle: Text(
               tr('Para quem está de luva: marque alertas e responda às perguntas falando, sem tocar na tela. O reconhecimento é feito no próprio celular: o áudio não sai do aparelho.')),
           value: on,

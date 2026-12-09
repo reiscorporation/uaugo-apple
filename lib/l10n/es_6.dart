@@ -250,4 +250,6 @@ const es6 = <String, String>{
   'Você sai deste comboio e entra no {0}.': 'Sales de este convoy y entras al {0}.',
   'Ao tocar no alerta ou na lupa, ouve pelo comunicador Bluetooth só durante a frase; depois o som volta ao normal. Os comandos "UauGo" usam o microfone do celular. Sem comunicador conectado, usa o microfone do celular.': 'Al tocar la alerta o la lupa, escucha por el intercomunicador Bluetooth solo durante la frase; después el sonido vuelve a lo normal. Los comandos "UauGo" usan el micrófono del celular. Sin intercomunicador conectado, usa el micrófono del celular.',
   'Abrir qual app de música?': '¿Abrir qué app de música?',
+  'Comandos de voz pela Siri': 'Comandos de voz con Siri',
+  'Diga "E aí Siri" e: "Navegar com o UauGo", "Ir para casa com o UauGo", "Procurar posto no UauGo", "Marcar radar no UauGo" ou "Quanto falta no UauGo". O alerta e a lupa do mapa também ouvem o que você fala.': 'Di "Oye Siri" y: "Navegar con UauGo", "Ir a casa con UauGo", "Buscar gasolinera en UauGo", "Marcar radar en UauGo" o "Cuánto falta en UauGo". Los botones de alerta y lupa del mapa también escuchan lo que dices.',
 };

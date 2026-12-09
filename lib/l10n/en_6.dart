@@ -250,4 +250,6 @@ const en6 = <String, String>{
   'Você sai deste comboio e entra no {0}.': 'You leave this convoy and join {0}.',
   'Ao tocar no alerta ou na lupa, ouve pelo comunicador Bluetooth só durante a frase; depois o som volta ao normal. Os comandos "UauGo" usam o microfone do celular. Sem comunicador conectado, usa o microfone do celular.': 'When you tap the alert or the magnifier, listens through the Bluetooth intercom only during that phrase; then the sound goes back to normal. "UauGo" commands use the phone microphone. With no intercom connected, the phone microphone is used.',
   'Abrir qual app de música?': 'Open which music app?',
+  'Comandos de voz pela Siri': 'Voice commands with Siri',
+  'Diga "E aí Siri" e: "Navegar com o UauGo", "Ir para casa com o UauGo", "Procurar posto no UauGo", "Marcar radar no UauGo" ou "Quanto falta no UauGo". O alerta e a lupa do mapa também ouvem o que você fala.': 'Say "Hey Siri" and: "Navigate with UauGo", "Go home with UauGo", "Search for gas station in UauGo", "Report radar in UauGo" or "How far to go in UauGo". The map alert and magnifier buttons also listen to what you say.',
 };
