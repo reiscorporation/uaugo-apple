@@ -2958,12 +2958,6 @@ final class VoiceBridgeIOS {
       // Sem A2DP: o Bluetooth do capacete vira som e microfone (HFP).
       var opts: AVAudioSession.CategoryOptions = [.duckOthers, .defaultToSpeaker]
       if helmet || CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
-      // 09/12 (Ricardo: com o comunicador a música parava e não voltava): a
-      // troca para o Bluetooth de ligação pausa o app de música. Aqui ele é
-      // interrompido de propósito; ao soltar o áudio com "avisar os outros",
-      // o app de música recebe o "pode voltar" e continua sozinho.
-      if helmet { opts.remove(.duckOthers) }
-      phraseInterrupts = helmet
       try s.setCategory(.playAndRecord, mode: .measurement, options: opts)
       try s.setActive(true, options: .notifyOthersOnDeactivation)
       Self.preferExternalMic(helmet: helmet)
@@ -2991,7 +2985,6 @@ final class VoiceBridgeIOS {
   }
 
   private var phraseGen = 0
-  private var phraseInterrupts = false
 
   private func startPhraseEngine(_ rec: SFSpeechRecognizer) {
     guard let result = pending else { return }
@@ -3088,18 +3081,6 @@ final class VoiceBridgeIOS {
       // 09/12: no CarPlay o áudio não é desligado (com o iPhone bloqueado o
       // iOS não deixa religar o microfone, e a 2ª escuta não ouvia nada).
       if CarBridgeIOS.shared.carPlay != nil {
-        if phraseInterrupts {
-          // Música parada pelo microfone do capacete: devolve o áudio e
-          // religa a escuta logo depois.
-          phraseInterrupts = false
-          let s = AVAudioSession.sharedInstance()
-          if s.preferredInput?.portType == .bluetoothHFP { try? s.setPreferredInput(nil) }
-          try? s.setActive(false, options: .notifyOthersOnDeactivation)
-          try? s.setCategory(.playAndRecord, mode: .default,
-            options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
-          contRetry(after: 0.8)
-          return
-        }
         // Sai do modo "medição" (voz baixa e estranha) sem soltar o microfone.
         try? AVAudioSession.sharedInstance().setCategory(
           .playAndRecord, mode: .default,
@@ -3109,7 +3090,6 @@ final class VoiceBridgeIOS {
         return
       }
       let s = AVAudioSession.sharedInstance()
-      phraseInterrupts = false
       // Solta o microfone do capacete (o som volta à qualidade de música).
       if s.preferredInput?.portType == .bluetoothHFP { try? s.setPreferredInput(nil) }
       try? s.setActive(false, options: .notifyOthersOnDeactivation)
