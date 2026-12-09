@@ -87,13 +87,13 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Sua localização é compartilhada com os pilotos da expedição.</string>
+	<string>O UauGo usa sua localização para guiar a rota por voz, mostrar a velocidade da via e avisar radares e alertas à frente, também no CarPlay. No comboio, sua posição aparece para o grupo.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Para o comboio saber onde você está mesmo com o app minimizado.</string>
+	<string>Para a navegação e o CarPlay continuarem com o celular bloqueado e, no comboio, o grupo saber onde você está com o app minimizado.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Para tirar uma foto da sua moto.</string>
+	<string>Para tirar uma foto do seu veículo (moto ou carro), que aparece para o seu grupo.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Para escolher uma foto da sua moto.</string>
+	<string>Para escolher uma foto do seu veículo (moto ou carro), que aparece para o seu grupo.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
