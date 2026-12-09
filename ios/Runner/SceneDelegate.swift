@@ -437,6 +437,20 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     lastPan = .zero
   }
 
+  // 09/12: pinça para aproximar/afastar, direto na tela (como no Waze).
+  func mapTemplateDidBeginZoomGesture(_ mapTemplate: CPMapTemplate) {
+    guard !shows3d else { return }
+    mapVC.pinchBegan()
+  }
+
+  func mapTemplate(_ mapTemplate: CPMapTemplate, didUpdateZoomGestureWithCenter center: CGPoint,
+                   scale: CGFloat, velocity: CGFloat) {
+    guard !shows3d else { return }
+    mapVC.pinch(scale: scale)
+  }
+
+  func mapTemplate(_ mapTemplate: CPMapTemplate, didEndZoomGestureWithVelocity velocity: CGFloat) {}
+
   // 03/12: o testador não conseguia arrastar o mapa na tela da moto (ela não
   // manda o arrasto ao app). "Mover o mapa" no menu "…" abre as setas do
   // próprio CarPlay; cada toque anda 1/3 da tela. Fechando as setas (ou 8 s
@@ -547,7 +561,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // "Mover o mapa" direto no mapa (antes só no menu "…").
     let move = CPMapButton { [weak self] _ in self?.startPanning() }
     move.image = Self.badge("hand.draw")
-    var buttons = in3d ? [view3d, more] : [view3d, move, more]
+    // 09/12 (Ricardo): o mapa mexe com os dedos (arrastar e pinça); o "Mover
+    // o mapa" com setas fica só no menu "…" para telas que não mandam o toque.
+    _ = move
+    var buttons = [view3d, more]
     // 09/12 (Ricardo: "não tinha o X para fechar o minimapa"): o toque no
     // minimapa não chega ao app no CarPlay; o ✕ fica na coluna do mapa.
     if mapVC.miniShown {
@@ -2072,6 +2089,28 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       return
     }
     move()
+  }
+
+  /// 09/12 (Ricardo: "no Waze dá para mexer no mapa com os dedos"): pinça
+  /// na tela do carro. Seguindo o veículo, muda o zoom do motorista (fica
+  /// valendo); com o mapa arrastado, aproxima/afasta o mapa onde está.
+  private var pinchBaseOffset: Float = 0
+  private var pinchBaseZoom: Double = 0
+
+  func pinchBegan() {
+    pinchBaseOffset = zoomOffset
+    pinchBaseZoom = map?.zoomLevel ?? 0
+  }
+
+  func pinch(scale: CGFloat) {
+    guard let map = map, scale > 0 else { return }
+    let d = Float(log2(Double(scale)))
+    if panning || lastPos == nil {
+      map.setZoomLevel(min(20, max(3, pinchBaseZoom + Double(d))), animated: false)
+      return
+    }
+    zoomOffset = min(3, max(-4, pinchBaseOffset + d))
+    move(animated: false)
   }
 
   /// Zoom pela velocidade (como no Android Auto): mais longe na rodovia,
