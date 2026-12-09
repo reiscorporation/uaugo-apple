@@ -692,6 +692,12 @@ class CarService {
   /// Radar/Perigo marcam o alerta na posição atual; Encerrar não tem o que
   /// encerrar.
   Future<void> _handleWithoutMap(String a) async {
+    // 09/12: configurações do carro (⚙) também sem o mapa aberto.
+    if (a.startsWith('cfg:')) {
+      final parts = a.split(':');
+      if (parts.length >= 3) await CarSettings.apply(parts[1], parts[2] == '1');
+      return;
+    }
     // 09/12: entrar num comboio pela tela do carro (lista ou código).
     if (a.startsWith('joinexp:')) {
       joinRequest.value = a.substring(8);

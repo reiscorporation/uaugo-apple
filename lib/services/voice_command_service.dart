@@ -209,6 +209,10 @@ class VoiceCommandService {
       ? tr('Permita o Microfone e o Reconhecimento de Fala para o UauGo em Ajustes do iPhone.')
       : tr('Permita o microfone para o UauGo nas configurações do celular.');
 
+  /// iPhone no CarPlay com a escuta ligada: o microfone não é solto.
+  bool get _keepMic =>
+      Platform.isIOS && _listening && CarService.instance.connected.value;
+
   /// Ouve uma frase livre (destino ou "o que você procura?") logo após um
   /// bipe, dentro do app. O Vosk solta o microfone durante a escuta e volta
   /// depois. Devolve o texto falado, ou null se nada foi entendido.
@@ -216,7 +220,12 @@ class VoiceCommandService {
     if (!await _askMic()) return null;
     destPrompt.value = prompt;
     final wasListening = _listening;
-    await stop();
+    // 09/12 (Ricardo: no CarPlay o alerta e a pesquisa pelo comunicador só
+    // funcionavam na 1ª vez): desligar a escuta contínua soltava o microfone,
+    // e com o iPhone bloqueado o iOS não deixa ligá-lo de novo. No CarPlay a
+    // frase usa o mesmo microfone (o lado nativo pausa e retoma a escuta).
+    final keep = _keepMic;
+    if (!keep) await stop();
     _method.setMethodCallHandler((call) async {
       if (call.method == 'destPartial') destHeard.value = call.arguments as String;
     });
@@ -241,7 +250,7 @@ class VoiceCommandService {
     } finally {
       destListening.value = false;
       VoiceService.instance.hold.value = false;
-      if (wasListening) await start();
+      if (wasListening && !keep) await start();
     }
   }
 
@@ -268,7 +277,12 @@ class VoiceCommandService {
     if (!await _askMic()) return null;
     destPrompt.value = tr('Ouvindo destino… fale agora');
     final wasListening = _listening;
-    await stop();
+    // 09/12 (Ricardo: no CarPlay o alerta e a pesquisa pelo comunicador só
+    // funcionavam na 1ª vez): desligar a escuta contínua soltava o microfone,
+    // e com o iPhone bloqueado o iOS não deixa ligá-lo de novo. No CarPlay a
+    // frase usa o mesmo microfone (o lado nativo pausa e retoma a escuta).
+    final keep = _keepMic;
+    if (!keep) await stop();
     _method.setMethodCallHandler((call) async {
       if (call.method == 'destPartial') destHeard.value = call.arguments as String;
       if (call.method == 'destListening') {
@@ -297,7 +311,7 @@ class VoiceCommandService {
     } finally {
       destListening.value = false;
       VoiceService.instance.hold.value = false;
-      if (wasListening) await start();
+      if (wasListening && !keep) await start();
     }
   }
 

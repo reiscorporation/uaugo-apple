@@ -62,6 +62,9 @@ final class CarBridgeIOS {
   private(set) var memberIcons: [String: UIImage] = [:]
   /// 08/12: casa, trabalho, locais salvos e recentes (como no Android Auto).
   private(set) var destinations: [(name: String, lat: Double, lng: Double)] = []
+  /// 09/12: alertas por perto (id, lat, lng, emoji, nome, é meu), para
+  /// "Remover meu alerta" no CarPlay (como no Android Auto).
+  private(set) var hazards: [(id: String, lat: Double, lng: Double, emoji: String, label: String, mine: Bool)] = []
   /// 09/12: comboios da pessoa (código, nome) para entrar pelo CarPlay.
   private(set) var expeditions: [(code: String, name: String)] = []
   /// 08/12: contato de emergência (SOS por mensagem / ligar).
@@ -235,6 +238,21 @@ final class CarBridgeIOS {
     case "voiceSearch":
       // Destino falado na busca do carro (07/12).
       if let t = call.arguments as? String { carPlay?.voiceDestination(t) }
+      result(nil)
+    case "hazards":
+      // [id, lat, lng, emoji, nome, meu, ...] (o mesmo do Android Auto).
+      let a = call.arguments as? [Any] ?? []
+      var out: [(id: String, lat: Double, lng: Double, emoji: String, label: String, mine: Bool)] = []
+      var i = 0
+      while i + 5 < a.count {
+        if let id = a[i] as? String, let la = (a[i + 1] as? NSNumber)?.doubleValue,
+           let lo = (a[i + 2] as? NSNumber)?.doubleValue {
+          out.append((id, la, lo, a[i + 3] as? String ?? "", a[i + 4] as? String ?? "",
+                      (a[i + 5] as? Bool) ?? false))
+        }
+        i += 6
+      }
+      hazards = out
       result(nil)
     case "closeAlerts":
       // O alerta / a busca falada deu certo: volta ao mapa.
@@ -811,7 +829,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       b.action("stops:cancel")
       done()
     }
-    var items = [sum, cancelStop, exit, north]
+    let settings = CPListItem(text: tx("⚙️ Settings", "⚙️ Configurações", "⚙️ Configuración"), detailText: nil)
+    settings.handler = { [weak self] _, done in
+      self?.ic?.popTemplate(animated: false, completion: nil)
+      self?.showSettings()
+      done()
+    }
+    var items = [sum, cancelStop, exit, north, settings]
     // 08/12: expedição: minimapa liga/desliga e os pilotos do grupo (no
     // CarPlay o toque no minimapa não chega ao app; os nomes ficam aqui).
     if b.groupOn {
@@ -1237,8 +1261,108 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       }
       return it
     }
-    let list = CPListTemplate(title: tx("Alert", "Alerta", "Alerta"),
+    // 09/12 (Ricardo): faltava cancelar o alerta pelo CarPlay.
+    var sections = [CPListSection(items: items)]
+    if CarBridgeIOS.shared.hazards.contains(where: { $0.mine }) {
+      let rm = CPListItem(text: tx("❌ Remove my alert", "❌ Remover meu alerta", "❌ Quitar mi alerta"),
+                          detailText: nil)
+      rm.handler = { [weak self] _, done in
+        CarBridgeIOS.shared.action("hazard:voicecancel")
+        self?.showRemoveAlerts()
+        done()
+      }
+      sections.insert(CPListSection(items: [rm]), at: 0)
+    }
+    let list = CPListTemplate(title: tx("Alert", "Alerta", "Alerta"), sections: sections)
+    ic?.pushTemplate(list, animated: true, completion: nil)
+  }
+
+  /// Meus alertas por perto (o mais perto primeiro): um toque remove.
+  private func showRemoveAlerts() {
+    let b = CarBridgeIOS.shared
+    let la = (b.last["lat"] as? NSNumber)?.doubleValue ?? 0
+    let lo = (b.last["lng"] as? NSNumber)?.doubleValue ?? 0
+    let k = cos(la * .pi / 180)
+    func meters(_ h: (id: String, lat: Double, lng: Double, emoji: String, label: String, mine: Bool)) -> Double {
+      let x = (h.lng - lo) * 111_320 * k, y = (h.lat - la) * 110_540
+      return (x * x + y * y).squareRoot()
+    }
+    let mine = b.hazards.filter { $0.mine }.sorted { meters($0) < meters($1) }.prefix(6)
+    let items: [CPListItem] = mine.map { h in
+      let m = meters(h)
+      let it = CPListItem(text: "\(h.emoji) \(h.label)",
+                          detailText: m < 1000 ? "\(Int(m)) m" : String(format: "%.1f km", m / 1000))
+      it.handler = { [weak self] _, done in
+        b.action("unhazard:\(h.id)")
+        self?.backToMap()
+        done()
+      }
+      return it
+    }
+    let list = CPListTemplate(title: tx("Remove my alert", "Remover meu alerta", "Quitar mi alerta"),
                               sections: [CPListSection(items: items)])
+    ic?.pushTemplate(list, animated: true, completion: nil)
+  }
+
+  /// 09/12 (Ricardo: faltava o botão de configurações no CarPlay): as mesmas
+  /// seções do ⚙ do Android Auto (o app manda em "cfg"; o toque volta como
+  /// "cfg:<chave>:1|0").
+  private func showSettings() {
+    let cfg = CarBridgeIOS.shared.last["cfg"] as? [[String: Any]] ?? []
+    var items: [CPListItem] = []
+    for sec in cfg {
+      let title = sec["t"] as? String ?? ""
+      let it = CPListItem(text: title, detailText: nil)
+      it.accessoryType = .disclosureIndicator
+      it.handler = { [weak self] _, done in
+        self?.showSettingsSection(title)
+        done()
+      }
+      items.append(it)
+    }
+    let list = CPListTemplate(title: tx("Settings", "Configurações", "Configuración"),
+                              sections: [CPListSection(items: items)])
+    if items.isEmpty {
+      list.emptyViewTitleVariants = [tx("Open UauGo on the phone", "Abra o UauGo no celular", "Abre UauGo en el celular")]
+    }
+    ic?.pushTemplate(list, animated: true, completion: nil)
+  }
+
+  private func settingsItems(_ title: String) -> [(key: String, title: String, on: Bool, sub: String)] {
+    let cfg = CarBridgeIOS.shared.last["cfg"] as? [[String: Any]] ?? []
+    guard let sec = cfg.first(where: { ($0["t"] as? String) == title }) else { return [] }
+    return (sec["i"] as? [[String: Any]] ?? []).compactMap { i in
+      guard let k = i["k"] as? String else { return nil }
+      return (k, i["t"] as? String ?? "", (i["v"] as? Bool) ?? false, i["s"] as? String ?? "")
+    }
+  }
+
+  private func showSettingsSection(_ title: String) {
+    var state = settingsItems(title)
+    let list = CPListTemplate(title: title, sections: [])
+    func build() -> [CPListSection] {
+      let rows: [CPListItem] = state.enumerated().map { (n, e) in
+        let choice = e.key.contains("=")
+        let mark = choice ? (e.on ? "✓ " : "    ") : (e.on ? "✅ " : "⬜ ")
+        let it = CPListItem(text: mark + e.title, detailText: e.sub.isEmpty ? nil : e.sub)
+        it.handler = { _, done in
+          if choice {
+            // Escolha entre várias (mesmo prefixo "x="): marca só esta.
+            let pre = String(e.key.prefix(upTo: e.key.firstIndex(of: "=")!))
+            for j in state.indices where state[j].key.hasPrefix(pre + "=") { state[j].on = (j == n) }
+            CarBridgeIOS.shared.action("cfg:\(e.key):1")
+          } else {
+            state[n].on.toggle()
+            CarBridgeIOS.shared.action("cfg:\(e.key):\(state[n].on ? 1 : 0)")
+          }
+          list.updateSections(build())
+          done()
+        }
+        return it
+      }
+      return [CPListSection(items: rows)]
+    }
+    list.updateSections(build())
     ic?.pushTemplate(list, animated: true, completion: nil)
   }
 
@@ -2834,6 +2958,16 @@ final class VoiceBridgeIOS {
     if let p = pending {
       pending = nil
       p(text)
+      // 09/12: no CarPlay o áudio não é desligado (com o iPhone bloqueado o
+      // iOS não deixa religar o microfone, e a 2ª escuta não ouvia nada).
+      if CarBridgeIOS.shared.carPlay != nil {
+        // Sai do modo "medição" (voz baixa e estranha) sem soltar o microfone.
+        try? AVAudioSession.sharedInstance().setCategory(
+          .playAndRecord, mode: .default,
+          options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
+        contRetry(after: 0.3)
+        return
+      }
       let s = AVAudioSession.sharedInstance()
       try? s.setActive(false, options: .notifyOthersOnDeactivation)
       // Volta para o modo de fala do GPS: o modo de gravação (measurement)
