@@ -2640,6 +2640,37 @@ final class VoiceBridgeIOS {
     }
   }
 
+  /// 09/12 (Ricardo: com o comunicador pareado, o "UauGo" ouvia pelo
+  /// celular, com e sem CarPlay). Com o música em alta qualidade (A2DP)
+  /// liberada, o iPhone manda o som para o fone e deixa o microfone no
+  /// celular. Com "Microfone do comunicador" ligado, só o Bluetooth de
+  /// ligação (HFP): som e microfone pelo capacete.
+  private func contBtOptions(_ opts: inout AVAudioSession.CategoryOptions) {
+    if contHelmet || CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
+    if !contHelmet { opts.insert(.allowBluetoothA2DP) }
+  }
+
+  /// O Bluetooth do capacete demora a aparecer depois da troca de áudio:
+  /// tenta de novo em 1 s e 3 s, e religa o microfone se a entrada mudou.
+  private func contPreferLater() {
+    guard contHelmet else { return }
+    for t in [1.0, 3.0] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in
+        guard let self = self, self.cont else { return }
+        let s = AVAudioSession.sharedInstance()
+        let now = s.currentRoute.inputs.first?.portType
+        guard now != .bluetoothHFP,
+              (s.availableInputs ?? []).contains(where: { $0.portType == .bluetoothHFP }) else { return }
+        Self.preferExternalMic()
+        if s.currentRoute.inputs.first?.portType == .bluetoothHFP {
+          // O formato do microfone mudou: liga o motor de novo.
+          self.contHalt()
+          self.contRetry(after: 0.2)
+        }
+      }
+    }
+  }
+
   private var contMicName = ""
 
   /// Com o carro conectado, mostra uma vez qual microfone está ouvindo.
@@ -2669,13 +2700,14 @@ final class VoiceBridgeIOS {
     let s = AVAudioSession.sharedInstance()
     do {
       // A música continua tocando (sem abaixar) enquanto ouve.
-      var opts: AVAudioSession.CategoryOptions = [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP]
-      if contHelmet || CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
+      var opts: AVAudioSession.CategoryOptions = [.mixWithOthers, .defaultToSpeaker]
+      contBtOptions(&opts)
       if s.category != .playAndRecord || s.categoryOptions != opts {
         try s.setCategory(.playAndRecord, mode: .default, options: opts)
       }
       try s.setActive(true)
       Self.preferExternalMic()
+      contPreferLater()
     } catch {
       contReport("Microfone: o iPhone não liberou o áudio", error)
       return false
@@ -2841,8 +2873,8 @@ final class VoiceBridgeIOS {
     // 09/12 (Ricardo: voz cortando no CarPlay): trocar o áudio no começo de
     // cada fala cortava o início. Só troca se houver música tocando.
     if on && !s.isOtherAudioPlaying { return }
-    var opts: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
-    if contHelmet || CarBridgeIOS.shared.carPlay != nil { opts.insert(.allowBluetooth) }
+    var opts: AVAudioSession.CategoryOptions = [.defaultToSpeaker]
+    contBtOptions(&opts)
     opts.insert(on ? .duckOthers : .mixWithOthers)
     guard s.categoryOptions != opts else { return }
     do {
@@ -3048,7 +3080,8 @@ final class VoiceBridgeIOS {
         // Sai do modo "medição" (voz baixa e estranha) sem soltar o microfone.
         try? AVAudioSession.sharedInstance().setCategory(
           .playAndRecord, mode: .default,
-          options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
+          options: contHelmet ? [.mixWithOthers, .defaultToSpeaker, .allowBluetooth]
+            : [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP, .allowBluetooth])
         contRetry(after: 0.3)
         return
       }
