@@ -580,9 +580,12 @@ class _HomeScreenState extends State<HomeScreen> {
         // 04/12 (iPhone): a última posição guardada pelo sistema pode ser a
         // da rede (centenas de metros de erro) e a rota saía de outro bairro.
         // Atalho só com posição precisa; senão pede o GPS agora.
+        // 09/12 (iPhone, foto do Ricardo): com 80 m e 2 min a rota ainda saía
+        // a uma quadra de distância (posição da rede Wi-Fi ou de antes de
+        // andar). Atalho só com GPS bom (≤ 30 m) de até 30 s.
         if (p != null &&
-            p.accuracy <= 80 && !(p.altitude > 9000 && p.accuracy > 100) && // 02/12: leitura absurda
-            DateTime.now().difference(p.timestamp).inMinutes < 2 &&
+            p.accuracy <= 30 && !(p.altitude > 9000 && p.accuracy > 100) && // 02/12: leitura absurda
+            DateTime.now().difference(p.timestamp).inSeconds < 30 &&
             (me == null || p.timestamp.isAfter(me.timestamp))) {
           me = p;
         }

@@ -497,6 +497,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _navSynced = false;
   int _offRouteCount = 0;
   bool _offRoute = false;
+
+  /// 09/12: 1ª leitura boa do GPS da rota já conferida (a saída da rota
+  /// pode ter vindo de uma posição velha ou da rede, longe de onde está).
+  bool _startChecked = false;
   StreamSubscription? _hazardSub;
   String? _hazardCell;
   List<Hazard> _hazards = [];
@@ -3211,6 +3215,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           DateTime.now().isAfter(_rerouteGraceUntil) &&
           _angleDiff(p.heading, w.at(proj.along).bearing) > 60;
       if (d > limit || wrongWay) {
+        // 09/12 (Ricardo, iPhone): a rota começou a ~180 m de onde ele
+        // estava (saída de uma posição imprecisa). Na 1ª leitura boa do GPS,
+        // longe da rota, recalcula já (mesmo parado), uma vez por rota.
+        if (!_startChecked && p.accuracy <= 25) {
+          final canNow = !_rerouting &&
+              DateTime.now().difference(_lastReroute) >= const Duration(seconds: 5);
+          if (d > 60 && !_isExpedition && _trip != null && _helpTarget == null) {
+            // Ainda no intervalo entre recálculos: tenta na próxima leitura.
+            if (canNow) {
+              _startChecked = true;
+              _reroute(p);
+            }
+            return;
+          }
+          _startChecked = true;
+        }
         // Parado (saída demorada, estacionamento, GPS solto dentro de casa):
         // não recalcula a cada leitura; só conta fora da rota andando.
         if (_speedMs < 2) return;
@@ -3234,6 +3254,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         return;
       }
       _offRouteCount = 0;
+      if (p.accuracy <= 25) _startChecked = true;
       _checkBackOnExpeditionRoute(p);
       if (_offRoute && d < 40) {
         _offRoute = false;
@@ -3371,6 +3392,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _stopNearAnnounced.clear();
     _offRouteCount = 0;
     _offRoute = false;
+    _startChecked = false;
     _routeSig = '';
     _onStops(nt.stops);
   }
