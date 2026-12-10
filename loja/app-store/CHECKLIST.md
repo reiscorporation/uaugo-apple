@@ -11,6 +11,12 @@ Preparado em 09/12/2026 para a 1.2.73 (ou a 1.2.74, ver item 1). Só enviar à r
 - [x] No app: Entrar com a Apple, excluir conta pelo app, só iPhone, ITSAppUsesNonExemptEncryption = NO (sem pergunta de criptografia)
 - [x] Textos das autorizações do iPhone reescritos (localização citava só o comboio; câmera/fotos só "moto")
 
+## Preenchido no App Store Connect em 09/12 (Claude)
+- Versão 1.2.77 com a compilação 13; descrição, texto promocional, palavras-chave, URLs, copyright, notas do revisor
+- Subtítulo, categorias Navegação/Viagens, classificação etária (4+)
+- Privacidade: links + 12 tipos de dados configurados (falta o Ricardo clicar Publicar, que é uma declaração)
+- Preço gratuito, só Brasil; Mac e Vision Pro desligados
+
 ## 1. Versão a enviar
 Os textos das autorizações foram corrigidos depois da 1.2.73. Se o teste da 1.2.73 for bom, gerar a
 **1.2.74**, com o mesmo código mais os textos novos, e enviar essa. O texto vago de localização é motivo

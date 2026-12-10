@@ -31,9 +31,11 @@ LOCATION IN THE BACKGROUND (UIBackgroundModes: location)
 AUDIO IN THE BACKGROUND (UIBackgroundModes: audio)
 - Spoken turn-by-turn instructions and alert sounds while the screen is locked or CarPlay is in use.
 
-MICROPHONE / SPEECH (optional, off by default)
-- Voice commands ("UauGo, radar") let riders wearing gloves mark an alert or say a destination without
-  touching the screen. Commands are recognized on the device; audio is not stored or sent by UauGo.
+MICROPHONE / SPEECH
+- Used only after the user taps the alert or search (magnifier) button: the user speaks the alert
+  ("oil on the road") or the place to search. With the optional "helmet intercom microphone" setting,
+  that phrase is heard through the Bluetooth intercom. Audio is not stored by UauGo.
+- Siri shortcuts: "Navegar com o UauGo", "Marcar radar no UauGo", "Quanto falta no UauGo".
 
 ACCOUNT DELETION
 - Configurações → Privacidade e autorizações → Excluir todos os meus dados.
