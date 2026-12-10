@@ -332,7 +332,8 @@ class VoiceService {
       await p.setReleaseMode(ReleaseMode.stop);
       await p.play(AssetSource('sounds/glug.wav'));
       // Escuta ligada (iPhone): o som abaixou a música; volta depois do glug.
-      if (OfflineVoiceService.recordMode && defaultTargetPlatform == TargetPlatform.iOS) {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        if (!OfflineVoiceService.recordMode) await _duck(true);
         Future.delayed(const Duration(milliseconds: 1500), () {
           if (!_speaking) _duck(false);
         });
@@ -449,7 +450,8 @@ class VoiceService {
         final assist = _assist.remove(next);
         final android = defaultTargetPlatform == TargetPlatform.android;
         // iPhone com a escuta ligada: abaixa a música durante a fala (07/12).
-        if (OfflineVoiceService.recordMode && !android) await _duck(true);
+        // 09/12: sempre no iPhone (antes só com a escuta ligada).
+        if (!android) await _duck(true);
         if (ov == null ||
             !await OfflineVoiceService.instance
                 .speak(ov, say, speed: _offlineSpeed, nav: !assist)) {
@@ -472,9 +474,7 @@ class VoiceService {
       }
     }
     // Fila vazia: a música volta ao volume normal.
-    if (OfflineVoiceService.recordMode && defaultTargetPlatform == TargetPlatform.iOS) {
-      await _duck(false);
-    }
+    if (defaultTargetPlatform == TargetPlatform.iOS) await _duck(false);
     _speaking = false;
     speaking.value = false;
   }

@@ -2847,7 +2847,27 @@ final class VoiceBridgeIOS {
   /// Durante a fala liga o "abaixar os outros", sem desligar o microfone.
   private func contDuck(_ on: Bool) {
     let s = AVAudioSession.sharedInstance()
-    guard s.category == .playAndRecord else { return }
+    guard s.category == .playAndRecord else {
+      // 09/12 (Ricardo: no iPhone e no CarPlay a música não abaixava quando o
+      // GPS falava). Sem a escuta contínua, o áudio ficava ativo o tempo todo
+      // e o "abaixar os outros" só vale ao ativar. Agora: liga ao começar a
+      // fala e solta ao terminar (a música volta ao volume normal).
+      if pending != nil || engine != nil { return }
+      if on {
+        duckOffWork?.cancel()
+        try? s.setCategory(.playback, mode: .voicePrompt,
+                           options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+        try? s.setActive(true)
+      } else {
+        let w = DispatchWorkItem { [weak self] in
+          guard let self = self, self.pending == nil, self.engine == nil else { return }
+          try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        duckOffWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
+      }
+      return
+    }
     // 09/12 (Ricardo: voz cortando no CarPlay): trocar o áudio no começo de
     // cada fala cortava o início. Só troca se houver música tocando.
     if on && !s.isOtherAudioPlaying { return }
@@ -2985,6 +3005,7 @@ final class VoiceBridgeIOS {
   }
 
   private var phraseGen = 0
+  private var duckOffWork: DispatchWorkItem?
 
   private func startPhraseEngine(_ rec: SFSpeechRecognizer) {
     guard let result = pending else { return }
