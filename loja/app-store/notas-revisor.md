@@ -13,7 +13,7 @@ HOW TO TEST
   Turn-by-turn voice guidance starts. A route can also be simulated ("Simular a viagem") without driving.
 - Group features (expeditions, alerts, clubs) need sign-in. Demo account: [EMAIL] / [PASSWORD]
   (Sign in with Apple and Google are also available).
-- Expedition: with the demo account, tap "Entrar no comboio" and type the code [CÓDIGO] to join a demo
+- Expedition: with the demo account, under "Nova expedição" type a name and tap "Criar e planejar roteiro" to create a group trip with a route and stops. The 8-character invite code shown can be typed on a second device in "Entrar no comboio" to see both members on the map.
   expedition that already has a route and another member.
 
 CARPLAY (com.apple.developer.carplay-maps)

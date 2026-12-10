@@ -20,11 +20,11 @@ LARANJA = (255, 122, 26)
 BRANCO = (255, 255, 255)
 
 LEGENDAS = {
-    "01": ("Navegação por voz", "curva a curva, com radares à frente"),
-    "02": ("Viaje em comboio", "todo o grupo no mapa, em tempo real"),
-    "03": ("Alertas da estrada", "polícia, buraco, animal, com um toque"),
-    "04": ("Navegação 3D", "a pista e as saídas à sua frente"),
-    "05": ("Na rota", "turismo, postos e hospedagem no caminho"),
+    "01": ("Navegação por voz", "curva a curva, com radares e alertas"),
+    "02": ("Viaje em comboio", "crie a expedição e convide o grupo"),
+    "03": ("Clima e custos", "chuva, combustível e pedágios na rota"),
+    "04": ("Navegação 3D", "a pista e as curvas à sua frente"),
+    "05": ("Planeje a viagem", "rota, horário de chegada e turismo"),
     "06": ("Seu caminho, do seu jeito", "Casa, Trabalho e locais salvos"),
 }
 
