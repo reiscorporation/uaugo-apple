@@ -31,6 +31,26 @@ const UFS = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG",
   "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC",
   "SE", "SP", "TO"];
 
+/**
+ * 10/12: demais países da América do Sul, um arquivo por país
+ * ("pais_AR"...). O prefixo evita choque com as UFs (PE = Pernambuco e Peru).
+ * O app escolhe o arquivo pelo bbox, como faz com os estados.
+ */
+const PAISES = {
+  AR: '["ISO3166-1"="AR"][admin_level=2]', BO: '["ISO3166-1"="BO"][admin_level=2]',
+  CL: '["ISO3166-1"="CL"][admin_level=2]', CO: '["ISO3166-1"="CO"][admin_level=2]',
+  EC: '["ISO3166-1"="EC"][admin_level=2]', GY: '["ISO3166-1"="GY"][admin_level=2]',
+  PE: '["ISO3166-1"="PE"][admin_level=2]', PY: '["ISO3166-1"="PY"][admin_level=2]',
+  SR: '["ISO3166-1"="SR"][admin_level=2]', UY: '["ISO3166-1"="UY"][admin_level=2]',
+  VE: '["ISO3166-1"="VE"][admin_level=2]', GF: '["ISO3166-2"="FR-973"]',
+};
+const REGIOES = [...UFS, ...Object.keys(PAISES).map((c) => `pais_${c}`)];
+
+/** Filtro Overpass da área: estado do Brasil ou país vizinho. */
+function areaDe(uf) {
+  return uf.startsWith("pais_") ? PAISES[uf.slice(5)] : `["ISO3166-2"="BR-${uf}"][admin_level=4]`;
+}
+
 const OVERPASS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
@@ -53,7 +73,7 @@ const REDES = [
 
 function query(uf) {
   return `[out:json][timeout:900];
-area["ISO3166-2"="BR-${uf}"][admin_level=4]->.a;
+area${areaDe(uf)}->.a;
 (
   nwr["tourism"~"^(attraction|museum|viewpoint|zoo|theme_park|gallery|aquarium)$"]["name"](area.a);
   nwr["natural"~"^(waterfall|cave_entrance|peak)$"]["name"](area.a);
@@ -120,7 +140,7 @@ function compact(elements) {
     const t = e.tags || {};
     const lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
     if (!isFinite(lat) || !isFinite(lng)) continue;
-    const name = (t["name:pt"] || t.name || "").trim();
+    const name = (t["name:pt"] || t.name || t["name:es"] || "").trim();
     const p = [Math.round(lat * 1e5), Math.round(lng * 1e5)];
     if (t.amenity === "fuel") {
       // Famosos primeiro no app; os demais só se têm bandeira ou nome.
@@ -167,7 +187,7 @@ async function buildTurismo({ previous = {}, save, budgetMs = 1500000, log = con
   const ufs = { ...(previous.ufs || {}) };
   const start = Date.now();
   const old = 25 * 24 * 3600 * 1000;
-  const due = UFS
+  const due = REGIOES
     .filter((uf) => !ufs[uf] || Date.now() - (ufs[uf].version || 0) > old)
     .sort((x, y) => (ufs[x]?.version || 0) - (ufs[y]?.version || 0));
   let changed = 0;
