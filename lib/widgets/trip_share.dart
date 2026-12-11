@@ -10,6 +10,7 @@
 // ============================================================================
 
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show compute;
@@ -20,6 +21,9 @@ import 'package:image/image.dart' as im;
 import '../map/uau_map.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+
+import 'package:google_maps_flutter/google_maps_flutter.dart'
+    show CameraUpdate, LatLng, LatLngBounds;
 
 import '../logic/geo.dart';
 import '../logic/itinerary.dart';
@@ -35,25 +39,165 @@ String _date(DateTime d) =>
 
 /// Imagem para redes sociais (1080 x 1350): mapa com o caminho feito em
 /// cima e, embaixo, o título, a data e os números da viagem.
-Future<Uint8List> buildShareImage(TripRecord t, Uint8List? mapPng) async {
+/// Fundo do mapa e o caminho feito em pixels dessa imagem.
+typedef MapShot = ({ui.Image image, List<(double, double)> path});
+
+/// Foto do mapa da tela com o caminho projetado nela. No iPhone a foto do
+/// MapLibre vem do "snapshotter" (só o estilo, sem a linha da viagem) e às
+/// vezes falha: aí o app desenha um fundo próprio com o caminho (10/12).
+Future<MapShot?> _mapShot(TripRecord t, UauMapController? map,
+    {double devicePixelRatio = 1}) async {
+  final track = decodePolyline(t.trackPolyline);
+  if (track.length < 2) return null;
+  final step = (track.length / 150).ceil().clamp(1, 1 << 30);
+  final sample = [for (var i = 0; i < track.length; i += step) track[i], track.last];
+  if (map != null) {
+    try {
+      // Enquadra o caminho feito e espera as ruas carregarem antes da foto.
+      var s = sample.first.latitude, n = s, w = sample.first.longitude, e = w;
+      for (final p in sample) {
+        s = min(s, p.latitude); n = max(n, p.latitude);
+        w = min(w, p.longitude); e = max(e, p.longitude);
+      }
+      await map.moveCamera(CameraUpdate.newLatLngBounds(
+          LatLngBounds(southwest: LatLng(s, w), northeast: LatLng(n, e)), 60));
+      await Future.delayed(const Duration(milliseconds: 1500));
+      final png = await map.takeSnapshot();
+      if (png != null) {
+        final snap = (await (await ui.instantiateImageCodec(png)).getNextFrame()).image;
+        if (await _blank(snap)) throw StateError('foto do mapa vazia');
+        final pts = <(double, double)>[];
+        for (final p in sample) {
+          final c = await map.getScreenCoordinate(p);
+          pts.add((c.x.toDouble(), c.y.toDouble()));
+        }
+        // Android dá pixels de verdade (como o snapshot); iOS, pontos: ajusta.
+        final maxX = pts.map((p) => p.$1).reduce((a, b) => a > b ? a : b);
+        final maxY = pts.map((p) => p.$2).reduce((a, b) => a > b ? a : b);
+        final dpr = devicePixelRatio > 1 &&
+                maxX <= snap.width / devicePixelRatio * 1.02 &&
+                maxY <= snap.height / devicePixelRatio * 1.02
+            ? devicePixelRatio
+            : 1.0;
+        final minX = pts.map((p) => p.$1).reduce(min), minY = pts.map((p) => p.$2).reduce(min);
+        final cam = await map.getVisibleRegion();
+        debugPrint('Compartilhar: foto ${snap.width}x${snap.height} dpr=$dpr '
+            'pts x $minX..$maxX y $minY..$maxY visivel $cam');
+        return (image: snap, path: [for (final p in pts) (p.$1 * dpr, p.$2 * dpr)]);
+      }
+    } catch (e) {
+      debugPrint('Compartilhar: foto do mapa falhou ($e), usando fundo próprio');
+    }
+  }
+  return _ownBackground(sample);
+}
+
+/// A foto veio vazia (transparente ou de uma cor só: mapa ainda sem
+/// ruas desenhadas)? Olha uma amostra de ~2.500 pontos.
+Future<bool> _blank(ui.Image img) async {
+  final d = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+  if (d == null) return true;
+  final n = img.width * img.height;
+  if (n == 0) return true;
+  final step = max(1, n ~/ 2500);
+  int? first;
+  var transparent = 0, same = 0, total = 0;
+  for (var i = 0; i < n; i += step) {
+    final px = d.getUint32(i * 4);
+    total++;
+    if ((px & 0xFF) < 16) transparent++;
+    first ??= px;
+    if (px == first) same++;
+  }
+  return transparent > total * 0.9 || same > total * 0.97;
+}
+
+/// Fundo próprio (marinho com quadriculado) com o caminho centralizado,
+/// projeção de Mercator. 1080 x 1000.
+Future<MapShot> _ownBackground(List<LatLng> pts) async {
+  const w = 1080.0, h = 1000.0, pad = 110.0;
+  double my(double lat) {
+    final r = lat * pi / 180;
+    return log(tan(pi / 4 + r / 2)) * 180 / pi;
+  }
+  final xs = [for (final p in pts) p.longitude];
+  final ys = [for (final p in pts) my(p.latitude)];
+  final x0 = xs.reduce(min), x1 = xs.reduce(max);
+  final y0 = ys.reduce(min), y1 = ys.reduce(max);
+  final span = max(max(x1 - x0, y1 - y0), 1e-4);
+  final k = min((w - 2 * pad) / max(x1 - x0, span * 0.01),
+      (h - 2 * pad) / max(y1 - y0, span * 0.01));
+  final cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  final path = [
+    for (var i = 0; i < pts.length; i++)
+      (w / 2 + (xs[i] - cx) * k, h / 2 - (ys[i] - cy) * k)
+  ];
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec, const Rect.fromLTWH(0, 0, w, h));
+  c.drawRect(const Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xFF0F1B2D));
+  final grid = Paint()
+    ..color = const Color(0x1AFFFFFF)
+    ..strokeWidth = 1;
+  for (var x = 0.0; x <= w; x += 60) {
+    c.drawLine(Offset(x, 0), Offset(x, h), grid);
+  }
+  for (var y = 0.0; y <= h; y += 60) {
+    c.drawLine(Offset(0, y), Offset(w, y), grid);
+  }
+  final img = await rec.endRecording().toImage(w.toInt(), h.toInt());
+  return (image: img, path: path);
+}
+
+/// Linha do caminho feito (contorno claro + azul), início e fim.
+void _drawPath(Canvas c, List<Offset> p) {
+  if (p.length < 2) return;
+  final path = Path()..moveTo(p.first.dx, p.first.dy);
+  for (final o in p.skip(1)) {
+    path.lineTo(o.dx, o.dy);
+  }
+  Paint line(Color color, double width) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  c.drawPath(path, line(Colors.white, 16));
+  c.drawPath(path, line(const Color(0xFF1A4FD6), 9));
+  c.drawCircle(p.first, 14, Paint()..color = Colors.white);
+  c.drawCircle(p.first, 9, Paint()..color = const Color(0xFF2E7D32));
+  c.drawCircle(p.last, 14, Paint()..color = Colors.white);
+  c.drawCircle(p.last, 9, Paint()..color = const Color(0xFFFF7A1A));
+}
+
+/// Imagem da viagem a partir do mapa da tela (ou do fundo próprio).
+Future<Uint8List> buildTripImage(TripRecord t, UauMapController? map,
+        {double devicePixelRatio = 1}) async =>
+    buildShareImage(t, await _mapShot(t, map, devicePixelRatio: devicePixelRatio));
+
+Future<Uint8List> buildShareImage(TripRecord t, MapShot? shot) async {
   const w = 1080.0, h = 1350.0, mapH = 1000.0;
   final rec = ui.PictureRecorder();
   final c = Canvas(rec, const Rect.fromLTWH(0, 0, w, h));
   c.drawRect(const Rect.fromLTWH(0, 0, w, h),
       Paint()..color = const Color(0xFF1B120E));
 
-  // Mapa (recorte "cover" no topo).
-  if (mapPng != null) {
-    final img = (await (await ui.instantiateImageCodec(mapPng)).getNextFrame()).image;
+  // Mapa (recorte "cover" no topo) e o caminho por cima.
+  if (shot != null) {
+    final img = shot.image;
     final s = (w / img.width) > (mapH / img.height)
         ? w / img.width
         : mapH / img.height;
     final sw = w / s, sh = mapH / s;
+    final ox = (img.width - sw) / 2, oy = (img.height - sh) / 2;
+    c.save();
+    c.clipRect(const Rect.fromLTWH(0, 0, w, mapH));
     c.drawImageRect(
         img,
-        Rect.fromLTWH((img.width - sw) / 2, (img.height - sh) / 2, sw, sh),
+        Rect.fromLTWH(ox, oy, sw, sh),
         const Rect.fromLTWH(0, 0, w, mapH),
         Paint()..filterQuality = FilterQuality.high);
+    _drawPath(c, [for (final p in shot.path) Offset((p.$1 - ox) * s, (p.$2 - oy) * s)]);
+    c.restore();
   }
 
   // Logo do app no canto do mapa.
@@ -134,11 +278,8 @@ String buildGpx(TripRecord t) {
 Future<void> shareTrip(BuildContext context, TripRecord t,
     UauMapController? map) async {
   final messenger = ScaffoldMessenger.of(context);
-  Uint8List? png;
-  try {
-    png = await map?.takeSnapshot();
-  } catch (_) {}
-  final img = await buildShareImage(t, png);
+  final img = await buildTripImage(t, map,
+      devicePixelRatio: MediaQuery.of(context).devicePixelRatio);
   final dir = await getTemporaryDirectory();
   final name = 'comboio_${t.startedAt.millisecondsSinceEpoch}';
   final imgFile = File('${dir.path}/$name.png');
@@ -185,33 +326,9 @@ Uint8List _toJpeg(Uint8List png) {
 /// e o nome da viagem embaixo. null se o mapa não estiver pronto.
 Future<Uint8List?> buildRouteGif(TripRecord t, UauMapController? map,
     {double devicePixelRatio = 1}) async {
-  if (map == null) return null;
-  final track = decodePolyline(t.trackPolyline);
-  if (track.length < 2) return null;
-  Uint8List? png;
-  try {
-    png = await map.takeSnapshot();
-  } catch (_) {}
-  if (png == null) return null;
-  final snap = (await (await ui.instantiateImageCodec(png)).getNextFrame()).image;
-
-  // Até ~150 pontos do caminho, em pixels da tela do mapa.
-  final step = (track.length / 150).ceil().clamp(1, 1 << 30);
-  final pts = <(double, double)>[];
-  for (var i = 0; i < track.length; i += step) {
-    final c = await map.getScreenCoordinate(track[i]);
-    pts.add((c.x.toDouble(), c.y.toDouble()));
-  }
-  final last = await map.getScreenCoordinate(track.last);
-  pts.add((last.x.toDouble(), last.y.toDouble()));
-  // Android dá pixels de verdade (como o snapshot); iOS, pontos: ajusta.
-  final maxX = pts.map((p) => p.$1).reduce((a, b) => a > b ? a : b);
-  final maxY = pts.map((p) => p.$2).reduce((a, b) => a > b ? a : b);
-  final dpr = devicePixelRatio > 1 &&
-          maxX <= snap.width / devicePixelRatio * 1.02 &&
-          maxY <= snap.height / devicePixelRatio * 1.02
-      ? devicePixelRatio
-      : 1.0;
+  final shot = await _mapShot(t, map, devicePixelRatio: devicePixelRatio);
+  if (shot == null) return null;
+  final snap = shot.image;
 
   // Fundo: o mapa (480 de largura) e uma faixa com o logo e o nome.
   const w = 480.0, band = 92.0;
@@ -247,7 +364,7 @@ Future<Uint8List?> buildRouteGif(TripRecord t, UauMapController? map,
   final bg = await rec.endRecording().toImage(w.round(), h.round());
   final raw = (await bg.toByteData(format: ui.ImageByteFormat.rawRgba))!;
 
-  final path = [for (final p in pts) (p.$1 * dpr * k, p.$2 * dpr * k)];
+  final path = [for (final p in shot.path) (p.$1 * k, p.$2 * k)];
   final plan = gifPlan(t.movingS);
   // O veículo escolhido pelo piloto (foto ou ícone, o mesmo do mapa e do
   // Android Auto) é quem percorre a rota no GIF.

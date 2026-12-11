@@ -135,6 +135,7 @@ class UauMap extends StatefulWidget {
     this.onLongPress,
     this.onTap,
     this.onCameraMove,
+    this.onStyleReady,
     this.padding = EdgeInsets.zero,
     this.dark,
     this.buildingsEnabled = true,
@@ -159,6 +160,10 @@ class UauMap extends StatefulWidget {
   final void Function(g.LatLng)? onLongPress;
   final void Function(g.LatLng)? onTap;
   final void Function(g.CameraPosition)? onCameraMove;
+
+  /// Estilo carregado e linhas desenhadas (câmera pedida antes disso pode
+  /// ser desfeita pelo carregamento: enquadre de novo aqui).
+  final VoidCallback? onStyleReady;
   final EdgeInsets padding;
 
   /// Noite (null = segue o horário: escuro das 18h às 6h).
@@ -282,6 +287,7 @@ class _UauMapState extends State<UauMap> {
       _styleReady = true;
       _applyPadding();
       await _sync();
+      widget.onStyleReady?.call();
     } catch (e) {
       debugPrint('UauMap estilo: $e');
     }

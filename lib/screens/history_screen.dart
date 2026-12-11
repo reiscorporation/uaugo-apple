@@ -288,6 +288,12 @@ class _TripDetail extends StatelessWidget {
                     infoWindow: InfoWindow(title: trip.stops[i].name),
                   ),
               },
+              // O carregamento do estilo desfazia o enquadramento (10/12).
+              onStyleReady: () {
+                if (bounds != null) {
+                  _map.value?.moveCamera(CameraUpdate.newLatLngBounds(bounds, 40));
+                }
+              },
               onMapCreated: (c) {
                 _map.value = c;
                 if (bounds != null) {

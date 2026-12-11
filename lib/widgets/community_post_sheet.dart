@@ -9,7 +9,6 @@
 //   widgets/trip_share.dart.
 // ============================================================================
 
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import '../map/uau_map.dart';
@@ -92,11 +91,8 @@ class _CommunityPostSheetState extends State<_CommunityPostSheet> {
       var gifSkipped = false;
       if (_withImage) {
         setState(() => _status = tr('Preparando a imagem…'));
-        Uint8List? png;
-        try {
-          png = await widget.map?.takeSnapshot();
-        } catch (_) {}
-        final jpg = await shareImageJpeg(await buildShareImage(widget.trip, png));
+        final jpg = await shareImageJpeg(
+            await buildTripImage(widget.trip, widget.map, devicePixelRatio: dpr));
         setState(() => _status = tr('Enviando a imagem…'));
         media.add(await CommunityPostService.upload(jpg, 'image/jpeg'));
       }
