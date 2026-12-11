@@ -72,6 +72,39 @@ List<(double, double)> pathUntil(List<(double, double)> path, double t) {
 /// seguinte grava só o retângulo que mudou (o rastro novo e o ponto) e
 /// mantém o resto. Antes cada quadro regravava a imagem toda e o GIF ia a
 /// vários MB (14/11); assim fica em algumas centenas de KB.
+/// Tira os saltos do GPS (10/12): ponto que vai longe e volta (A→B→C com B
+/// a mais de 80 m de A e de C, mas C perto de A). Celular parado ou sinal
+/// ruim desenhava "rabiscos" na imagem e no GIF da viagem.
+List<(double, double)> removeGpsSpikes(List<(double, double)> pts) {
+  var cur = [...pts];
+  for (var pass = 0; pass < 6 && cur.length >= 3; pass++) {
+    final out = <(double, double)>[cur.first];
+    var removed = false;
+    for (var i = 1; i < cur.length - 1; i++) {
+      final a = out.last, b = cur[i], c = cur[i + 1];
+      final ab = _m(a, b), bc = _m(b, c), ac = _m(a, c);
+      if (ab > 80 && bc > 80 && ac < 0.5 * min(ab, bc)) {
+        removed = true;
+        continue;
+      }
+      out.add(b);
+    }
+    out.add(cur.last);
+    cur = out;
+    if (!removed) break;
+  }
+  return cur;
+}
+
+/// Distância em metros entre (lat, lng).
+double _m((double, double) a, (double, double) b) {
+  const r = 6371000.0;
+  final dLat = (b.$1 - a.$1) * pi / 180, dLng = (b.$2 - a.$2) * pi / 180;
+  final h = sin(dLat / 2) * sin(dLat / 2) +
+      cos(a.$1 * pi / 180) * cos(b.$1 * pi / 180) * sin(dLng / 2) * sin(dLng / 2);
+  return 2 * r * asin(sqrt(h));
+}
+
 Uint8List encodeRouteGif(RouteGifInput input) {
   final w = input.width, h = input.height;
   final base = img.Image.fromBytes(
@@ -146,11 +179,14 @@ Uint8List encodeRouteGif(RouteGifInput input) {
   }
   out.add([0x21, 0xFF, 0x0B, ...'NETSCAPE2.0'.codeUnits, 3, 1, 0, 0, 0]);
 
-  const lineR = 3;
+  const lineR = 5, coreR = 3; // contorno branco + laranja
   final dotR = icon != null ? isz ~/ 2 : 11;
   var prevDot = <int>[0, 0, -1, -1]; // retângulo do ponto anterior
   final n = max(2, input.frames);
   var drawnUpTo = 0.0;
+  // Último trecho do quadro anterior: o laranja dele é refeito depois do
+  // contorno branco do trecho novo (senão a linha sai "pontilhada").
+  List<(double, double)> lastSeg = const [];
   final frame = Uint8List(w * h);
   for (var f = 0; f < n; f++) {
     final t = f / (n - 1);
@@ -165,7 +201,17 @@ Uint8List encodeRouteGif(RouteGifInput input) {
       y1 = max(y1, by);
     }
     for (var i = 1; i < seg.length; i++) {
-      _thickLine(trail, w, h, seg[i - 1], seg[i], lineR, orange);
+      _thickLine(trail, w, h, seg[i - 1], seg[i], lineR, white);
+    }
+    if (seg.length > 1 && lastSeg.length > 1) {
+      final a = lastSeg[lastSeg.length - 2], b = lastSeg.last;
+      _thickLine(trail, w, h, a, b, coreR, orange);
+      grow(min(a.$1, b.$1).floor() - lineR, min(a.$2, b.$2).floor() - lineR,
+          max(a.$1, b.$1).ceil() + lineR, max(a.$2, b.$2).ceil() + lineR);
+    }
+    if (seg.length > 1) lastSeg = seg;
+    for (var i = 1; i < seg.length; i++) {
+      _thickLine(trail, w, h, seg[i - 1], seg[i], coreR, orange);
       grow(min(seg[i - 1].$1, seg[i].$1).floor() - lineR, min(seg[i - 1].$2, seg[i].$2).floor() - lineR,
           max(seg[i - 1].$1, seg[i].$1).ceil() + lineR, max(seg[i - 1].$2, seg[i].$2).ceil() + lineR);
     }

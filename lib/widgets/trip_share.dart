@@ -47,7 +47,11 @@ typedef MapShot = ({ui.Image image, List<(double, double)> path});
 /// vezes falha: aí o app desenha um fundo próprio com o caminho (10/12).
 Future<MapShot?> _mapShot(TripRecord t, UauMapController? map,
     {double devicePixelRatio = 1}) async {
-  final track = decodePolyline(t.trackPolyline);
+  final track = [
+    for (final p in removeGpsSpikes(
+        [for (final p in decodePolyline(t.trackPolyline)) (p.latitude, p.longitude)]))
+      LatLng(p.$1, p.$2)
+  ];
   if (track.length < 2) return null;
   final step = (track.length / 150).ceil().clamp(1, 1 << 30);
   final sample = [for (var i = 0; i < track.length; i += step) track[i], track.last];
@@ -64,8 +68,18 @@ Future<MapShot?> _mapShot(TripRecord t, UauMapController? map,
       await Future.delayed(const Duration(milliseconds: 1500));
       final png = await map.takeSnapshot();
       if (png != null) {
-        final snap = (await (await ui.instantiateImageCodec(png)).getNextFrame()).image;
-        if (await _blank(snap)) throw StateError('foto do mapa vazia');
+        final full = (await (await ui.instantiateImageCodec(png)).getNextFrame()).image;
+        if (await _blank(full)) throw StateError('foto do mapa vazia');
+        // Corta a faixa do crédito do MapLibre embaixo (tampava o mapa); o
+        // crédito vai pequeno na imagem/GIF.
+        final cut = (full.height * 0.1).round();
+        final rec = ui.PictureRecorder();
+        Canvas(rec).drawImageRect(
+            full,
+            Rect.fromLTWH(0, 0, full.width.toDouble(), (full.height - cut).toDouble()),
+            Rect.fromLTWH(0, 0, full.width.toDouble(), (full.height - cut).toDouble()),
+            Paint());
+        final snap = await rec.endRecording().toImage(full.width, full.height - cut);
         final pts = <(double, double)>[];
         for (final p in sample) {
           final c = await map.getScreenCoordinate(p);
@@ -226,6 +240,10 @@ Future<Uint8List> buildShareImage(TripRecord t, MapShot? shot) async {
     tp.paint(c, Offset(x, y));
   }
 
+  if (shot != null) {
+      text('© OpenStreetMap', w - 230, mapH - 36, 20,
+          color: Colors.white70, weight: FontWeight.w500, maxW: 220);
+  }
   text(t.title, 60, mapH + 30, 52, weight: FontWeight.w800);
   text('${_date(t.startedAt)} · ${formatTime(t.startedAt)}–${formatTime(t.endedAt)}',
       60, mapH + 98, 32, color: const Color(0xFFFFCC80));
@@ -359,6 +377,12 @@ Future<Uint8List?> buildRouteGif(TripRecord t, UauMapController? map,
     c.drawParagraph(para, Offset(90, y));
   }
   text(t.title, mapH + 16, 22, Colors.white, bold: true);
+  final credit = (ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: TextAlign.right))
+        ..pushStyle(ui.TextStyle(color: Colors.white38, fontSize: 10))
+        ..addText('© OpenStreetMap'))
+      .build()
+    ..layout(const ui.ParagraphConstraints(width: 120));
+  c.drawParagraph(credit, Offset(w - 128, h - 16));
   text('${formatDistance(t.distanceM.round())} · ${formatDuration(t.movingS)} · ${_date(t.startedAt)}',
       mapH + 50, 16, Colors.white70);
   final bg = await rec.endRecording().toImage(w.round(), h.round());
@@ -368,7 +392,7 @@ Future<Uint8List?> buildRouteGif(TripRecord t, UauMapController? map,
   final plan = gifPlan(t.movingS);
   // O veículo escolhido pelo piloto (foto ou ícone, o mesmo do mapa e do
   // Android Auto) é quem percorre a rota no GIF.
-  const iconSize = 44;
+  const iconSize = 56;
   Uint8List? icon;
   try {
     final badge = await bikeBadgePng(await ProfileService.load());
