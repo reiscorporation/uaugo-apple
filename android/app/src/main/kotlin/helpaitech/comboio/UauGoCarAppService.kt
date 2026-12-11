@@ -130,6 +130,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     init {
         CarState.northUp = ctx.getSharedPreferences("car", android.content.Context.MODE_PRIVATE)
             .getBoolean("northUp", false)
+        CarState.vehicleSize = ctx.getSharedPreferences("car", android.content.Context.MODE_PRIVATE)
+            .getInt("vehicleSize", 1)
         carMap.onMode = { setMode3d(it) }
         carMap.onPanChanged = { invalidate() }
         // Pergunta do celular (ex.: "Continuar a rota?") na tela do carro.
@@ -1045,6 +1047,22 @@ class CarSettingsSection(ctx: CarContext, private val idx: Int) : Screen(ctx) {
                     carContext.getSharedPreferences("car", android.content.Context.MODE_PRIVATE)
                         .edit().putBoolean("northUp", v).apply()
                 }.setChecked(CarState.northUp).build()).build())
+            // 11/12: tamanho do veículo/foto no mapa (cada central mostra de
+            // um jeito): P, M ou G, tocar marca o escolhido.
+            val sizes = listOf(
+                tx("Vehicle size: S (small)", "Tamanho do veículo: P (pequeno)", "Tamaño del vehículo: P (pequeño)"),
+                tx("Vehicle size: M (medium)", "Tamanho do veículo: M (médio)", "Tamaño del vehículo: M (mediano)"),
+                tx("Vehicle size: L (large)", "Tamanho do veículo: G (grande)", "Tamaño del vehículo: G (grande)"))
+            for ((i, name) in sizes.withIndex()) {
+                list.addItem(Row.Builder()
+                    .setTitle((if (CarState.vehicleSize == i) "✓  " else "     ") + name)
+                    .setOnClickListener {
+                        CarState.vehicleSize = i
+                        carContext.getSharedPreferences("car", android.content.Context.MODE_PRIVATE)
+                            .edit().putInt("vehicleSize", i).apply()
+                        invalidate()
+                    }.build())
+            }
         } else {
             val sec = CarState.cfg.getOrNull(idx)
             title = sec?.title ?: ""

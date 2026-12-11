@@ -86,6 +86,15 @@ const val CAR_TILT = 60f
  *  noite: 72 ("ficou pequeno" no carro). */
 const val CAR_VEHICLE_PX = 72
 
+/** 11/12 (Ricardo: em algumas centrais o veículo/foto ficava grande e tampava
+ *  o mapa; em outras, bom). Tamanho escolhido em Configurações > Tela do carro:
+ *  P, M (o de antes) ou G. */
+fun carVehiclePx(): Int = when (CarState.vehicleSize) {
+    0 -> 48
+    2 -> 96
+    else -> CAR_VEHICLE_PX
+}
+
 class CarMapView(private val context: Context) {
     private var display: VirtualDisplay? = null
     private var presentation: Presentation? = null
@@ -666,7 +675,7 @@ class CarMapView(private val context: Context) {
         trimPassed(pts, shownPos ?: pos)
         // A imagem do veículo vem do celular (foto ou ícone configurado).
         val img = CarState.vehicleImage
-        val iconKey = "${CarState.vehicle}|${img?.contentHashCode() ?: 0}"
+        val iconKey = "${CarState.vehicle}|${img?.contentHashCode() ?: 0}|${carVehiclePx()}"
         if (meIcon != iconKey) {
             me?.remove()
             me = null
@@ -675,7 +684,13 @@ class CarMapView(private val context: Context) {
         me = me ?: addPin(myVehicle(img), shownPos ?: pos, 0.5f, 0.5f, 5f)?.also { it.isVisible = false; placePin(it) }
         if (meViewIcon != iconKey) {
             meViewIcon = iconKey
-            meView?.setImageBitmap(myVehicle(img))
+            meView?.let { iv ->
+                val px = carVehiclePx()
+                if (iv.layoutParams.width != px) {
+                    iv.layoutParams = iv.layoutParams.apply { width = px; height = px }
+                }
+                iv.setImageBitmap(myVehicle(img))
+            }
         }
         // Ícone em pé (o mapa gira com o piloto).
         // Mais longe na rodovia, mais perto na cidade.
@@ -998,12 +1013,15 @@ class CarMapView(private val context: Context) {
     /** A imagem mandada pelo celular; sem ela, o emoji do tipo do veículo. */
     private fun myVehicle(png: ByteArray?): Bitmap {
         val b = png?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
-            ?: return navArrowBitmap()
+            ?: return navArrowBitmap().let { a ->
+                val px = carVehiclePx()
+                if (px == a.width) a else Bitmap.createScaledBitmap(a, px, px, true)
+            }
         // 26/11 noite: a imagem do celular tem muita margem transparente (a
         // moto ocupava ~40% do quadrado e ficava minúscula). Recorta a parte
         // desenhada e encaixa no quadrado, sem distorcer.
         val t = trimTransparent(b)
-        val s = CAR_VEHICLE_PX
+        val s = carVehiclePx()
         val k = s.toFloat() / maxOf(t.width, t.height)
         val w = maxOf(1, (t.width * k).toInt()); val h = maxOf(1, (t.height * k).toInt())
         val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)

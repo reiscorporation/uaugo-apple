@@ -134,6 +134,8 @@ object CarState {
     @Volatile var dartReady = false
     /** Bússola do carro: norte sempre para cima (sem inclinar o mapa). */
     @Volatile var northUp = false
+    /** Tamanho do veículo no mapa do carro: 0 = P, 1 = M, 2 = G (11/12). */
+    @Volatile var vehicleSize = 1
 
     /** Contato de emergência (Configurações do celular), para o SOS do carro. */
     @Volatile var emergencyName: String? = null
