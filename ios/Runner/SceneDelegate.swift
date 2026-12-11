@@ -1734,7 +1734,10 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     bannerLabel.backgroundColor = UIColor(red: 1, green: 193 / 255, blue: 7 / 255, alpha: 1)
     bannerLabel.textColor = .black
     bannerLabel.layer.cornerRadius = 12
-    bannerLabel.font = .systemFont(ofSize: 17, weight: .bold)
+    // 11/12 (foto: placa pequena e cortada): letra maior, até 3 linhas.
+    bannerLabel.font = .systemFont(ofSize: 22, weight: .heavy)
+    bannerLabel.numberOfLines = 3
+    bannerLabel.lineBreakMode = .byWordWrapping
     hintLabel.backgroundColor = UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 0.92)
     hintLabel.textColor = .white
     toastLabel.backgroundColor = UIColor(red: 1, green: 122 / 255, blue: 26 / 255, alpha: 0.96)
@@ -1764,7 +1767,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       // lado dos botões do CarPlay, igual no 2D e no 3D.
       bannerLabel.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66),
       bannerTop,
-      bannerLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, multiplier: 0.45),
+      bannerLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, multiplier: 0.5),
       toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       toastLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
       toastLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, constant: -24),
@@ -2453,8 +2456,18 @@ final class Sim3DHandler: NSObject, WKScriptMessageHandler {
 }
 
 final class PaddedLabel: UILabel {
+  private static let pad = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+
   override func drawText(in rect: CGRect) {
-    super.drawText(in: rect.inset(by: UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)))
+    super.drawText(in: rect.inset(by: Self.pad))
+  }
+
+  // 11/12 (foto do Ricardo: "Posto policial à f..."): a quebra de linha era
+  // calculada sem descontar a margem interna, e o texto saía cortado.
+  override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines n: Int) -> CGRect {
+    let r = super.textRect(forBounds: bounds.inset(by: Self.pad), limitedToNumberOfLines: n)
+    return r.inset(by: UIEdgeInsets(top: -Self.pad.top, left: -Self.pad.left,
+                                    bottom: -Self.pad.bottom, right: -Self.pad.right))
   }
 
   override var intrinsicContentSize: CGSize {
@@ -2855,13 +2868,27 @@ final class VoiceBridgeIOS {
       if pending != nil || engine != nil { return }
       if on {
         duckOffWork?.cancel()
-        try? s.setCategory(.playback, mode: .voicePrompt,
-                           options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
-        try? s.setActive(true)
+        do {
+          try s.setCategory(.playback, mode: .voicePrompt,
+                            options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+          try s.setActive(true)
+        } catch {
+          NSLog("UauGo voz: ligar o áudio para falar: %@", "\(error)")
+        }
       } else {
         let w = DispatchWorkItem { [weak self] in
           guard let self = self, self.pending == nil, self.engine == nil else { return }
-          try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+          let s = AVAudioSession.sharedInstance()
+          // 11/12 (Ricardo, CarPlay com o celular travado e sem comunicador:
+          // o alerta não saiu, só depois de tocar na tela). Desligado entre
+          // uma frase e outra, o iPhone não deixa religar o áudio com o app
+          // em segundo plano. No CarPlay ou fora da tela o áudio fica ligado,
+          // só deixa de abaixar a música.
+          if CarBridgeIOS.shared.carPlay != nil || UIApplication.shared.applicationState != .active {
+            try? s.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers])
+            return
+          }
+          try? s.setActive(false, options: .notifyOthersOnDeactivation)
         }
         duckOffWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
