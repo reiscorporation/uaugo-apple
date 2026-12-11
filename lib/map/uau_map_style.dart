@@ -3,16 +3,16 @@
 //
 // O que faz: Monta o estilo (JSON do MapLibre) do mapa do UauGo sobre os
 //   vetores OpenStreetMap (esquema OpenMapTiles) servidos pela VPS em
-//   brasil.pmtiles. Dia claro e limpo; noite escura com brilho nas vias.
+//   arquivo .pmtiles. Dia claro e limpo; noite escura com brilho nas vias.
 // Quem usa: UauMap (lib/map/uau_map.dart).
-// Onde mexer: cores em [_day]/[_night]; o arquivo do mapa em [mapUrl].
+// Onde mexer: cores em [_day]/[_night]; o arquivo do mapa vem do servidor
+//   (MapSource, lib/map/map_source.dart).
 //   Protótipo com as mesmas cores: uaugo-v2-prototipo/mapa/index.html.
 // ============================================================================
 
 import 'dart:convert';
 
-/// Arquivo do mapa (vetores OSM do Brasil) na VPS do UauGo.
-const mapUrl = 'https://motor.200-141-16-177.sslip.io/mapa/brasil.pmtiles';
+import 'map_source.dart';
 
 /// Letras dos nomes de ruas e cidades (fonte livre do OpenFreeMap).
 const _glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
@@ -129,7 +129,7 @@ String uauMapStyle({required bool dark, bool buildings = true}) {
     'sources': {
       'omt': {
         'type': 'vector',
-        'url': 'pmtiles://$mapUrl',
+        'url': 'pmtiles://${MapSource.url}',
         'attribution': '© OpenMapTiles © OpenStreetMap',
       },
     },
