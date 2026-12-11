@@ -881,7 +881,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       self?.showSettings()
       done()
     }
-    var items = [sum, cancelStop, exit, north, settings]
+    // 11/12 (igual ao Android Auto): tamanho do veículo/foto no mapa, P/M/G.
+    let size = CPListItem(text: tx("🚗 Vehicle size", "🚗 Tamanho do veículo", "🚗 Tamaño del vehículo"),
+                          detailText: ["P", "M", "G"][mapVC.vehicleSize])
+    size.handler = { [weak self] _, done in
+      self?.showVehicleSize()
+      done()
+    }
+    var items = [sum, cancelStop, exit, north, size, settings]
     // 08/12: expedição: minimapa liga/desliga e os pilotos do grupo (no
     // CarPlay o toque no minimapa não chega ao app; os nomes ficam aqui).
     if b.groupOn {
@@ -958,6 +965,25 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       items.append(convoy)
     }
     let list = CPListTemplate(title: "UauGo", sections: [CPListSection(items: items)])
+    ic?.pushTemplate(list, animated: true, completion: nil)
+  }
+
+  /// 11/12: P, M ou G (cada central mostra de um jeito); tocar escolhe.
+  private func showVehicleSize() {
+    let names = [tx("S (small)", "P (pequeno)", "P (pequeño)"),
+                 tx("M (medium)", "M (médio)", "M (mediano)"),
+                 tx("L (large)", "G (grande)", "G (grande)")]
+    let items = names.enumerated().map { (i, n) -> CPListItem in
+      let it = CPListItem(text: (mapVC.vehicleSize == i ? "✓  " : "     ") + n, detailText: nil)
+      it.handler = { [weak self] _, done in
+        self?.mapVC.setVehicleSize(i)
+        self?.ic?.popToRootTemplate(animated: true, completion: nil)
+        done()
+      }
+      return it
+    }
+    let list = CPListTemplate(title: tx("Vehicle size", "Tamanho do veículo", "Tamaño del vehículo"),
+                              sections: [CPListSection(items: items)])
     ic?.pushTemplate(list, animated: true, completion: nil)
   }
 
@@ -2075,8 +2101,24 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
 
   /// Foto/ícone do veículo (moto, carro...) escolhido no app.
   func setVehicleImage(_ img: UIImage?) {
-    vehicleImg = img.map { Self.resized($0, side: 48) } // 07/12: 76 ficava grande na tela do carro
+    vehicleSrc = img
+    // 07/12: 76 ficava grande na tela do carro; 11/12: P 34, M 48, G 64.
+    vehicleImg = img.map { Self.resized($0, side: [34, 48, 64][vehicleSize]) }
     paintVehicle()
+  }
+
+  private var vehicleSrc: UIImage?
+  /// Tamanho do veículo no mapa: 0 = P, 1 = M (padrão), 2 = G.
+  private(set) var vehicleSize: Int = {
+    let v = UserDefaults.standard.object(forKey: "carVehicleSize") as? Int ?? 1
+    return min(2, max(0, v))
+  }()
+
+  func setVehicleSize(_ v: Int) {
+    vehicleSize = min(2, max(0, v))
+    UserDefaults.standard.set(vehicleSize, forKey: "carVehicleSize")
+    meView.image = nil // força refazer e reposicionar
+    setVehicleImage(vehicleSrc)
   }
 
   /// Com a imagem do veículo: em pé (o mapa gira com o piloto). Sem ela, a
