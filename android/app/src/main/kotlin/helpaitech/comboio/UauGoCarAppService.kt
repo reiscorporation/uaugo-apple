@@ -440,16 +440,17 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                 // 02/12 (Ricardo): bússola junto dos botões do Android Auto, no
                 // lugar do ✋ (arrastar segue pelo dedo e pinça). Só no mapa e
                 // fora da expedição (lá o 4º é o "sair").
-                if (touch && !in3d && !group) addAction(Action.Builder()
-                    .setIcon(icon(R.drawable.car_compass))
-                    .setOnClickListener { toggleNorthUp() }
-                    .build())
+                // 12/12 (Ricardo): bússola saiu da coluna (fica em Configurações >
+                // Tela do carro > Norte para cima); no mapa 2D, fora da
+                // expedição, o radar vai para a lista do Alerta e entram + e −
+                // (muitas centrais não aceitam bem o zoom de dois dedos).
+                val zoomCol = touch && !in3d && !group
                 // 08/12 (Play): sem conta, sem alerta e radar no carro.
                 if (CarState.account) addAction(Action.Builder()
                     .setIcon(icon(R.drawable.car_alert))
                     .setOnClickListener { openAlerts() }
                     .build())
-                if (CarState.account) addAction(Action.Builder()
+                if (CarState.account && !zoomCol) addAction(Action.Builder()
                     .setIcon(icon(R.drawable.car_radar))
                     .setOnClickListener {
                         val sink = CarState.actionSink
@@ -462,8 +463,12 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                         .setOnClickListener { carMap.recenter() }
                         .build())
                     else addAction(view3d)
-                    // Na expedição o 4º é o "sair"; fora dela, a bússola (acima).
+                    // Na expedição o 4º é o "sair"; fora dela, o zoom.
                     if (group) addAction(exit)
+                    if (zoomCol) {
+                        addAction(zoom(R.drawable.car_zoom_in, 1f))
+                        addAction(zoom(R.drawable.car_zoom_out, -1f))
+                    }
                 } else if (touch) {
                     addAction(view3d)
                     if (group) addAction(exit)
@@ -1365,7 +1370,10 @@ class AlertListScreen(ctx: CarContext) : Screen(ctx) {
         val en = CarState.en
         // Mesmo nome dos tipos do app (HazardType no Dart).
         // 23/11: a mesma ordem da tela de alertas do celular (alertSheetOrder).
+        // 12/12 (Ricardo): o botão de radar saiu da coluna (deu lugar ao
+        // zoom); o radar móvel vem primeiro aqui.
         val types = listOf(
+            Triple("radar", "📷", tx("Mobile speed camera", "Radar móvel", "Radar móvil")),
             Triple("police", "🚓", tx("Police", "Polícia", "Policía")),
             Triple("fixedRadar", "📸", tx("Fixed speed camera", "Radar fixo", "Radar fijo")),
             Triple("oil", "🛢️", tx("Oil / sand", "Óleo / areia", "Aceite / arena")),
@@ -1375,7 +1383,6 @@ class AlertListScreen(ctx: CarContext) : Screen(ctx) {
             Triple("danger", "⚠️", tx("Road hazard", "Risco na pista", "Peligro en la vía")),
             Triple("roadworks", "👷", tx("Roadworks", "Obras na pista", "Obras en la vía")),
             Triple("risk", "🚨", tx("Risk area", "Área de risco", "Zona de riesgo")),
-            Triple("radar", "📷", tx("Mobile speed camera", "Radar móvel", "Radar móvil")),
             Triple("accident", "💥", tx("Accident", "Acidente", "Accidente")),
             Triple("fog", "🌫️", tx("Fog", "Neblina", "Niebla")),
         )
