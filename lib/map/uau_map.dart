@@ -195,6 +195,12 @@ class _UauMapState extends State<UauMap> {
   final _images = <String>{};
   final _imgSize = <String, Size>{};
   final _markerById = <String, g.Marker>{};
+  final _lineById = <String, g.Polyline>{};
+
+  /// Marcador sendo arrastado (markerId → posição do dedo). O MapLibre só
+  /// avisa o arrasto; quem move o desenho é o próprio UauMap.
+  final _dragPos = <String, g.LatLng>{};
+  final _markFeature = <String, Map<String, Object?>>{};
 
   bool _busy = false, _again = false;
 
@@ -240,31 +246,46 @@ class _UauMapState extends State<UauMap> {
       await c.addGeoJsonSource('uau-lines', _empty);
       await c.addGeoJsonSource('uau-marks', _empty);
       const cap = 'round';
-      await c.addLineLayer(
-          'uau-lines',
-          'uau-lines',
-          const ml.LineLayerProperties(
-            lineColor: ['get', 'color'],
-            lineWidth: ['get', 'w'],
-            lineOpacity: ['get', 'op'],
-            lineCap: cap,
-            lineJoin: 'round',
-            lineSortKey: ['get', 'z'],
-          ),
-          filter: ['!=', ['get', 'dash'], true],
-          enableInteraction: false);
-      await c.addLineLayer(
-          'uau-lines',
-          'uau-lines-dash',
-          const ml.LineLayerProperties(
-            lineColor: ['get', 'color'],
-            lineWidth: ['get', 'w'],
-            lineOpacity: ['get', 'op'],
-            lineDasharray: [2, 1.2],
-            lineSortKey: ['get', 'z'],
-          ),
-          filter: ['==', ['get', 'dash'], true],
-          enableInteraction: false);
+      // Linhas com toque (rota alternativa, trecho de radar) ficam em camadas
+      // interativas; as outras não, para o toque no mapa continuar chegando
+      // à tela. As tocáveis sólidas ficam por baixo da rota principal.
+      for (final tap in [true, false]) {
+        await c.addLineLayer(
+            'uau-lines',
+            tap ? 'uau-lines-tap' : 'uau-lines',
+            const ml.LineLayerProperties(
+              lineColor: ['get', 'color'],
+              lineWidth: ['get', 'w'],
+              lineOpacity: ['get', 'op'],
+              lineCap: cap,
+              lineJoin: 'round',
+              lineSortKey: ['get', 'z'],
+            ),
+            filter: [
+              'all',
+              ['!=', ['get', 'dash'], true],
+              ['==', ['get', 'tap'], tap],
+            ],
+            enableInteraction: tap);
+      }
+      for (final tap in [false, true]) {
+        await c.addLineLayer(
+            'uau-lines',
+            tap ? 'uau-lines-dash-tap' : 'uau-lines-dash',
+            const ml.LineLayerProperties(
+              lineColor: ['get', 'color'],
+              lineWidth: ['get', 'w'],
+              lineOpacity: ['get', 'op'],
+              lineDasharray: [2, 1.2],
+              lineSortKey: ['get', 'z'],
+            ),
+            filter: [
+              'all',
+              ['==', ['get', 'dash'], true],
+              ['==', ['get', 'tap'], tap],
+            ],
+            enableInteraction: tap);
+      }
       for (final flat in [false, true]) {
         await c.addSymbolLayer(
             'uau-marks',
@@ -309,11 +330,16 @@ class _UauMapState extends State<UauMap> {
       do {
         _again = false;
         final lines = <Object>[];
+        _lineById.clear();
         for (final l in widget.polylines) {
           if (!l.visible || l.points.length < 2) continue;
+          final lid = 'l|${l.polylineId.value}';
+          _lineById[lid] = l;
           lines.add({
             'type': 'Feature',
+            'id': lid,
             'properties': {
+              'tap': l.onTap != null,
               'color': _hex(l.color),
               'op': l.color.a,
               'w': l.width.toDouble(),
@@ -328,16 +354,17 @@ class _UauMapState extends State<UauMap> {
         }
         final marks = <Object>[];
         _markerById.clear();
-        var i = 0;
+        _markFeature.clear();
         for (final m in widget.markers) {
           if (!m.visible) continue;
           final img = await _image(c, m.icon);
           if (img == null) continue;
           final size = _imgSize[img]!;
           final scale = _logical(m.icon, size) / size.width;
-          final id = 'm${i++}';
+          final id = 'm|${m.markerId.value}';
           _markerById[id] = m;
-          marks.add({
+          final pos = _dragPos[m.markerId.value] ?? m.position;
+          final f = <String, Object?>{
             'type': 'Feature',
             'id': id,
             'properties': {
@@ -350,12 +377,15 @@ class _UauMapState extends State<UauMap> {
               'op': m.alpha,
               'z': m.zIndex,
               'flat': m.flat,
+              'draggable': m.draggable,
             },
             'geometry': {
               'type': 'Point',
-              'coordinates': [m.position.longitude, m.position.latitude],
+              'coordinates': [pos.longitude, pos.latitude],
             },
-          });
+          };
+          _markFeature[id] = f;
+          marks.add(f);
         }
         if (!mounted || _c != c) return;
         await c.setGeoJsonSource(
@@ -471,12 +501,47 @@ class _UauMapState extends State<UauMap> {
 
   void _onFeatureTap(math.Point<double> pt, ml.LatLng ll, String id,
       String layerId, ml.Annotation? a) {
+    final l = _lineById[id];
+    if (l != null) {
+      l.onTap?.call();
+      return;
+    }
     final m = _markerById[id];
     if (m == null) return;
     if (m.onTap != null) {
       m.onTap!();
     } else {
       _showInfo(m);
+    }
+  }
+
+  /// Arrasto de um marcador `draggable` (bolinhas e paradas da prévia da
+  /// rota): move o desenho junto com o dedo e repassa à tela.
+  void _onFeatureDrag(math.Point<double> pt, ml.LatLng origin, ml.LatLng cur,
+      ml.LatLng delta, String id, ml.Annotation? a, ml.DragEventType type) {
+    final m = _markerById[id];
+    if (m == null || !m.draggable) return;
+    final q = g.LatLng(cur.latitude, cur.longitude);
+    final key = m.markerId.value;
+    if (type == ml.DragEventType.end) {
+      _dragPos.remove(key);
+    } else {
+      if (type == ml.DragEventType.start) m.onDragStart?.call(q);
+      _dragPos[key] = q;
+    }
+    final f = _markFeature[id];
+    final c = _c;
+    if (f != null && c != null) {
+      f['geometry'] = {
+        'type': 'Point',
+        'coordinates': [q.longitude, q.latitude],
+      };
+      c.setGeoJsonFeature('uau-marks', f).catchError((_) {});
+    }
+    if (type == ml.DragEventType.end) {
+      m.onDragEnd?.call(q);
+    } else {
+      m.onDrag?.call(q);
     }
   }
 
@@ -493,6 +558,7 @@ class _UauMapState extends State<UauMap> {
   @override
   void dispose() {
     _c?.onFeatureTapped.remove(_onFeatureTap);
+    _c?.onFeatureDrag.remove(_onFeatureDrag);
     super.dispose();
   }
 
@@ -517,6 +583,7 @@ class _UauMapState extends State<UauMap> {
       onMapCreated: (c) {
         _c = c;
         c.onFeatureTapped.add(_onFeatureTap);
+        c.onFeatureDrag.add(_onFeatureDrag);
         final u = UauMapController._(c, this);
         _ctrl = u;
         widget.onMapCreated?.call(u);
