@@ -2153,7 +2153,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       let l = MLNLineStyleLayer(identifier: "uau-rota", source: src)
       l.lineCap = NSExpression(forConstantValue: "round")
       l.lineJoin = NSExpression(forConstantValue: "round")
-      l.lineWidth = NSExpression(forConstantValue: 8)
+      // 12/12 (Ricardo): mais fina só no CarPlay (era 8).
+      l.lineWidth = NSExpression(forConstantValue: 5)
       style.addLayer(l)
     }
     if let l = style.layer(withIdentifier: "uau-rota") as? MLNLineStyleLayer {
