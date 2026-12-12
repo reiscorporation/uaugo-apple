@@ -42,6 +42,8 @@ final class CarBridgeIOS {
 
   private var channel: FlutterMethodChannel?
   weak var carPlay: CarPlaySceneDelegate?
+  /// 12/12: o UauGo no painel dividido do CarPlay (Dashboard).
+  weak var dashboard: CarDashboardSceneDelegate?
   /// Última posição mandada pelo celular (sem ela, o CarPlay usa o GPS dele).
   var lastUpdateAt = Date.distantPast
   /// 09/12: quando a posição mandada pelo celular mudou pela última vez. Com o
@@ -103,16 +105,19 @@ final class CarBridgeIOS {
           nativeDrives = false
         }
         carPlay?.apply(m)
+        dashboard?.apply(m)
       }
       result(nil)
     case "route":
       route = Self.coords(call.arguments)
       carPlay?.applyRoute(route)
+      dashboard?.mapVC.setRoute(route)
       result(nil)
     case "clear":
       route = []
       last = [:]
       carPlay?.applyRoute([])
+      dashboard?.mapVC.setRoute([])
       carPlay?.endNav()
       result(nil)
     case "clearNav":
@@ -142,12 +147,14 @@ final class CarBridgeIOS {
          let day = m["day"] as? String, let night = m["night"] as? String {
         CarPlayMapViewController.saveStyles(day: day, night: night)
         carPlay?.mapStyleChanged()
+        dashboard?.mapVC.reloadStyle()
       }
       result(nil)
     case "vehicleImage":
       if let d = call.arguments as? FlutterStandardTypedData, let img = UIImage(data: d.data) {
         vehicleImage = img
         carPlay?.vehicleImageChanged()
+        dashboard?.vehicleChanged()
       }
       result(nil)
     case "mode3d":
@@ -185,6 +192,7 @@ final class CarBridgeIOS {
               let lo = (m["lo"] as? NSNumber)?.doubleValue else { return nil }
         return (n, la, lo)
       }
+      dashboard?.refreshButtons()
       result(nil)
     case "expeditions":
       expeditions = (call.arguments as? [[String: Any]] ?? []).compactMap { m in
@@ -527,7 +535,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     endNav()
     gps.stopUpdatingLocation()
     CarBridgeIOS.shared.carPlay = nil
-    CarBridgeIOS.shared.setConnected(false)
+    // 12/12: o painel dividido pode continuar mostrando o UauGo.
+    CarBridgeIOS.shared.setConnected(CarBridgeIOS.shared.dashboard != nil)
     ic = nil
     carWindow = nil
   }
@@ -1593,6 +1602,119 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 }
 
 // MARK: - Mapa da tela do CarPlay
+
+// MARK: - Painel dividido do CarPlay (Dashboard, 12/12)
+
+/// 12/12 (Ricardo: "no CarPlay poder ficar com tela dividida"): o UauGo no
+/// painel do CarPlay (mapa ao lado da música e das sugestões). Mostra o
+/// mesmo mapa do carro (rota, veículo, velocidade e avisos) num quadro menor;
+/// sem navegar, dois atalhos para os primeiros locais salvos (casa, trabalho...).
+/// Durante a navegação o próprio CarPlay mostra a manobra no painel.
+final class CarDashboardSceneDelegate: UIResponder, CPTemplateApplicationDashboardSceneDelegate,
+  CLLocationManagerDelegate
+{
+  let mapVC = CarPlayMapViewController()
+  private var controller: CPDashboardController?
+  private let gps = CLLocationManager()
+  private var gpsBearing: Double = 0
+
+  func templateApplicationDashboardScene(
+    _ scene: CPTemplateApplicationDashboardScene,
+    didConnect dashboardController: CPDashboardController,
+    to window: UIWindow
+  ) {
+    // Celular travado: o CarPlay abre o app sozinho; garante o Flutter rodando.
+    _ = (UIApplication.shared.delegate as? AppDelegate)?.flutterEngine
+    controller = dashboardController
+    window.rootViewController = mapVC
+    let b = CarBridgeIOS.shared
+    b.dashboard = self
+    b.setConnected(true)
+    mapVC.loadViewIfNeeded()
+    mapVC.setRoute(b.route)
+    mapVC.setVehicleImage(b.vehicleImage)
+    if !b.last.isEmpty { apply(b.last) }
+    refreshButtons()
+    gps.delegate = self
+    gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+    gps.activityType = .automotiveNavigation
+    gps.allowsBackgroundLocationUpdates = true
+    gps.pausesLocationUpdatesAutomatically = false
+    gps.startUpdatingLocation()
+  }
+
+  func templateApplicationDashboardScene(
+    _ scene: CPTemplateApplicationDashboardScene,
+    didDisconnect dashboardController: CPDashboardController,
+    from window: UIWindow
+  ) {
+    gps.stopUpdatingLocation()
+    controller = nil
+    let b = CarBridgeIOS.shared
+    b.dashboard = nil
+    b.setConnected(b.carPlay != nil)
+  }
+
+  /// Mesmos dados que o mapa do CarPlay recebe do app.
+  func apply(_ m: [String: Any]) {
+    let lat = (m["lat"] as? NSNumber)?.doubleValue ?? 0
+    let lng = (m["lng"] as? NSNumber)?.doubleValue ?? 0
+    let bearing = (m["bearing"] as? NSNumber)?.doubleValue ?? 0
+    let speedKmh = (m["speedKmh"] as? NSNumber)?.intValue ?? 0
+    let toTurn = (m["meters"] as? NSNumber)?.doubleValue ?? 0
+    let turn = m["maneuver"] as? String ?? ""
+    mapVC.setDrive(speedKmh: speedKmh,
+                   nearTurn: !(m["text"] as? String ?? "").isEmpty && toTurn < 400 && !turn.isEmpty && turn != "straight")
+    if !CarBridgeIOS.shared.nativeDrives {
+      mapVC.setVehicle(CLLocationCoordinate2D(latitude: lat, longitude: lng), bearing: bearing)
+      mapVC.setSpeed(speedKmh, limit: (m["limitKmh"] as? NSNumber)?.intValue ?? 0)
+    }
+    mapVC.setBanner(m["banner"] as? String, alert: m["alert"] as? String)
+    mapVC.setOver(speed: m["speedOver"] as? Bool ?? false, radar: m["radarOver"] as? Bool ?? false)
+    mapVC.setAppDark(m["dark"] as? Bool ?? false)
+    mapVC.setHint(nil)
+  }
+
+  func vehicleChanged() { mapVC.setVehicleImage(CarBridgeIOS.shared.vehicleImage) }
+
+  /// Sem o app mandar posição (iPhone bloqueado, app parado), o GPS do
+  /// carro move o veículo do painel. Com a tela cheia do UauGo aberta, quem
+  /// manda o GPS ao app é ela.
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    guard let l = locations.last, l.horizontalAccuracy >= 0 else { return }
+    let b = CarBridgeIOS.shared
+    if b.carPlay == nil { b.sendGps(l) }
+    let silent = Date().timeIntervalSince(b.lastUpdateAt) > 3
+    let frozen = l.speed > 3 && Date().timeIntervalSince(b.lastMoveAt) > 5
+    guard silent || frozen else { return }
+    if silent { mapVC.setBanner(nil, alert: nil) }
+    let kmh = max(0, Int((l.speed * 3.6).rounded()))
+    if l.course >= 0 && l.speed > 1.5 { gpsBearing = l.course }
+    mapVC.setDrive(speedKmh: kmh, nearTurn: false)
+    mapVC.setVehicle(l.coordinate, bearing: gpsBearing)
+    mapVC.setSpeed(kmh, limit: 0)
+    mapVC.setHint(nil)
+  }
+
+  /// Atalhos do painel: os dois primeiros locais salvos (casa, trabalho...).
+  func refreshButtons() {
+    guard let controller = controller else { return }
+    let lang = CarBridgeIOS.shared.last["lang"] as? String
+    let sub = lang == "en" ? "Go with UauGo" : lang == "es" ? "Ir con UauGo" : "Ir com o UauGo"
+    controller.shortcutButtons = CarBridgeIOS.shared.destinations.prefix(2).map { d in
+      let low = d.name.lowercased()
+      let symbol = low.contains("casa") || low.contains("home") ? "house.fill"
+        : low.contains("trabalho") || low.contains("work") || low.contains("trabajo") ? "briefcase.fill"
+        : "mappin.circle.fill"
+      let img = UIImage(systemName: symbol) ?? UIImage()
+      return CPDashboardButton(titleVariants: [d.name], subtitleVariants: [sub], image: img) { _ in
+        let q = d.name.replacingOccurrences(of: "(", with: " ").replacingOccurrences(of: ")", with: " ")
+        let geo = "geo:\(d.lat),\(d.lng)?q=" + (q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
+        CarBridgeIOS.shared.action("navigate:\(geo)")
+      }
+    }
+  }
+}
 
 final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// 07/12: mapa próprio (MapLibre, o mesmo da VPS que o celular usa). O do
