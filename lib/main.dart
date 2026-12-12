@@ -248,10 +248,10 @@ class ComboioApp extends StatelessWidget {
               CarService.instance.onCarScreen.value;
           return Stack(children: [
           if (child != null) child,
-          // Só no Android Auto (regra da Play). No CarPlay o celular segue
-          // livre: é por ele que se escolhe o destino (24/11).
-          if (car && defaultTargetPlatform == TargetPlatform.android)
-            const Positioned.fill(child: _CarLock()),
+          // 12/12 (Ricardo): no CarPlay igual ao Android Auto — o celular
+          // mostra só as próximas conversões e os alertas à frente (antes,
+          // 24/11, o iPhone ficava livre para escolher o destino).
+          if (car) const Positioned.fill(child: _CarLock()),
         ]);
         },
       ),
@@ -339,7 +339,8 @@ class _AlertsAhead extends StatelessWidget {
       );
 }
 
-/// Tela do celular com o Android Auto conectado: só um aviso, sem botões.
+/// Tela do celular com o Android Auto ou o CarPlay conectado: só um aviso,
+/// as próximas conversões e os alertas à frente.
 class _CarLock extends StatelessWidget {
   const _CarLock();
 

@@ -92,6 +92,8 @@ final class CarBridgeIOS {
     switch call.method {
     case "connected":
       result(connected)
+    case "visible":
+      result(visible)
     case "update":
       if let m = call.arguments as? [String: Any] {
         last = m
@@ -300,6 +302,22 @@ final class CarBridgeIOS {
   func setConnected(_ on: Bool) {
     connected = on
     channel?.invokeMethod("connected", arguments: on)
+    pushVisible()
+  }
+
+  /// 12/12 (Ricardo: "no iPhone com o CarPlay deve ficar igual ao Android"):
+  /// o UauGo aparecendo na tela do carro (tela cheia ou painel dividido). O
+  /// celular passa a mostrar só as próximas conversões e os alertas à frente.
+  var carFg = false { didSet { pushVisible() } }
+  var dashFg = false { didSet { pushVisible() } }
+  var visible: Bool { connected && (carFg || dashFg) }
+  private var sentVisible: Bool?
+
+  func pushVisible() {
+    let v = visible
+    if v == sentVisible { return }
+    sentVisible = v
+    channel?.invokeMethod("visible", arguments: v)
   }
 
   func action(_ a: String) {
@@ -390,12 +408,18 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     interfaceController.setRootTemplate(mapTemplate, animated: false, completion: nil)
     let b = CarBridgeIOS.shared
     b.carPlay = self
+    b.carFg = true
     b.setConnected(true)
     applyRoute(b.route)
     mapVC.setVehicleImage(b.vehicleImage)
     mapVC.onMap = { [weak self] in self?.set3d(false) }
     if !b.last.isEmpty { apply(b.last) }
   }
+
+  // 12/12: o UauGo na frente ou atrás de outro app na tela do carro.
+  func sceneWillEnterForeground(_ scene: UIScene) { CarBridgeIOS.shared.carFg = true }
+  func sceneDidBecomeActive(_ scene: UIScene) { CarBridgeIOS.shared.carFg = true }
+  func sceneDidEnterBackground(_ scene: UIScene) { CarBridgeIOS.shared.carFg = false }
 
   // Qualquer tela por cima do mapa (pedágio, velocidade, busca, SOS, alerta,
   // "mais"): esconde o 3D enquanto ela estiver aberta.
@@ -535,6 +559,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     endNav()
     gps.stopUpdatingLocation()
     CarBridgeIOS.shared.carPlay = nil
+    CarBridgeIOS.shared.carFg = false
     // 12/12: o painel dividido pode continuar mostrando o UauGo.
     CarBridgeIOS.shared.setConnected(CarBridgeIOS.shared.dashboard != nil)
     ic = nil
@@ -1629,6 +1654,7 @@ final class CarDashboardSceneDelegate: UIResponder, CPTemplateApplicationDashboa
     window.rootViewController = mapVC
     let b = CarBridgeIOS.shared
     b.dashboard = self
+    b.dashFg = true
     b.setConnected(true)
     mapVC.loadViewIfNeeded()
     mapVC.setRoute(b.route)
@@ -1652,8 +1678,13 @@ final class CarDashboardSceneDelegate: UIResponder, CPTemplateApplicationDashboa
     controller = nil
     let b = CarBridgeIOS.shared
     b.dashboard = nil
+    b.dashFg = false
     b.setConnected(b.carPlay != nil)
   }
+
+  func sceneWillEnterForeground(_ scene: UIScene) { CarBridgeIOS.shared.dashFg = true }
+  func sceneDidBecomeActive(_ scene: UIScene) { CarBridgeIOS.shared.dashFg = true }
+  func sceneDidEnterBackground(_ scene: UIScene) { CarBridgeIOS.shared.dashFg = false }
 
   /// Mesmos dados que o mapa do CarPlay recebe do app.
   func apply(_ m: [String: Any]) {
