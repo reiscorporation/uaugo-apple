@@ -1780,6 +1780,9 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   private let speedLabel = UILabel()
   private let limitLabel = UILabel()
   private let bannerLabel = PaddedLabel()
+  /// 12/12 (Ricardo: a placa tampava a estrada à frente): coluna estreita
+  /// no alto à direita, colada aos botões (~28% da largura).
+  private var bannerWidth: NSLayoutConstraint!
   /// No 3D o minimapa redondo fica no alto à direita: o aviso desce abaixo dele.
   private var bannerTop: NSLayoutConstraint!
   private let hintLabel = PaddedLabel()
@@ -1915,7 +1918,9 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     bannerLabel.layer.cornerRadius = 12
     // 11/12 (foto: placa pequena e cortada): letra maior, até 3 linhas.
     bannerLabel.font = .systemFont(ofSize: 22, weight: .heavy)
-    bannerLabel.numberOfLines = 3
+    // 12/12 (Ricardo: "não pode ficar truncado em hipótese alguma"): sem
+    // limite de linhas; o tamanho da letra acompanha a frase (fitBanner).
+    bannerLabel.numberOfLines = 0
     bannerLabel.lineBreakMode = .byWordWrapping
     hintLabel.backgroundColor = UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 0.92)
     hintLabel.textColor = .white
@@ -1927,6 +1932,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
 
     let g = view.safeAreaLayoutGuide
     bannerTop = bannerLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10)
+    bannerWidth = bannerLabel.widthAnchor.constraint(equalToConstant: 200)
     NSLayoutConstraint.activate([
       // 03/12 (foto): embaixo à direita, ao lado dos botões do CarPlay (longe
       // do cartão da manobra).
@@ -1946,7 +1952,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       // lado dos botões do CarPlay, igual no 2D e no 3D.
       bannerLabel.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66),
       bannerTop,
-      bannerLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, multiplier: 0.5),
+      bannerWidth,
       toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
       toastLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10),
       toastLabel.widthAnchor.constraint(lessThanOrEqualTo: g.widthAnchor, constant: -24),
@@ -1976,6 +1982,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     applyPadding()
+    if abs(bannerWidth.constant - max(180, view.bounds.width * 0.28)) > 1 { fitBanner() }
     layout3d()
   }
 
@@ -2593,6 +2600,36 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let t = [alert, banner].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
     bannerLabel.text = t
     bannerLabel.isHidden = t.isEmpty
+    fitBanner()
+  }
+
+  /// Letra da placa pelo tamanho da frase: curta = grande, longa = menor,
+  /// para a placa não ficar alta demais. Nunca corta: se nem a menor letra
+  /// couber na altura, a placa cresce (sem reticências) e nenhuma palavra é
+  /// partida no meio.
+  private func fitBanner() {
+    guard isViewLoaded, let t = bannerLabel.text, !t.isEmpty else { return }
+    let w = max(180, view.bounds.width * 0.28)
+    bannerWidth.constant = w
+    let inner = w - 20 // margem interna da PaddedLabel
+    bannerLabel.preferredMaxLayoutWidth = inner
+    let s = view.safeAreaInsets
+    let maxH = max(90, (view.bounds.height - s.top - s.bottom) * 0.42) - 12
+    let words = t.split(whereSeparator: { $0 == " " || $0 == "\n" })
+    var chosen: CGFloat = 13
+    for size in stride(from: CGFloat(28), through: 13, by: -1) {
+      let f = UIFont.systemFont(ofSize: size, weight: .heavy)
+      let attrs: [NSAttributedString.Key: Any] = [.font: f]
+      // Uma palavra mais larga que a placa seria partida: letra menor.
+      if words.contains(where: { String($0).size(withAttributes: attrs).width > inner }) { continue }
+      let h = (t as NSString).boundingRect(
+        with: CGSize(width: inner, height: .greatestFiniteMagnitude),
+        options: [.usesLineFragmentOrigin, .usesFontLeading],
+        attributes: attrs, context: nil).height
+      if h <= maxH { chosen = size; break }
+    }
+    bannerLabel.font = .systemFont(ofSize: chosen, weight: .heavy)
+    bannerLabel.invalidateIntrinsicContentSize()
   }
 
   private var blink: Timer?

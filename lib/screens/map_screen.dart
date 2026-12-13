@@ -470,7 +470,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Semáforos perto do piloto (só com "Semáforos" ligado nas configurações).
   List<(double, double)> _signalMarkers = [];
   BitmapDescriptor? _signalIcon;
-  ({String emoji, String text, bool Function(Position) passed, VoidCallback? onTap})? _radarBanner;
+  ({String emoji, String text, bool Function(Position) passed, VoidCallback? onTap, (double, double)? at})? _radarBanner;
 
   // ---- Visualização do mapa
   // Comboio: vista de cima (só a minha moto ou o grupo todo).
@@ -1553,6 +1553,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             distanceMeters(q.latitude, q.longitude, r.lat, r.lng) >
                 range + 200,
         onTap: () => _editRadar(r, kmh),
+        at: (r.lat, r.lng),
       );
       return; // um aviso por vez
     }
@@ -1587,6 +1588,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // Some ao sair do trecho (ou se não chegar a entrar nele).
         passed: (q) =>
             nearestOnLine(q.latitude, q.longitude, s.points).meters > 1200,
+        at: inside ? null : (n.lat, n.lng),
       );
       return;
     }
@@ -1607,6 +1609,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     required bool Function(Position) passed,
     bool speak = true, // false = só na tela (com vibração e bipe)
     VoidCallback? onTap, // tocar/segurar a faixa: confirmar/corrigir
+    (double, double)? at, // onde está o objeto (distância na tela do carro)
   }) {
     HapticFeedback.heavyImpact();
     if (speak && _speak(kind)) {
@@ -1615,7 +1618,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       SystemSound.play(SystemSoundType.alert);
     }
     setState(
-        () => _radarBanner = (emoji: emoji, text: text, passed: passed, onTap: onTap));
+        () => _radarBanner = (emoji: emoji, text: text, passed: passed, onTap: onTap, at: at));
   }
 
   // ------------------------------------------------------------ lombadas,
@@ -1806,6 +1809,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             _passedPoint(q, poi.lat, poi.lng) ||
             (distanceMeters(q.latitude, q.longitude, poi.lat, poi.lng) > 150 &&
                 !_onMyWay(q, poi.lat, poi.lng, side: 200)),
+        at: (poi.lat, poi.lng),
       );
       return; // um aviso por vez
     }
@@ -1870,6 +1874,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             _passedPoint(q, pt.$1, pt.$2) ||
             (distanceMeters(q.latitude, q.longitude, pt.$1, pt.$2) > 150 &&
                 !_onMyWay(q, pt.$1, pt.$2, side: 200)),
+        at: (pt.$1, pt.$2),
       );
       return true; // um aviso por vez
     }
@@ -4923,6 +4928,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           speech: tr('Pedágio à frente. Velocidade {0} em {1} metros', [f.$1, f.$2]),
           passed: (q) => _passedPoint(q, pla, plo) ||
               distanceMeters(q.latitude, q.longitude, pla, plo) > 1500,
+          at: (pla, plo),
           onTap: () => _editSpeed(
               title: tr('Pedágio'),
               kind: 't',
@@ -5542,6 +5548,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// Retorna " · 2,3 km" (distância até você) ou "" se sem GPS.
+  /// Distância até o objeto da placa, para a tela do carro (" · 350 m").
+  String _carDist((double, double)? at) {
+    final me = _me;
+    if (at == null || me == null) return '';
+    final m = Geolocator.distanceBetween(me.latitude, me.longitude, at.$1, at.$2);
+    final txt = m < 1000
+        ? '${m.round()} m'
+        : '${(m / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
+    return ' · $txt';
+  }
+
   String _dist(double lat, double lng) {
     if (_me == null) return '';
     final m = Geolocator.distanceBetween(
@@ -8876,7 +8893,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // Faixa amarela (igual à do celular): radar/polícia/perigo à frente.
       banner: _radarBanner != null
           ? '${_radarBanner!.emoji} ${_radarBanner!.text}'
-              '${_bannerRadar != null ? ' · ${_bannerRadar!.m} m' : ''}'
+              // 12/12 (Ricardo): a placa do carro sempre com a distância.
+              '${_bannerRadar != null ? ' · ${_bannerRadar!.m} m' : _carDist(_radarBanner!.at)}'
           : (_shownHazard != null
               ? '${_shownHazard!.type.emoji} ${_shownHazard!.type.label} a '
                   '${_dist(_shownHazard!.lat, _shownHazard!.lng).replaceFirst(' · ', '')}'
