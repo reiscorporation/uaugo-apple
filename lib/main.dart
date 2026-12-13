@@ -35,6 +35,7 @@ import 'services/user_service.dart';
 import 'services/notification_service.dart';
 import 'services/shared_place_service.dart';
 import 'services/car_service.dart';
+import 'services/background_frames.dart';
 import 'services/expedition_service.dart';
 import 'services/analytics_service.dart';
 import 'l10n/i18n.dart';
@@ -107,6 +108,11 @@ const usarEmulador = bool.fromEnvironment('USE_EMULATOR');
 
 /// Inicia o app: Firebase, App Check, configurações, notificações.
 Future<void> main() async {
+  // 13/12: desenha sozinho com o iPhone bloqueado e o CarPlay conectado
+  // (destino escolhido no carro só virava rota ao desbloquear).
+  UauBinding.ensureInitialized();
+  CarService.instance.connected.addListener(() =>
+      UauBinding.instance.carConnected = CarService.instance.connected.value);
   WidgetsFlutterBinding.ensureInitialized();
   // Barras do sistema claras sobre o azul-marinho (relógio, bateria e
   // botões de navegação legíveis).
