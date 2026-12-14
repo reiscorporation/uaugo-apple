@@ -255,5 +255,6 @@ const en4 = <String, String>{
   '(combustível)': '(fuel)',
   'área': 'area',
   'áreas': 'areas',
+  'Gasta mais bateria e aquece o celular: o microfone fica ouvindo o tempo todo.': 'Uses more battery and warms the phone: the microphone listens all the time.',
   '{0} metros': '{0} meters',
 };

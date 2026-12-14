@@ -255,5 +255,6 @@ const es4 = <String, String>{
   '(combustível)': '(combustible)',
   'área': 'zona',
   'áreas': 'zonas',
+  'Gasta mais bateria e aquece o celular: o microfone fica ouvindo o tempo todo.': 'Gasta más batería y calienta el celular: el micrófono escucha todo el tiempo.',
   '{0} metros': '{0} metros',
 };

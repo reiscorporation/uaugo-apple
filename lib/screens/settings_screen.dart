@@ -1128,7 +1128,7 @@ class _VoiceCommandsTileState extends State<_VoiceCommandsTile> {
             secondary: const Icon(Icons.mic),
             title: Text(tr('Comandos de voz (mãos livres)')),
           subtitle: Text(
-              tr('Para quem está de luva: marque alertas e responda às perguntas falando, sem tocar na tela. O reconhecimento é feito no próprio celular: o áudio não sai do aparelho.')),
+              '${tr('Para quem está de luva: marque alertas e responda às perguntas falando, sem tocar na tela. O reconhecimento é feito no próprio celular: o áudio não sai do aparelho.')} ${tr('Gasta mais bateria e aquece o celular: o microfone fica ouvindo o tempo todo.')}'),
           value: on,
           onChanged: _busy ? null : _toggle,
         ),
