@@ -7,6 +7,14 @@ import MapLibre
 import UIKit
 import WebKit
 
+/// 14/12 (Ricardo: o UauGo fechou no CarPlay ao falar um alerta com o Spotify
+/// na frente). Sem "completion", se o CarPlay recusa mostrar/fechar uma tela
+/// (ex.: o UauGo não está na frente), o iOS lança exceção e fecha o app. Com
+/// ela, a recusa só vira um aviso no log.
+func cpDone(_ ok: Bool, _ err: Error?) {
+  if let e = err { NSLog("UauGo CarPlay: tela recusada: %@", "\(e)") }
+}
+
 class SceneDelegate: FlutterSceneDelegate {
   /// Tela do celular com o motor do Flutter que já roda desde a abertura do
   /// app (AppDelegate.flutterEngine), o mesmo que atende o CarPlay.
@@ -405,7 +413,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     attachHiddenFlutterIfNeeded()
     mapTemplate.mapDelegate = self
     setupButtons()
-    interfaceController.setRootTemplate(mapTemplate, animated: false, completion: nil)
+    interfaceController.setRootTemplate(mapTemplate, animated: false, completion: cpDone)
     let b = CarBridgeIOS.shared
     b.carPlay = self
     b.carFg = true
@@ -652,20 +660,20 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       let it = CPListItem(text: label, detailText: nil)
       it.handler = { [weak self] _, done in
         CarBridgeIOS.shared.action("group:\(code)")
-        self?.ic?.popTemplate(animated: true, completion: nil)
+        self?.ic?.popTemplate(animated: true, completion: cpDone)
         done()
       }
       return it
     }
     let riders = CPListItem(text: tx("👥 Group riders", "👥 Pilotos do grupo", "👥 Pilotos del grupo"), detailText: nil)
     riders.handler = { [weak self] _, done in
-      self?.ic?.popTemplate(animated: false, completion: nil)
+      self?.ic?.popTemplate(animated: false, completion: cpDone)
       CarBridgeIOS.shared.action("pilots")
       done()
     }
     let list = CPListTemplate(title: tx("Message the convoy", "Avisar o comboio", "Avisar al grupo"),
                               sections: [CPListSection(items: items), CPListSection(items: [riders])])
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   /// Botão redondo nas cores do UauGo (marinho #0F1B2D com desenho branco,
@@ -700,10 +708,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   func closeAsk() {
     if ic?.presentedTemplate is CPAlertTemplate {
-      ic?.dismissTemplate(animated: true, completion: nil)
+      ic?.dismissTemplate(animated: true, completion: cpDone)
     }
     if let l = askList, ic?.templates.contains(where: { $0 === l }) == true {
-      ic?.popToRootTemplate(animated: true, completion: nil)
+      ic?.popToRootTemplate(animated: true, completion: cpDone)
     }
     askList = nil
   }
@@ -717,11 +725,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let noL = m["noLabel"] as? String ?? tx("No", "Não", "No")
     let full = [title, text].filter { !$0.isEmpty }.joined(separator: "\n")
     let ok = CPAlertAction(title: yesL, style: .default) { [weak self] _ in
-      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      self?.ic?.dismissTemplate(animated: true, completion: cpDone)
       CarBridgeIOS.shared.action(yes)
     }
     let cancel = CPAlertAction(title: noL, style: .cancel) { [weak self] _ in
-      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      self?.ic?.dismissTemplate(animated: true, completion: cpDone)
       CarBridgeIOS.shared.action(no)
     }
     let a = CPAlertTemplate(titleVariants: [full, text.isEmpty ? title : text], actions: [ok, cancel])
@@ -733,27 +741,27 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     guard let ic = ic else { return }
     if ic.presentedTemplate != nil {
       ic.dismissTemplate(animated: false) { _, _ in
-        ic.presentTemplate(t, animated: true, completion: nil)
+        ic.presentTemplate(t, animated: true, completion: cpDone)
       }
     } else {
-      ic.presentTemplate(t, animated: true, completion: nil)
+      ic.presentTemplate(t, animated: true, completion: cpDone)
     }
   }
 
   private func pushAsk(_ l: CPListTemplate, root: Bool) {
     guard let ic = ic else { return }
-    if ic.presentedTemplate != nil { ic.dismissTemplate(animated: false, completion: nil) }
+    if ic.presentedTemplate != nil { ic.dismissTemplate(animated: false, completion: cpDone) }
     askList = l
     if root, ic.templates.count > 1 {
-      ic.popToRootTemplate(animated: false) { _, _ in ic.pushTemplate(l, animated: true, completion: nil) }
+      ic.popToRootTemplate(animated: false) { _, _ in ic.pushTemplate(l, animated: true, completion: cpDone) }
     } else {
-      ic.pushTemplate(l, animated: true, completion: nil)
+      ic.pushTemplate(l, animated: true, completion: cpDone)
     }
   }
 
   private func pick(_ action: String) {
     askList = nil
-    ic?.popToRootTemplate(animated: true, completion: nil)
+    ic?.popToRootTemplate(animated: true, completion: cpDone)
     CarBridgeIOS.shared.action(action)
   }
 
@@ -862,7 +870,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let title = m["title"] as? String ?? ""
     let list = CPListTemplate(title: title.isEmpty ? tx("Trip summary", "Resumo da viagem", "Resumen del viaje") : title,
                               sections: sections)
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   /// 08/12: minimapa da expedição ligado no celular.
@@ -881,7 +889,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let exit = CPListItem(text: tx("⛔ End navigation", "⛔ Encerrar navegação", "⛔ Terminar navegación"),
                           detailText: nil)
     exit.handler = { [weak self] _, done in
-      self?.ic?.popTemplate(animated: false, completion: nil)
+      self?.ic?.popTemplate(animated: false, completion: cpDone)
       self?.confirmExit()
       done()
     }
@@ -889,7 +897,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
                              ? tx("🧭 Map follows the car", "🧭 Mapa na direção do carro", "🧭 Mapa en la dirección del auto")
                              : tx("🧭 North up", "🧭 Norte para cima", "🧭 Norte arriba"), detailText: nil)
     north.handler = { [weak self] _, done in
-      self?.ic?.popTemplate(animated: true, completion: nil)
+      self?.ic?.popTemplate(animated: true, completion: cpDone)
       self?.toggleNorthUp()
       done()
     }
@@ -905,13 +913,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let cancelStop = CPListItem(text: tx("❌ Cancel a stop", "❌ Cancelar parada", "❌ Cancelar parada"),
                                 detailText: nil)
     cancelStop.handler = { [weak self] _, done in
-      self?.ic?.popTemplate(animated: false, completion: nil)
+      self?.ic?.popTemplate(animated: false, completion: cpDone)
       b.action("stops:cancel")
       done()
     }
     let settings = CPListItem(text: tx("⚙️ Settings", "⚙️ Configurações", "⚙️ Configuración"), detailText: nil)
     settings.handler = { [weak self] _, done in
-      self?.ic?.popTemplate(animated: false, completion: nil)
+      self?.ic?.popTemplate(animated: false, completion: cpDone)
       self?.showSettings()
       done()
     }
@@ -931,14 +939,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
                               : tx("🗺️ Show mini map", "🗺️ Mostrar o minimapa", "🗺️ Mostrar el minimapa"),
                             detailText: nil)
       mini.handler = { [weak self] _, done in
-        self?.ic?.popTemplate(animated: true, completion: nil)
+        self?.ic?.popTemplate(animated: true, completion: cpDone)
         b.action("minimap")
         done()
       }
       let riders = CPListItem(text: tx("👥 Group riders", "👥 Pilotos do grupo", "👥 Pilotos del grupo"),
                               detailText: nil)
       riders.handler = { [weak self] _, done in
-        self?.ic?.popTemplate(animated: false, completion: nil)
+        self?.ic?.popTemplate(animated: false, completion: cpDone)
         b.action("pilots")
         done()
       }
@@ -950,7 +958,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let road = CPListItem(text: tx("🚦 Fix road speed limit", "🚦 Corrigir velocidade da via",
                                    "🚦 Corregir velocidad de la vía"), detailText: nil)
     road.handler = { [weak self] _, done in
-      self?.ic?.popTemplate(animated: false, completion: nil)
+      self?.ic?.popTemplate(animated: false, completion: cpDone)
       b.action("roadspeed")
       done()
     }
@@ -959,7 +967,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       let fix = CPListItem(text: tx("📸 Fix this warning", "📸 Corrigir este aviso", "📸 Corregir este aviso"),
                            detailText: bn)
       fix.handler = { [weak self] _, done in
-        self?.ic?.popTemplate(animated: false, completion: nil)
+        self?.ic?.popTemplate(animated: false, completion: cpDone)
         b.action("bannertap")
         done()
       }
@@ -976,13 +984,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     if !shows3d {
       let zin = CPListItem(text: tx("➕ Zoom in", "➕ Aproximar o mapa", "➕ Acercar el mapa"), detailText: nil)
       zin.handler = { [weak self] _, done in
-        self?.ic?.popTemplate(animated: true, completion: nil)
+        self?.ic?.popTemplate(animated: true, completion: cpDone)
         self?.mapVC.zoom(by: 1)
         done()
       }
       let zout = CPListItem(text: tx("➖ Zoom out", "➖ Afastar o mapa", "➖ Alejar el mapa"), detailText: nil)
       zout.handler = { [weak self] _, done in
-        self?.ic?.popTemplate(animated: true, completion: nil)
+        self?.ic?.popTemplate(animated: true, completion: cpDone)
         self?.mapVC.zoom(by: -1)
         done()
       }
@@ -992,14 +1000,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       let convoy = CPListItem(text: tx("👥 Solo / convoy view", "👥 Ver solo / comboio", "👥 Ver solo / grupo"),
                               detailText: nil)
       convoy.handler = { [weak self] _, done in
-        self?.ic?.popTemplate(animated: true, completion: nil)
+        self?.ic?.popTemplate(animated: true, completion: cpDone)
         b.action("toggleview")
         done()
       }
       items.append(convoy)
     }
     let list = CPListTemplate(title: "UauGo", sections: [CPListSection(items: items)])
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   /// 11/12: P, M ou G (cada central mostra de um jeito); tocar escolhe.
@@ -1011,14 +1019,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       let it = CPListItem(text: (mapVC.vehicleSize == i ? "✓  " : "     ") + n, detailText: nil)
       it.handler = { [weak self] _, done in
         self?.mapVC.setVehicleSize(i)
-        self?.ic?.popToRootTemplate(animated: true, completion: nil)
+        self?.ic?.popToRootTemplate(animated: true, completion: cpDone)
         done()
       }
       return it
     }
     let list = CPListTemplate(title: tx("Vehicle size", "Tamanho do veículo", "Tamaño del vehículo"),
                               sections: [CPListSection(items: items)])
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   private func toggleNorthUp() {
@@ -1030,16 +1038,16 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   /// Encerrar a navegação: pergunta antes (toque sem querer encerrava).
   private func confirmExit() {
     let keep = CPAlertAction(title: tx("Keep going", "Continuar", "Continuar"), style: .cancel) {
-      [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: nil)
+      [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: cpDone)
     }
     let end = CPAlertAction(title: tx("End", "Encerrar", "Terminar"), style: .destructive) {
       [weak self] _ in
-      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      self?.ic?.dismissTemplate(animated: true, completion: cpDone)
       CarBridgeIOS.shared.action("stop")
     }
     let a = CPAlertTemplate(titleVariants: [tx("End navigation?", "Encerrar a navegação?",
                                                "¿Terminar la navegación?")], actions: [keep, end])
-    ic?.presentTemplate(a, animated: true, completion: nil)
+    ic?.presentTemplate(a, animated: true, completion: cpDone)
   }
 
   /// SOS como no Android Auto: no comboio, confirma e avisa o grupo; sozinho,
@@ -1047,16 +1055,16 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   private func showSos() {
     if CarBridgeIOS.shared.groupOn {
       let no = CPAlertAction(title: tx("Cancel", "Cancelar", "Cancelar"), style: .cancel) {
-        [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: nil)
+        [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: cpDone)
       }
       let yes = CPAlertAction(title: tx("Send SOS", "Enviar SOS", "Enviar SOS"), style: .destructive) {
         [weak self] _ in
-        self?.ic?.dismissTemplate(animated: true, completion: nil)
+        self?.ic?.dismissTemplate(animated: true, completion: cpDone)
         CarBridgeIOS.shared.action("sos")
       }
       let a = CPAlertTemplate(titleVariants: [tx("Send SOS to the group?", "Enviar SOS ao comboio?",
                                                  "¿Enviar SOS al grupo?")], actions: [no, yes])
-      ic?.presentTemplate(a, animated: true, completion: nil)
+      ic?.presentTemplate(a, animated: true, completion: cpDone)
       return
     }
     let live = CPListItem(text: tx("🆘 Send SOS (live location)", "🆘 Enviar SOS (localização ao vivo)",
@@ -1095,7 +1103,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       CPListSection(items: [call("192", "Ambulance", "SAMU"), call("193", "Fire dept.", "Bombeiros"),
                             call("190", "Police", "Polícia"), call("191", "Highway police", "PRF")]),
     ])
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   private var resultsList: CPListTemplate?
@@ -1154,7 +1162,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       it.handler = { [weak self] _, done in
         CarBridgeIOS.shared.action("hazard:voicecancel")
         CarBridgeIOS.shared.action("joinexp:\(e.code)")
-        self?.ic?.popToRootTemplate(animated: true, completion: nil)
+        self?.ic?.popToRootTemplate(animated: true, completion: cpDone)
         done()
       }
       return it
@@ -1165,7 +1173,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     }
     sections.append(CPListSection(items: items))
     let list = CPListTemplate(title: tx("Search", "Pesquisa", "Búsqueda"), sections: sections)
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   /// Local salvo: navegando, pergunta se é parada no caminho ou destino novo.
@@ -1180,20 +1188,20 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     guard session != nil else { go(); return }
     let stop = CPAlertAction(title: tx("Stop on the way", "Parada no caminho", "Parada en el camino"), style: .default) {
       [weak self] _ in
-      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      self?.ic?.dismissTemplate(animated: true, completion: cpDone)
       CarBridgeIOS.shared.action("stopat:\(lat),\(lng)|\(name)")
       self?.backToMap()
     }
     let newDest = CPAlertAction(title: tx("New destination", "Novo destino", "Nuevo destino"), style: .default) {
       [weak self] _ in
-      self?.ic?.dismissTemplate(animated: true, completion: nil)
+      self?.ic?.dismissTemplate(animated: true, completion: cpDone)
       go()
     }
     let cancel = CPAlertAction(title: tx("Cancel", "Cancelar", "Cancelar"), style: .cancel) {
-      [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: nil)
+      [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: cpDone)
     }
     ic?.presentTemplate(CPAlertTemplate(titleVariants: [name], actions: [stop, newDest, cancel]),
-                        animated: true, completion: nil)
+                        animated: true, completion: cpDone)
   }
 
   /// Busca de destino no teclado do CarPlay: o app (Dart) procura, igual à
@@ -1204,7 +1212,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let t = CPSearchTemplate()
     t.delegate = self
     destSearch = t
-    ic?.pushTemplate(t, animated: true, completion: nil)
+    ic?.pushTemplate(t, animated: true, completion: cpDone)
     // 07/12: com o carro andando o teclado trava; a busca já abre ouvindo
     // o destino (com os comandos de voz ligados), como a lupa.
     CarBridgeIOS.shared.action("destvoice:auto")
@@ -1309,7 +1317,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let wait = CPListItem(text: tx("Searching…", "Procurando…", "Buscando…"), detailText: nil)
     let list = CPListTemplate(title: title, sections: [CPListSection(items: [wait])])
     resultsList = list
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   /// Resultados da busca: tocar inclui como próxima parada.
@@ -1338,7 +1346,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   func backToMap() {
     resultsList = nil
     searchingDestination = false
-    ic?.popToRootTemplate(animated: true, completion: nil)
+    ic?.popToRootTemplate(animated: true, completion: cpDone)
   }
 
   /// Lista de alertas (mesmos nomes do app: hazard:police...).
@@ -1362,7 +1370,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       it.handler = { [weak self] _, done in
         CarBridgeIOS.shared.action("hazard:voicecancel")
         CarBridgeIOS.shared.action("hazard:\(name)")
-        self?.ic?.popTemplate(animated: true, completion: nil)
+        self?.ic?.popTemplate(animated: true, completion: cpDone)
         done()
       }
       return it
@@ -1380,7 +1388,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       sections.insert(CPListSection(items: [rm]), at: 0)
     }
     let list = CPListTemplate(title: tx("Alert", "Alerta", "Alerta"), sections: sections)
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   /// Meus alertas por perto (o mais perto primeiro): um toque remove.
@@ -1407,7 +1415,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     }
     let list = CPListTemplate(title: tx("Remove my alert", "Remover meu alerta", "Quitar mi alerta"),
                               sections: [CPListSection(items: items)])
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   /// 09/12 (Ricardo: faltava o botão de configurações no CarPlay): as mesmas
@@ -1431,7 +1439,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     if items.isEmpty {
       list.emptyViewTitleVariants = [tx("Open UauGo on the phone", "Abra o UauGo no celular", "Abre UauGo en el celular")]
     }
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   private func settingsItems(_ title: String) -> [(key: String, title: String, on: Bool, sub: String)] {
@@ -1469,7 +1477,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       return [CPListSection(items: rows)]
     }
     list.updateSections(build())
-    ic?.pushTemplate(list, animated: true, completion: nil)
+    ic?.pushTemplate(list, animated: true, completion: cpDone)
   }
 
   /// Aviso do celular (chuva à frente, trânsito, metade do caminho...): faixa
