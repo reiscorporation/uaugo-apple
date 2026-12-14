@@ -158,11 +158,7 @@ final class CarBridgeIOS {
       dashboard?.mapVC.setRoute(route)
       result(nil)
     case "clear":
-      route = []
-      last = [:]
-      carPlay?.applyRoute([])
-      dashboard?.mapVC.setRoute([])
-      carPlay?.endNav()
+      clearLocal()
       result(nil)
     case "clearNav":
       carPlay?.endNav()
@@ -360,6 +356,17 @@ final class CarBridgeIOS {
     if v == sentVisible { return }
     sentVisible = v
     channel?.invokeMethod("visible", arguments: v)
+  }
+
+  /// Apaga a rota e encerra a navegação nas telas do carro. 15/12 (Ricardo:
+  /// encerrada no CarPlay, a linha ficava até desbloquear o celular): o
+  /// "Encerrar" do carro chama isto na hora, sem esperar o celular.
+  func clearLocal() {
+    route = []
+    last = [:]
+    carPlay?.applyRoute([])
+    dashboard?.mapVC.setRoute([])
+    carPlay?.endNav()
   }
 
   func action(_ a: String) {
@@ -1109,6 +1116,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let end = CPAlertAction(title: tx("End", "Encerrar", "Terminar"), style: .destructive) {
       [weak self] _ in
       self?.ic?.dismissTemplate(animated: true, completion: cpDone)
+      // 15/12: a tela do carro limpa na hora; o celular encerra a viagem.
+      // No comboio a rota do grupo continua na tela (só a navegação para).
+      if CarBridgeIOS.shared.groupOn { self?.endNav() } else { CarBridgeIOS.shared.clearLocal() }
       CarBridgeIOS.shared.action("stop")
     }
     let a = CPAlertTemplate(titleVariants: [tx("End navigation?", "Encerrar a navegação?",

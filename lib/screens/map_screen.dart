@@ -9441,9 +9441,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           ActiveTrip.clear();
           MinimizedTrip.trip.value = null;
         }
-        await _voice.stop();
+        // 15/12 (Ricardo: com o iPhone bloqueado a rota ficava no CarPlay
+        // depois de encerrar): o carro é limpo ANTES de esperar a voz parar
+        // (com o celular bloqueado essa espera podia não terminar).
         CarService.instance.clearNavigation();
+        if (!_isExpedition) CarService.instance.clear();
         CarService.instance.toast(tr('Navegação encerrada'));
+        try {
+          await _voice.stop().timeout(const Duration(seconds: 2));
+        } catch (_) {}
         if (!mounted) return;
         if (_isExpedition) {
           setState(() {

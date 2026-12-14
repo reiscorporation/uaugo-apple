@@ -761,6 +761,8 @@ class CarService {
       ActiveTrip.clear();
       MinimizedTrip.trip.value = null;
       clearNavigation();
+      // 15/12: sem o mapa aberto a linha da rota também sai do carro.
+      clear();
       toast(tr('Navegação encerrada'));
       return;
     }
