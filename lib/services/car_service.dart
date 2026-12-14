@@ -622,7 +622,7 @@ class CarService {
   /// mostra as opções no carro; o toque traça a rota (como a busca digitada).
   Future<void> _findByVoiceNoMap() async {
     final v = VoiceCommandService.instance;
-    if (!VoiceCommandService.canListen || _voiceBusy || !v.enabled.value ||
+    if (!VoiceCommandService.canListen || _voiceBusy || !v.carTapListens ||
         AuthService.isAnonymous) {
       return;
     }
@@ -665,7 +665,7 @@ class CarService {
   /// carro procura (como com o mapa aberto).
   Future<void> _destByVoiceNoMap() async {
     final v = VoiceCommandService.instance;
-    if (!VoiceCommandService.canListen || !v.enabled.value) return;
+    if (!VoiceCommandService.canListen || !v.carTapListens) return;
     // A lupa pode estar terminando de ouvir: espera ela soltar o microfone.
     for (var i = 0; i < 15 && _voiceBusy; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 200));

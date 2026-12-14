@@ -69,6 +69,11 @@ class VoiceCommandService {
   /// Ouvir uma frase (alerta falado, destino): Android e iPhone (24/11).
   static bool get canListen => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
+  /// 14/12 (Ricardo: no iPhone/CarPlay a voz é só pelo toque na lupa, na
+  /// busca e no alerta). O toque na tela do carro já ouve: no iPhone sempre
+  /// (lá não há "UauGo, ..." contínuo); no Android com os comandos ligados.
+  bool get carTapListens => (!kIsWeb && Platform.isIOS) || enabled.value;
+
   /// Ligado pelo piloto (fica salvo no celular).
   final enabled = ValueNotifier<bool>(false);
 

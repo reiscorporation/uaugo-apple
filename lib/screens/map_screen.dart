@@ -9242,12 +9242,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // procurar (posto, farmácia...) e responde falando, como "UauGo,
       // procurar posto". Na simulação / sem conta: só a lista.
       case 'findvoice:auto':
-        if (_sim == null && !AuthService.isAnonymous && _voiceCmd.enabled.value) {
+        if (_sim == null && !AuthService.isAnonymous && _voiceCmd.carTapListens) {
           await _findByVoiceFromCar();
         }
       // Busca de destino do carro (07/12): já ouve para onde ir.
       case 'destvoice:auto':
-        if (_voiceCmd.enabled.value) await _destByVoiceFromCar();
+        if (_voiceCmd.carTapListens) await _destByVoiceFromCar();
       // Lista de alertas do carro fechada ou alerta tocado: para de ouvir.
       case 'hazard:voicecancel':
         if (_carVoiceBusy) {
