@@ -32,12 +32,46 @@ class SceneDelegate: FlutterSceneDelegate {
         vc.removeFromParent()
       }
       vc.view.window?.rootViewController = nil
+      vc.view.isUserInteractionEnabled = true
       let w = UIWindow(windowScene: ws)
       w.rootViewController = vc
       window = w
       w.makeKeyAndVisible()
+      // 15/12 (Ricardo: na 1.2.82 o CarPlay seguia sem rota com o iPhone
+      // bloqueado): bloqueado, a tela do celular para de desenhar e o
+      // Flutter fica sem quadros (a prévia e o mapa não abrem, a rota não
+      // chega ao carro). Com o CarPlay ligado, a tela do Flutter vai para
+      // trás do mapa do carro, que continua desenhando; volta ao desbloquear.
+      let nc = NotificationCenter.default
+      nc.addObserver(forName: UIScene.didEnterBackgroundNotification, object: scene, queue: .main) { _ in
+        // Depois da foto da tela que o iOS tira ao sair (troca de apps).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+          guard ws.activationState == .background else { return }
+          CarBridgeIOS.shared.carPlay?.adoptFlutter()
+        }
+      }
+      nc.addObserver(forName: UIScene.willEnterForegroundNotification, object: scene, queue: .main) {
+        [weak self] _ in self?.takeFlutterBack()
+      }
     }
     super.scene(scene, willConnectTo: session, options: connectionOptions)
+  }
+
+  /// A tela do Flutter de volta ao celular (estava atrás do mapa do carro).
+  func takeFlutterBack() {
+    guard let w = window, let app = UIApplication.shared.delegate as? AppDelegate else { return }
+    let engine = app.flutterEngine
+    let vc = (engine.viewController as? FlutterViewController)
+      ?? FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    if w.rootViewController === vc { return }
+    if vc.parent != nil {
+      vc.willMove(toParent: nil)
+      vc.view.removeFromSuperview()
+      vc.removeFromParent()
+    }
+    vc.view.isUserInteractionEnabled = true
+    w.rootViewController = vc
+    w.makeKeyAndVisible()
   }
 }
 
@@ -368,6 +402,24 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   private var maneuver: CPManeuver?
   private var maneuverKey = ""
 
+  /// 15/12: celular bloqueado (ou outro app na frente dele) com o CarPlay
+  /// ligado: a tela do Flutter passa para trás do mapa do carro, que segue
+  /// desenhando, e o app continua montando as telas (rota nova pedida no
+  /// carro, prévia, mapa). Volta ao celular ao abrir o app (SceneDelegate).
+  func adoptFlutter() {
+    guard ic != nil, let app = UIApplication.shared.delegate as? AppDelegate,
+          let vc = app.flutterEngine.viewController as? FlutterViewController,
+          vc.parent == nil else { return }
+    let phone = vc.view.window
+    if phone?.rootViewController === vc { phone?.rootViewController = nil }
+    vc.view.removeFromSuperview()
+    mapVC.addChild(vc)
+    vc.view.frame = CGRect(origin: .zero, size: UIScreen.main.bounds.size)
+    vc.view.isUserInteractionEnabled = false
+    mapVC.view.insertSubview(vc.view, at: 0)
+    vc.didMove(toParent: mapVC)
+  }
+
   /// 09/12 (Ricardo: "o ícone do UauGo não inicia no CarPlay; o do Waze
   /// sim, sem abrir no celular"). Aberto só pelo carro, o iPhone não cria a
   /// tela do celular; sem ela o Flutter não monta nenhuma tela (nem a
@@ -378,7 +430,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   private func attachHiddenFlutterIfNeeded() {
     guard let app = UIApplication.shared.delegate as? AppDelegate else { return }
     let engine = app.flutterEngine
-    if let vc = engine.viewController, vc.view.window != nil { return }
+    if let vc = engine.viewController, let w = vc.view.window {
+      // 15/12: o celular já estava bloqueado quando o carro conectou.
+      if w.windowScene?.activationState == .background { adoptFlutter() }
+      return
+    }
     let vc = (engine.viewController as? FlutterViewController)
       ?? FlutterViewController(engine: engine, nibName: nil, bundle: nil)
     if vc.parent != nil { return }
@@ -572,6 +628,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     CarBridgeIOS.shared.setConnected(CarBridgeIOS.shared.dashboard != nil)
     ic = nil
     carWindow = nil
+    // 15/12: a tela do Flutter estava atrás do mapa do carro (celular
+    // bloqueado): volta para a tela do celular antes do mapa do carro sumir.
+    for case let ws as UIWindowScene in UIApplication.shared.connectedScenes {
+      (ws.delegate as? SceneDelegate)?.takeFlutterBack()
+    }
   }
 
   private func tx(_ en: String, _ pt: String, _ es: String) -> String {

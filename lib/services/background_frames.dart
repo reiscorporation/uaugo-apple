@@ -6,8 +6,8 @@
 //   árvore de widgets anda: fechar o mapa, a tela inicial receber o destino,
 //   abrir a prévia e o mapa de novo. O destino escolhido no carro só virava
 //   rota quando o celular era desbloqueado. Aqui o próprio app desenha os
-//   quadros (até 10 por segundo, só quando alguém pediu um) enquanto o
-//   celular está fora da frente com o carro conectado.
+//   quadros (até 4 por segundo, só quando alguém pediu um e o sistema não
+//   desenhou) enquanto o carro está conectado.
 // Quem usa: main.dart (cria a ligação antes de tudo e avisa do carro).
 // ============================================================================
 
@@ -31,6 +31,11 @@ class UauBinding extends WidgetsFlutterBinding {
   /// Alguém pediu um quadro desde o último desenhado.
   bool _frameWanted = false;
 
+  /// Desde quando o quadro pedido espera (o sistema desenha em ~16 ms; se
+  /// passar de [_stall], o sistema parou de desenhar).
+  final Stopwatch _wantedFor = Stopwatch();
+  static const _stall = Duration(milliseconds: 300);
+
   /// Quadro desenhado por este arquivo (não pelo sistema).
   bool _manual = false;
 
@@ -50,19 +55,29 @@ class UauBinding extends WidgetsFlutterBinding {
 
   @override
   void scheduleFrame() {
-    _frameWanted = true;
+    _want();
     super.scheduleFrame();
   }
 
   @override
   void scheduleForcedFrame() {
-    _frameWanted = true;
+    _want();
     super.scheduleForcedFrame();
+  }
+
+  void _want() {
+    if (!_frameWanted) {
+      _wantedFor
+        ..reset()
+        ..start();
+    }
+    _frameWanted = true;
   }
 
   @override
   void handleBeginFrame(Duration? rawTimeStamp) {
     _frameWanted = false;
+    _wantedFor.stop();
     if (!_manual) _sinceSystemFrame.reset();
     super.handleBeginFrame(rawTimeStamp);
   }
@@ -75,17 +90,21 @@ class UauBinding extends WidgetsFlutterBinding {
 
   void _update() {
     // Só no iPhone: o Android Auto não teve esse problema relatado.
-    final on = Platform.isIOS &&
-        _car &&
-        lifecycleState != null &&
-        lifecycleState != AppLifecycleState.resumed;
+    // 15/12 (Ricardo: na 1.2.82 o CarPlay continuava sem rota com o iPhone
+    // bloqueado): com a tela do carro ativa, o iOS trata o app como "na
+    // frente" e o aviso de "saiu da tela" pode nunca chegar. Não depende
+    // mais dele: com o carro conectado, o relógio fica ligado e só desenha
+    // quando um quadro pedido espera mais de 300 ms (o sistema parou).
+    final on = Platform.isIOS && _car;
     if (on == (_pump != null)) return;
     if (on) {
       _base = currentSystemFrameTimeStamp;
       _clock
         ..reset()
         ..start();
-      _pump = Timer.periodic(const Duration(milliseconds: 100), (_) => _tick());
+      // 4 quadros por segundo: basta para as telas andarem (abrir a prévia,
+      // o mapa) sem pesar no CarPlay, que usa a mesma linha de execução.
+      _pump = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
     } else {
       _pump?.cancel();
       _pump = null;
@@ -99,6 +118,8 @@ class UauBinding extends WidgetsFlutterBinding {
     if (!_frameWanted || schedulerPhase != SchedulerPhase.idle) return;
     // O sistema ainda está desenhando (tela acesa): deixa com ele.
     if (_sinceSystemFrame.elapsedMilliseconds < 400) return;
+    // Pedido há pouco: o quadro do sistema ainda pode chegar.
+    if (_wantedFor.elapsed < _stall) return;
     _manual = true;
     try {
       handleBeginFrame(_base + _clock.elapsed);
