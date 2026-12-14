@@ -131,6 +131,10 @@ final class CarBridgeIOS {
   }
 
   private func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
+    // 15/12 (foto do Ricardo: rota traçada e "Iniciando o UauGo…" na tela
+    // do CarPlay, mesmo desbloqueando): o aviso só saía com a posição do
+    // app. Qualquer mensagem do app já prova que ele está rodando.
+    if call.method != "connected" && call.method != "visible" { carPlay?.appAlive() }
     switch call.method {
     case "connected":
       result(connected)
@@ -1572,6 +1576,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   func applyRoute(_ pts: [CLLocationCoordinate2D]) {
     mapVC.setRoute(pts)
   }
+
+  /// O app respondeu: some o "Iniciando o UauGo…".
+  func appAlive() { mapVC.setHint(nil) }
 
   /// Estado vindo do celular (no máximo 1 vez por segundo).
   func apply(_ m: [String: Any]) {

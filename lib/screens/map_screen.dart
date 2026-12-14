@@ -1103,6 +1103,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         !_gpsGate.accept(p.accuracy, DateTime.now(),
             navigating: _navigating || _isExpedition)) {
       if (_speedMs != 0) setState(() => _speedMs = 0);
+      // 15/12 (foto do Ricardo: CarPlay com a rota e sem o cartão da
+      // manobra, parado dentro de casa): GPS ruim parado descartava todas as
+      // leituras e o carro nunca recebia o estado da navegação. Manda a
+      // última posição boa (no máximo 1 vez por segundo).
+      _sendToCar(_me!);
       return;
     }
     if (_sim == null) _checkIdleInBackground(p);
@@ -3565,6 +3570,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         : _stops.map((s) => LatLng(s.lat, s.lng)).toList());
     _routeRecs = [for (final q in _route) (q.latitude, q.longitude)];
     CarService.instance.route(_routeRecs);
+    // 15/12: a manobra vai junto com a rota, sem esperar o próximo GPS.
+    final me = _me;
+    if (me != null) {
+      CarService.instance.updateNow();
+      _sendToCar(me);
+    }
     // Rota normal: custo estimado (na expedição, calculado acima).
     final t = _trip;
     if (!_isExpedition && t != null && _routeRecs.length >= 2) {
