@@ -661,6 +661,32 @@ class CarService {
     }
   }
 
+  /// Busca de destino do carro sem o mapa aberto: ouve o lugar e a busca do
+  /// carro procura (como com o mapa aberto).
+  Future<void> _destByVoiceNoMap() async {
+    final v = VoiceCommandService.instance;
+    if (!VoiceCommandService.canListen || !v.enabled.value) return;
+    // A lupa pode estar terminando de ouvir: espera ela soltar o microfone.
+    for (var i = 0; i < 15 && _voiceBusy; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    if (_voiceBusy) return;
+    _voiceBusy = true;
+    _voiceCancelled = false;
+    try {
+      toast(tr('Ouvindo… para onde?'));
+      final said = await v.listenFree(tr('Para onde? Fale o destino'));
+      if (_voiceCancelled) return;
+      if (said == null || said.trim().isEmpty) {
+        toast(tr('Não ouvi. Digite o destino.'));
+        return;
+      }
+      voiceSearch(said.trim());
+    } finally {
+      _voiceBusy = false;
+    }
+  }
+
   /// Lista de alertas do carro sem o mapa aberto: ouve e marca o alerta na
   /// posição atual (como o toque num alerta da lista).
   Future<void> _alertByVoiceNoMap() async {
@@ -724,6 +750,9 @@ class CarService {
     // ouvem, como com o mapa (antes não abriam o microfone/comunicador).
     if (a == 'findvoice:auto') return _findByVoiceNoMap();
     if (a == 'hazard:voice:auto' || a == 'hazard:voice') return _alertByVoiceNoMap();
+    // 14/12 (Ricardo: a busca de endereço por voz no CarPlay não fazia nada
+    // sem rota): sem o mapa aberto o destino falado também é ouvido.
+    if (a == 'destvoice:auto') return _destByVoiceNoMap();
     if (a == 'hazard:voicecancel') {
       if (_voiceBusy) {
         _voiceCancelled = true;
