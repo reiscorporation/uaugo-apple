@@ -627,7 +627,6 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     more.image = Self.badge("ellipsis")
     // 03/12 (foto): com 4 botões a coluna subia até o painel do próprio
     // CarPlay e ficava por baixo dele; o zoom foi para o menu "mais".
-    _ = (zoomIn, zoomOut)
     // 08/12 (Ricardo): arrastar com o dedo não chega ao app nesta tela;
     // "Mover o mapa" direto no mapa (antes só no menu "…").
     let move = CPMapButton { [weak self] _ in self?.startPanning() }
@@ -636,11 +635,17 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // o mapa" com setas fica só no menu "…" para telas que não mandam o toque.
     _ = move
     var buttons = [view3d, more]
+    // 14/12 (Ricardo): o zoom + e − na tela, como no Android Auto (no 3D a
+    // câmera é a do 3D e o zoom não vale; fica como antes).
+    if !in3d { buttons = [zoomIn, zoomOut, view3d, more] }
     // 09/12 (Ricardo: "não tinha o X para fechar o minimapa"): o toque no
     // minimapa não chega ao app no CarPlay; o ✕ fica na coluna do mapa.
+    // O CarPlay aceita no máximo 4: com o minimapa aberto o ✕ entra no lugar
+    // do botão 3D (que volta ao fechar o minimapa).
     if mapVC.miniShown {
       let close = CPMapButton { _ in CarBridgeIOS.shared.action("minimap") }
       close.image = Self.badge("xmark")
+      if buttons.count >= 4, let i = buttons.firstIndex(where: { $0 === view3d }) { buttons.remove(at: i) }
       buttons.insert(close, at: 0)
     }
     mapTemplate.mapButtons = buttons
