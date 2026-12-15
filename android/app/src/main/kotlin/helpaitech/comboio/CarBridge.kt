@@ -469,7 +469,12 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     val m = call.arguments as? Map<*, *>
                     CarState.memberIcons = m.orEmpty().mapNotNull { (k, v) ->
                         val b = v as? ByteArray ?: return@mapNotNull null
-                        val bmp = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size) ?: return@mapNotNull null
+                        val raw = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size) ?: return@mapNotNull null
+                        // 15/12: acompanha o tamanho P/M/G do nosso veículo
+                        // (no P não encolhe demais, senão o nome some).
+                        val k2 = (carVehiclePx() / CAR_VEHICLE_PX.toFloat()).coerceIn(0.8f, 1.3f)
+                        val bmp = if (k2 == 1f) raw else android.graphics.Bitmap.createScaledBitmap(
+                            raw, (raw.width * k2).toInt(), (raw.height * k2).toInt(), true)
                         (k as? String ?: return@mapNotNull null) to bmp
                     }.toMap()
                     CarState.changed()

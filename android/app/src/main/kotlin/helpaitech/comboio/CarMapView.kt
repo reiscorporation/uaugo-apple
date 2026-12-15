@@ -198,7 +198,7 @@ class CarMapView(private val context: Context) {
                 memberMarkers[i].setIcon(icon)
                 placePin(memberMarkers[i])
             } else {
-                addPin(icon, LatLng(m.lat, m.lng), 0.5f, if (real != null) 0.463f else 0.85f, 4.5f)
+                addPin(icon, LatLng(m.lat, m.lng), 0.5f, if (real != null) 0.37f else 0.85f, 4.5f)
                     ?.let { memberMarkers.add(it) }
             }
         }
