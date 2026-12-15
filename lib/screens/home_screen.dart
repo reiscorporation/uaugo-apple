@@ -159,6 +159,18 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (CarService.instance.joinRequest.value != code) return;
     CarService.instance.joinRequest.value = null;
+    // 15/12 (foto do Ricardo no CarPlay, rota traçada): ainda havia algo
+    // aberto no celular por cima (prévia, busca, aviso ou o mapa da rota) e
+    // o pedido era recusado. Pedido do carro é explícito: fecha o que estiver
+    // por cima da tela inicial e entra.
+    final home = ModalRoute.of(context);
+    if (!_busy && home != null && !home.isCurrent) {
+      Navigator.of(context).popUntil((r) => r == home);
+      for (var i = 0; i < 16 && !home.isCurrent; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        if (!mounted) return;
+      }
+    }
     if (_busy || !(ModalRoute.of(context)?.isCurrent ?? true)) {
       CarService.instance.toast(tr('Termine o que está aberto no celular e tente de novo'));
       return;
