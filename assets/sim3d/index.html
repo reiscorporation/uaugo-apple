@@ -1641,8 +1641,11 @@ function exitMarker(m) {
   const gore = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.75), new THREE.MeshBasicMaterial({ map: tex('gore' + m.side, () => goreTex(m.side)), side: THREE.DoubleSide }));
   gore.position.copy(toV(gx, 1.1, gy)); gore.rotation.y = yawOf(before); g.add(gore);
   const gp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), MAT.pole); gp.position.copy(toV(gx, 0.4, gy)); g.add(gp);
-  // placa grande piscando na divisão (no lugar do letreiro no céu)
-  exitBoard(g, m, (r.x + 2 * mx) / 3, (r.y + 2 * my) / 3, yawOf(before), m.s + 30);
+  // placa grande piscando num pórtico sobre a rota, logo depois da divisão
+  // (15/12, Ricardo: no chão ela ficava no meio da rua e o veículo a
+  // atropelava; agora fica no alto e ele passa por baixo)
+  const pb = posAt(m.s + 30);
+  exitBoard(g, m, pb.x, pb.y, yawOf(pb), m.s + 30);
   scene.add(g);
   return g;
 }
@@ -1651,16 +1654,22 @@ function exitBoard(g, m, bx, by, yaw, endS) {
   const board = new THREE.Group();
   const texOn = exitBoardTex(m, true), texOff = exitBoardTex(m, false);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: texOn, fog: false }));
-  face.position.y = 1.6 + bh / 2; board.add(face);
+  // no alto (como pórtico de rodovia): passa caminhão e a câmera por baixo
+  const clear = 7.2, span = 2 * (ROAD_HW + 2.6);
+  face.position.y = clear + bh / 2; board.add(face);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(bw + 1.2, bh + 1.2), new THREE.MeshBasicMaterial({ color: 0x46dcff, transparent: true, opacity: 0.25, depthWrite: false, fog: false }));
   glow.position.set(0, face.position.y, -0.05); board.add(glow);
-  for (const x of [-bw / 2 + 0.5, bw / 2 - 0.5]) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.7, 0.22), MAT.pole); p.position.set(x, 0.85, -0.1); board.add(p);
+  // postes fora da pista (dos dois lados) e a viga que segura a placa
+  const top = clear + bh + 0.2;
+  for (const x of [-span / 2, span / 2]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, top, 0.3), MAT.pole); p.position.set(x, top / 2, -0.15); board.add(p);
   }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 0.4, 0.35, 0.35), MAT.pole);
+  beam.position.set(0, top, -0.15); board.add(beam);
   // duas luzes âmbar no alto, piscando alternadas
   const lamps = [-bw / 2 + 0.35, bw / 2 - 0.35].map((x, i) => {
     const l = new THREE.Mesh(new THREE.CircleGeometry(0.28, 14), new THREE.MeshBasicMaterial({ color: 0xffb300, fog: false }));
-    l.position.set(x, 1.6 + bh + 0.35, 0.02); l.userData.ph = i * Math.PI; board.add(l); return l;
+    l.position.set(x, clear + bh - 0.35, 0.03); l.userData.ph = i * Math.PI; board.add(l); return l;
   });
   board.position.copy(toV(bx, 0, by)); board.rotation.y = yaw;
   board.userData.exitBoard = { face, glow, lamps, texOn, texOff, s: endS };
@@ -1671,8 +1680,9 @@ function markerFor(m) {
   if (m.exit) return exitMarker(m);
   const g = new THREE.Group(), before = posAt(m.s - 14), at_ = posAt(m.s);
   if (m.rb) {
-    const p = posAt(m.s + 12), off = m.side * (ROAD_HW + 6);
-    exitBoard(g, m, p.x + p.dy * off, p.y - p.dx * off, yawOf(p), m.s + 12);
+    // 15/12: pórtico sobre a própria rota (o veículo passa por baixo)
+    const p = posAt(m.s + 12);
+    exitBoard(g, m, p.x, p.y, yawOf(p), m.s + 12);
   } else if (m.street && !MAN.some(o => o !== m && o.street === m.street && o.s < m.s && m.s - o.s < 300)) {
     // mesmo nome de rodovia logo antes (várias manobras na mesma "SP-330"):
     // um nome só, não um amontoado de letreiros (14/11)
@@ -1700,7 +1710,8 @@ function updateMarkers(s, time) {
         eb.face.material.map = on ? eb.texOn : eb.texOff;
         eb.glow.material.opacity = on ? 0.35 : 0.08;
         eb.lamps.forEach(l => { l.visible = Math.sin(time * 6 + l.userData.ph) > 0; });
-        c.visible = d < 520 && eb.s - s > 6;
+        // some só quando a câmera (atrás do veículo) passa por baixo
+        c.visible = d < 520 && eb.s - s > 2 - (CHASE[MY_MODEL] || CHASE.car)[0];
         // de longe ela cresce (até 3x) para dar para ler cedo; perto fica no tamanho real
         const z = Math.max(1, Math.min(3, (eb.s - s) / 60));
         c.scale.set(z, z, z);
