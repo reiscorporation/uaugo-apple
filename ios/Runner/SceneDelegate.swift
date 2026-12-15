@@ -1970,6 +1970,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// 12/12 (Ricardo: a placa tampava a estrada à frente): coluna estreita
   /// no alto à direita, colada aos botões (~28% da largura).
   private var bannerWidth: NSLayoutConstraint!
+  private var lastBannerMaxW: CGFloat = 0
   /// No 3D o minimapa redondo fica no alto à direita: o aviso desce abaixo dele.
   private var bannerTop: NSLayoutConstraint!
   private let hintLabel = PaddedLabel()
@@ -2117,7 +2118,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     bannerLabel.textColor = .black
     bannerLabel.layer.cornerRadius = 12
     // 11/12 (foto: placa pequena e cortada): letra maior, até 3 linhas.
-    bannerLabel.font = .systemFont(ofSize: 22, weight: .heavy)
+    bannerLabel.font = .systemFont(ofSize: 17, weight: .heavy)
     // 12/12 (Ricardo: "não pode ficar truncado em hipótese alguma"): sem
     // limite de linhas; o tamanho da letra acompanha a frase (fitBanner).
     bannerLabel.numberOfLines = 0
@@ -2182,7 +2183,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     applyPadding()
-    if abs(bannerWidth.constant - max(180, view.bounds.width * 0.28)) > 1 { fitBanner() }
+    if bannerMaxW() != lastBannerMaxW { lastBannerMaxW = bannerMaxW(); fitBanner() }
     layout3d()
   }
 
@@ -2822,28 +2823,35 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// partida no meio.
   private func fitBanner() {
     guard isViewLoaded, let t = bannerLabel.text, !t.isEmpty else { return }
-    let w = max(180, view.bounds.width * 0.28)
-    bannerWidth.constant = w
-    let inner = w - 20 // margem interna da PaddedLabel
-    bannerLabel.preferredMaxLayoutWidth = inner
-    let s = view.safeAreaInsets
-    let maxH = max(90, (view.bounds.height - s.top - s.bottom) * 0.42) - 12
-    let words = t.split(whereSeparator: { $0 == " " || $0 == "\n" })
+    // 15/12 (foto do Ricardo: "o banner no CarPlay está muito grande, precisa
+    // seguir a proporção do Android Auto"): antes a placa tinha largura fixa
+    // de 28% da tela e letra de até 28 pt, crescendo em altura. Agora como o
+    // Android Auto (CarOverlay.banner): letra 17 em negrito, largura do texto
+    // (até um terço da tela) e no máximo 3 linhas; só diminui a letra (até 13)
+    // se não couber em 3 linhas.
+    let maxW = bannerMaxW()
+    let pad: CGFloat = 20 // margem interna da PaddedLabel
     var chosen: CGFloat = 13
-    for size in stride(from: CGFloat(28), through: 13, by: -1) {
+    var width = maxW
+    for size in stride(from: CGFloat(17), through: 13, by: -1) {
       let f = UIFont.systemFont(ofSize: size, weight: .heavy)
       let attrs: [NSAttributedString.Key: Any] = [.font: f]
-      // Uma palavra mais larga que a placa seria partida: letra menor.
-      if words.contains(where: { String($0).size(withAttributes: attrs).width > inner }) { continue }
-      let h = (t as NSString).boundingRect(
-        with: CGSize(width: inner, height: .greatestFiniteMagnitude),
+      let r = (t as NSString).boundingRect(
+        with: CGSize(width: maxW - pad, height: .greatestFiniteMagnitude),
         options: [.usesLineFragmentOrigin, .usesFontLeading],
-        attributes: attrs, context: nil).height
-      if h <= maxH { chosen = size; break }
+        attributes: attrs, context: nil)
+      chosen = size
+      width = min(maxW, ceil(r.width) + pad + 2)
+      if r.height <= f.lineHeight * 3 + 1 { break }
     }
+    bannerWidth.constant = width
+    bannerLabel.preferredMaxLayoutWidth = width - pad
     bannerLabel.font = .systemFont(ofSize: chosen, weight: .heavy)
     bannerLabel.invalidateIntrinsicContentSize()
   }
+
+  /// Largura máxima da placa de aviso (um terço da tela do carro).
+  private func bannerMaxW() -> CGFloat { max(160, view.bounds.width * 0.33) }
 
   private var blink: Timer?
   private var blinkRed = false
