@@ -132,6 +132,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             .getBoolean("northUp", false)
         CarState.vehicleSize = ctx.getSharedPreferences("car", android.content.Context.MODE_PRIVATE)
             .getInt("vehicleSize", 1)
+        CarLayout.load(ctx)
+        CarLayout.onChanged = { carMap.layoutChanged() }
         carMap.onMode = { setMode3d(it) }
         carMap.onPanChanged = { invalidate() }
         // Pergunta do celular (ex.: "Continuar a rota?") na tela do carro.

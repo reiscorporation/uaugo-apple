@@ -73,8 +73,6 @@ object CarMapStyle {
 
 /** Zoom do MapLibre (ladrilhos de 512) = zoom do Google - 1. */
 private const val ML_ZOOM_SHIFT = -1f
-/** Abaixo deste zoom (MapLibre) os radares viram um amontoado: escondidos. */
-private const val POI_MIN_ZOOM = 13f + ML_ZOOM_SHIFT
 
 /** Largura da linha da rota no mapa do carro (como no CarPlay). */
 const val ROUTE_LINE_WIDTH = 7f
@@ -147,7 +145,7 @@ class CarMapView(private val context: Context) {
         // radares): os radares seguem o zoom REAL do mapa (abertura, pinça,
         // arrasto, visão do comboio), não só o zoom que o app pediu.
         val z = runCatching { map?.cameraPosition?.zoom?.toFloat() }.getOrNull()
-        val show = z != null && z >= POI_MIN_ZOOM
+        val show = z != null && z >= CarLayout.poiMinZoom + ML_ZOOM_SHIFT
         if (show != poisShown) {
             poisShown = show
             poiMarkers.forEach { it.isVisible = show }
@@ -373,6 +371,14 @@ class CarMapView(private val context: Context) {
     }
     private var meIcon = ""
     private var visible: Rect? = null
+    /** Área livre do Android Auto antes das margens do servidor. */
+    private var rawVisible: Rect? = null
+
+    /** Margens/câmera novas do servidor: refaz a área livre e a câmera. */
+    fun layoutChanged() {
+        val r = rawVisible
+        if (r != null) setVisibleArea(r) else { applyPadding(); placeMeView(); update() }
+    }
     private var width = 0
     private var height = 0
 
@@ -543,7 +549,13 @@ class CarMapView(private val context: Context) {
     }
 
     /** Área livre da tela (fora dos cartões do Android Auto). */
-    fun setVisibleArea(r: Rect) {
+    fun setVisibleArea(area: Rect) {
+        rawVisible = Rect(area)
+        // 15/12: margens extras do servidor (botões da multimídia por cima).
+        val d = context.resources.displayMetrics.density
+        val r = Rect(area.left + (CarLayout.marginLeft * d).toInt(), area.top + (CarLayout.marginTop * d).toInt(),
+            area.right - (CarLayout.marginRight * d).toInt(), area.bottom - (CarLayout.marginBottom * d).toInt())
+        if (r.width() < area.width() / 2 || r.height() < area.height() / 2) r.set(area)
         visible = r
         lastPanel = -1
         view3d?.area = Rect(r.left, r.top, mapRight(r), r.bottom)
@@ -712,10 +724,10 @@ class CarMapView(private val context: Context) {
         // 23/11: 1,2 nível mais afastado (o mapa do carro ficava "grande",
         // pouca área à vista): 13,4/14,2/15,0 -> 12,2/13,0/13,8.
         val zoom = (when {
-            CarState.speedKmh >= 90 -> 12.2f
-            CarState.speedKmh >= 50 -> 13.0f
-            else -> 13.8f
-        } + CarState.zoomOffset + (if (nearTurn) 1.2f else 0f)).coerceIn(10f, 19f) + ML_ZOOM_SHIFT
+            CarState.speedKmh >= 90 -> CarLayout.zoom90
+            CarState.speedKmh >= 50 -> CarLayout.zoom50
+            else -> CarLayout.zoomCity
+        } + CarState.zoomOffset + (if (nearTurn) CarLayout.zoomTurn else 0f)).coerceIn(10f, 19f) + ML_ZOOM_SHIFT
         // Mapa bem afastado: os radares viram um amontoado que cobre as ruas.
         // Veículo e câmera andam juntos, em passos pequenos, no tempo entre as
         // leituras (como no celular). Muito atrasado (celular ocupado): pula
@@ -854,7 +866,7 @@ class CarMapView(private val context: Context) {
             g.moveCamera(CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(p).zoom(shownZoom.toDouble())
                     .bearing(shownBearing.toDouble())
-                    .tilt(if (CarState.northUp) 0.0 else CAR_TILT.toDouble())
+                    .tilt(if (CarState.northUp) 0.0 else CarLayout.tilt.toDouble())
                     .padding(pad).build()))
             if (t < 1f) ticker.postDelayed(this, 50)
         }
@@ -880,7 +892,7 @@ class CarMapView(private val context: Context) {
         iv.pivotX = lp.width / 2f
         iv.pivotY = lp.height / 2f
         iv.cameraDistance = 6000f * context.resources.displayMetrics.density
-        iv.rotationX = if (CarState.northUp) 0f else CAR_TILT * 0.8f
+        iv.rotationX = if (CarState.northUp) 0f else CarLayout.iconTilt
         iv.visibility = android.view.View.VISIBLE
     }
 
@@ -930,7 +942,9 @@ class CarMapView(private val context: Context) {
         // dos botões (DHU, 17/11). Centro = (extraTop + h) / 2.
         val dens = context.resources.displayMetrics.density
         val lowest = h - 2 * ((CAR_BTN + 14 + 34) * dens).toInt()
-        return maxOf((h * 0.35f).toInt(), minOf((h * 0.62f).toInt(), lowest))
+        // 15/12: altura do veículo vinda do servidor (CarLayout.vehicleY).
+        val want = ((2 * CarLayout.vehicleY - 1) * h).toInt()
+        return maxOf(minOf(want, (h * 0.35f).toInt()), minOf(want, lowest))
     }
 
     /** Painel dos próximos passos (23/11): com rota, 40% da largura à

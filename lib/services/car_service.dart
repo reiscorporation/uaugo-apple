@@ -13,6 +13,7 @@
 
 import '../logic/coordinates.dart';
 import '../map/uau_map_style.dart' show uauMapStyle;
+import '../map/map_source.dart';
 import '../logic/open_status.dart';
 import 'dart:typed_data';
 import 'dart:async';
@@ -164,12 +165,18 @@ class CarService {
           _groupSig = '';
         }
         connected.value = c.arguments == true;
-        if (c.arguments == true) _sendVehicle();
+        if (c.arguments == true) {
+          _sendVehicle();
+          sendLayout();
+        }
       }
     });
     _ch.invokeMethod<bool>('connected').then((v) {
       connected.value = v == true;
-      if (v == true) _sendVehicle();
+      if (v == true) {
+        _sendVehicle();
+        sendLayout();
+      }
     },
         onError: (_) {});
     connected.addListener(_onConnected);
@@ -275,6 +282,11 @@ class CarService {
 
   /// Manda a imagem do veículo assim que o carro conecta (sem depender do
   /// mapa aberto no celular).
+  /// 15/12: câmera e margens do carro vindas do servidor (MapSource).
+  void sendLayout() {
+    _ch.invokeMethod('carLayout', MapSource.carLayout).catchError((_) {});
+  }
+
   Future<void> _sendVehicle() async {
     try {
       vehicleImage(await bikeBadgePng(await ProfileService.load()));

@@ -484,6 +484,15 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     CarState.changed()
                     result.success(null)
                 }
+                "carLayout" -> {
+                    // 15/12: câmera e margens do carro vindas do servidor.
+                    val json = call.arguments as? String
+                    if (json != null) {
+                        CarLayout.save(ctx, json)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { CarLayout.onChanged?.invoke() }
+                    }
+                    result.success(null)
+                }
                 "mapStyle" -> {
                     // 08/12: estilo do mapa próprio (o do celular) para o carro.
                     val m = call.arguments as? Map<*, *>

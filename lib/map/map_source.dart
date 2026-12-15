@@ -10,9 +10,12 @@
 // ============================================================================
 
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/car_service.dart';
 
 class MapSource {
   MapSource._();
@@ -28,6 +31,13 @@ class MapSource {
   /// Endereço do .pmtiles em uso.
   static String get url => _url;
 
+  static const _carKey = 'car_layout';
+
+  /// 15/12 (Ricardo): câmera e margens do mapa do carro decididas no
+  /// servidor — "carro" vale para os dois, "carro_android"/"carro_ios" por
+  /// cima. JSON pronto para o lado nativo (que confere os limites).
+  static String carLayout = '{}';
+
   /// Aceita só https terminando em .pmtiles (evita config quebrado).
   static bool valid(String? u) {
     if (u == null) return false;
@@ -40,6 +50,7 @@ class MapSource {
     try {
       final s = (await SharedPreferences.getInstance()).getString(_key);
       if (valid(s)) _url = s!;
+      carLayout = (await SharedPreferences.getInstance()).getString(_carKey) ?? '{}';
     } catch (_) {}
   }
 
@@ -51,10 +62,28 @@ class MapSource {
           .timeout(const Duration(seconds: 6));
       if (r.statusCode != 200) return;
       final m = jsonDecode(r.body);
+      if (m is Map) await _saveCar(m);
       final u = m is Map ? m['mapa'] : null;
       if (u is! String || !valid(u)) return;
       _url = u;
       await (await SharedPreferences.getInstance()).setString(_key, u);
     } catch (_) {}
+  }
+
+  static Future<void> _saveCar(Map m) async {
+    final out = <String, num>{};
+    for (final k in ['carro', Platform.isIOS ? 'carro_ios' : 'carro_android']) {
+      final v = m[k];
+      if (v is Map) {
+        v.forEach((key, val) {
+          if (key is String && val is num) out[key] = val;
+        });
+      }
+    }
+    final j = jsonEncode(out);
+    if (j == carLayout) return;
+    carLayout = j;
+    await (await SharedPreferences.getInstance()).setString(_carKey, j);
+    CarService.instance.sendLayout();
   }
 }

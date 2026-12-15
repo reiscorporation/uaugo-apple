@@ -184,6 +184,14 @@ final class CarBridgeIOS {
       }
       carPlay?.showLiveResults(m["q"] as? String ?? "", list)
       result(nil)
+    case "carLayout":
+      // 15/12: câmera e margens do carro vindas do servidor (mapa/config.json).
+      if let j = call.arguments as? String {
+        CarLayout.save(j)
+        carPlay?.layoutChanged()
+        dashboard?.mapVC.layoutChanged()
+      }
+      result(nil)
     case "mapStyle":
       // 07/12: mapa próprio no 2D do CarPlay (o do Google parava de desenhar
       // com o iPhone bloqueado). O estilo vem do app e fica guardado.
@@ -531,6 +539,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   func vehicleImageChanged() { mapVC.setVehicleImage(CarBridgeIOS.shared.vehicleImage) }
 
   func mapStyleChanged() { mapVC.reloadStyle() }
+  func layoutChanged() { mapVC.layoutChanged() }
 
   /// 3D só com rota na tela (como no Android Auto). 09/12 (foto do Ricardo):
   /// na expedição a rota aparece antes da primeira manobra chegar, então a
@@ -1838,6 +1847,47 @@ final class CarDashboardSceneDelegate: UIResponder, CPTemplateApplicationDashboa
   }
 }
 
+/// 15/12 (Ricardo): câmera e margens do mapa do carro decididas no servidor
+/// (mapa/config.json, "carro" + "carro_ios"). Guardado no aparelho: o CarPlay
+/// aberto sem o app já usa o último valor. Sem valor, o padrão de sempre;
+/// cada número passa por limites (erro no servidor não estraga o mapa).
+enum CarLayout {
+  static var tilt: CGFloat = 55
+  static var zoomCity: Float = 15.0
+  static var zoom50: Float = 14.2
+  static var zoom90: Float = 13.4
+  static var zoomTurn: Float = 1.0
+  /// Altura do veículo na área livre: 0,5 = meio, 0,9 = quase embaixo.
+  static var vehicleY: CGFloat = 0.675
+  static var margins = UIEdgeInsets.zero
+
+  private static func n(_ o: [String: Any], _ k: String, _ def: Double, _ lo: Double, _ hi: Double) -> Double {
+    guard let v = (o[k] as? NSNumber)?.doubleValue, v.isFinite else { return def }
+    return min(hi, max(lo, v))
+  }
+
+  static func apply(_ json: String?) {
+    let o = (json?.data(using: .utf8)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+    tilt = CGFloat(n(o, "inclinacao", 55, 0, 70))
+    zoomCity = Float(n(o, "zoomCidade", 15.0, 10, 19))
+    zoom50 = Float(n(o, "zoom50", 14.2, 10, 19))
+    zoom90 = Float(n(o, "zoom90", 13.4, 10, 19))
+    zoomTurn = Float(n(o, "zoomConversao", 1.0, 0, 3))
+    vehicleY = CGFloat(n(o, "alturaVeiculo", 0.675, 0.5, 0.92))
+    margins = UIEdgeInsets(top: CGFloat(n(o, "margemCima", 0, 0, 200)),
+                           left: CGFloat(n(o, "margemEsquerda", 0, 0, 250)),
+                           bottom: CGFloat(n(o, "margemBaixo", 0, 0, 200)),
+                           right: CGFloat(n(o, "margemDireita", 0, 0, 250)))
+  }
+
+  static func load() { apply(UserDefaults.standard.string(forKey: "carLayout")) }
+
+  static func save(_ json: String) {
+    UserDefaults.standard.set(json, forKey: "carLayout")
+    apply(json)
+  }
+}
+
 final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// 07/12: mapa próprio (MapLibre, o mesmo da VPS que o celular usa). O do
   /// Google parava de desenhar com o iPhone bloqueado e o 2D ficava travado.
@@ -1908,7 +1958,18 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     miniView.update(route: route, members: members, me: me)
   }
 
+  /// Câmera/margens novas do servidor: recua a área livre e refaz a câmera.
+  func layoutChanged() {
+    guard isViewLoaded else { return }
+    additionalSafeAreaInsets = CarLayout.margins
+    view.setNeedsLayout()
+    applyPadding()
+    move(animated: false)
+  }
+
   override func viewDidLoad() {
+    CarLayout.load()
+    additionalSafeAreaInsets = CarLayout.margins
     super.viewDidLoad()
     map = MLNMapView(frame: view.bounds)
     // 08/12 (iPhone esquentando com o CarPlay): 30 quadros por segundo bastam na tela do carro.
@@ -2094,7 +2155,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let s = view.safeAreaInsets
     let h = max(0, view.bounds.height - s.top - s.bottom)
     // 03/12 (foto): com 0,5 a moto ficava cortada na borda de baixo.
-    let extra = h * (northUp ? 0.25 : 0.35)
+    let extra = h * (northUp ? 0.25 : 2 * CarLayout.vehicleY - 1)
     // À esquerda fica o velocímetro: o veículo vai para o meio do resto
     // (03/12: o velocímetro cobria o veículo na tela pequena da moto).
     // 03/12 (foto): o veículo não depende mais do cartão da manobra (antes ia
@@ -2443,15 +2504,15 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// mais perto na cidade e perto de uma conversão.
   private var autoZoom: Float {
     // 03/12: mais afastado (o Ricardo achou perto demais).
-    let base: Float = speedKmh >= 90 ? 13.4 : speedKmh >= 50 ? 14.2 : 15.0
-    return min(19, max(10, base + zoomOffset + (nearTurn ? 1.0 : 0)))
+    let base: Float = speedKmh >= 90 ? CarLayout.zoom90 : speedKmh >= 50 ? CarLayout.zoom50 : CarLayout.zoomCity
+    return min(19, max(10, base + zoomOffset + (nearTurn ? CarLayout.zoomTurn : 0)))
   }
 
   private func move(animated: Bool = true) {
     guard !panning, let c = lastPos, let map = map, map.style != nil else { return }
     // O MapLibre conta o zoom com ladrilhos de 512: um a menos que o Google.
     let zoom = Double(autoZoom) - 1
-    let pitch: CGFloat = northUp ? 0 : 55
+    let pitch: CGFloat = northUp ? 0 : CarLayout.tilt
     let cam = (map.camera.copy() as? MLNMapCamera) ?? MLNMapCamera()
     // Altura da câmera proporcional ao zoom (dobra a cada nível a menos).
     if map.camera.altitude > 0 {
