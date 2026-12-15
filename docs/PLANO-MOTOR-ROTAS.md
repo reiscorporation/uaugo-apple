@@ -105,3 +105,4 @@ Regras do Ricardo, no serviço `motor-escolha` da VPS (fonte: vps-helpaitech/mot
 - Correção: o serviço /rota passou a ler `bloqueios.json`. Cada ponto da lista entra como `exclude_locations` em todo pedido ao motor. Se a saída ou a chegada cair em cima de um bloqueio, o pedido segue sem bloqueio. Ao relatar um caso novo, basta acrescentar um ponto à lista e refazer o contêiner.
 - Teste no /rota: cruzar pela Cesário Motta passou de 64 m direto para 2,4 km com retorno. A avenida em si continua liberada.
 - Falta corrigir o OSM na fonte. O bloqueio local vale até a próxima atualização do mapa.
+- 14/12 (pedido da sessão Versão 2): o /route também passa pelo motor-escolha, com os bloqueios aplicados. O app usa o /route de reserva e na linha "à frente". O Caddy manda para `motor-escolha:8003 valhalla:8002` com `lb_policy first` e `request_buffers`. Se o motor-escolha cair, o pedido vai direto ao motor (testado: 0,3 s). Backup: motor.caddy.bak-antes-route-1214.
