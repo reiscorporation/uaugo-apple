@@ -182,6 +182,12 @@ List<FoundPlace> rankFound(
       out.add(f.withDistance(distanceTo(f.lat, f.lng)));
     }
   }
-  out.sort((a, b) => a.meters.compareTo(b.meters));
+  // 15/12 (Ricardo): abertos primeiro, depois sem horário, fechados por
+  // último; em cada grupo, o mais perto.
+  int rank(FoundPlace f) => f.open == true ? 0 : (f.open == false ? 2 : 1);
+  out.sort((a, b) {
+    final r = rank(a).compareTo(rank(b));
+    return r != 0 ? r : a.meters.compareTo(b.meters);
+  });
   return out;
 }

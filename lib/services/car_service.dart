@@ -442,13 +442,7 @@ class CarService {
     if (_found.length > 300) _found.clear();
     _found.addEntries(res.map((s) => MapEntry(s.placeId, s)));
     // Aberto agora / Fechado dos estabelecimentos (28/11), igual ao celular.
-    final top = res.take(6).toList();
-    var open = <String, OpenStatus>{};
-    try {
-      open = await OsmHoursService.instance
-          .statusFor(top, lat: me?.latitude, lng: me?.longitude)
-          .timeout(Duration(seconds: live ? 3 : 8));
-    } catch (_) {}
+    final (top, open) = await _openFirst(res, me, live ? 3 : 8);
     await reply([
       ...join,
       for (final s in top)
@@ -464,6 +458,29 @@ class CarService {
     if (res.isEmpty && _places.lastFailed && !live) {
       toast(tr('Não foi possível buscar agora (código: {0})', [_places.lastErrorCode ?? '?']));
     }
+  }
+
+  /// 15/12 (Ricardo): os 6 primeiros com os abertos na frente, depois os sem
+  /// horário e os fechados por último (cada grupo na ordem da busca).
+  Future<(List<PlaceSuggestion>, Map<String, OpenStatus>)> _openFirst(
+      List<PlaceSuggestion> res, Position? me, int seconds) async {
+    final pool = res.take(10).toList();
+    var open = <String, OpenStatus>{};
+    try {
+      open = await OsmHoursService.instance
+          .statusFor(pool, lat: me?.latitude, lng: me?.longitude)
+          .timeout(Duration(seconds: seconds));
+    } catch (_) {}
+    int rank(PlaceSuggestion s) {
+      final o = open[s.placeId]?.open;
+      return o == true ? 0 : (o == false ? 2 : 1);
+    }
+    final idx = {for (var i = 0; i < pool.length; i++) pool[i].placeId: i};
+    pool.sort((a, b) {
+      final r = rank(a).compareTo(rank(b));
+      return r != 0 ? r : idx[a.placeId]!.compareTo(idx[b.placeId]!);
+    });
+    return (pool.take(6).toList(), open);
   }
 
   /// Lugar escolhido na busca do carro: pega a posição e abre a rota, igual
@@ -652,9 +669,18 @@ class CarService {
         toast(tr('Não encontrei {0}.', [text]));
         return;
       }
-      _voiceFound = res.take(6).toList();
+      final (top, open) = await _openFirst(res, me, 6);
+      if (_voiceCancelled) return;
+      _voiceFound = top;
       found(tr('Encontrei: {0}', [text]), [
-        for (final s in _voiceFound) (name: s.title, info: s.subtitle),
+        for (final s in _voiceFound)
+          (
+            name: s.title,
+            info: [
+              if (open[s.placeId]?.known ?? false) openLabel(open[s.placeId]!),
+              if (s.subtitle.isNotEmpty) s.subtitle,
+            ].join(' · '),
+          ),
       ]);
     } finally {
       _voiceBusy = false;
