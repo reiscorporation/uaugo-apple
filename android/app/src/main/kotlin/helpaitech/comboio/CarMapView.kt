@@ -430,6 +430,8 @@ class CarMapView(private val context: Context) {
             map = g
             g.uiSettings.setAllGesturesEnabled(false)
             g.uiSettings.isCompassEnabled = false
+            // 15/12: inclinação até 70° pelo servidor (o padrão do mapa trava em 60°).
+            runCatching { g.setMaxPitchPreference(70.0) }
             g.uiSettings.isLogoEnabled = false
             g.uiSettings.isAttributionEnabled = false
             g.addOnCameraMoveListener { placePins() }

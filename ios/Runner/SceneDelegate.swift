@@ -1972,6 +1972,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     additionalSafeAreaInsets = CarLayout.margins
     super.viewDidLoad()
     map = MLNMapView(frame: view.bounds)
+    // 15/12: inclinação até 70° pelo servidor (o padrão do mapa trava em 60°).
+    if let m = map, m.responds(to: Selector(("setMaximumPitch:"))) { m.setValue(70.0, forKey: "maximumPitch") }
     // 08/12 (iPhone esquentando com o CarPlay): 30 quadros por segundo bastam na tela do carro.
     map.preferredFramesPerSecond = .lowPower
     map.delegate = self
