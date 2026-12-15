@@ -256,5 +256,6 @@ const es4 = <String, String>{
   'área': 'zona',
   'áreas': 'zonas',
   'Gasta mais bateria e aquece o celular: o microfone fica ouvindo o tempo todo.': 'Gasta más batería y calienta el celular: el micrófono escucha todo el tiempo.',
+  'Próxima parada em {0} ~ {1}': 'Próxima parada en {0} ~ {1}',
   '{0} metros': '{0} metros',
 };

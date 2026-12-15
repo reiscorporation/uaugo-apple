@@ -7118,15 +7118,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         if (landscape && _sim != null)
           Positioned(right: 6 + 52 + 12, bottom: 12,
               child: KeyedSubtree(key: _kSpeedo, child: _speedoWidget())),
-        // 05/12: navegando deitado, só o velocímetro (e o minimapa em cima)
-        // no canto direito: à esquerda da coluna de botões, acima do alerta
-        // e do SOS. Os botões da fileira de baixo não mudam de lugar.
-        // 08/12 (foto do Ricardo, expedição deitado): com muitos botões a
-        // coluna da direita vira duas e o velocímetro ficava em cima da
-        // coluna extra; agora ele fica à esquerda da coluna medida.
-        if (landscape && _sim == null)
-          Positioned(right: max(98.0, 6 + _rightColW + 8), bottom: 24 + (88 - _kHazardBtn) / 2 + _kHazardBtn + 6,
-              child: KeyedSubtree(key: _kSpeedo, child: _speedoWidget())),
 
         // Capitão/ferrolhos: grade com os apelidos (⚠️ = fora do trajeto).
         if (_groupGrid && _watchesGroup)
@@ -7143,7 +7134,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // mais usado, precisa ser rápido): à esquerda do SOS, no mapa e no 3D
         // (pedido de 04/11), em pé ou deitado.
         // 23/11: o mesmo tamanho (56) e lugar no mapa e no 3D.
-        if (_sim == null)
+        if (_sim == null && !landscape)
         Positioned(
           right: 6 + 88 + 10,
           bottom: 24 + (88 - _kHazardBtn) / 2,
@@ -7175,27 +7166,41 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(width: 10),
-            // Tocar OU segurar abre as opções (segurar só mostrava a dica).
-            Semantics(
-              label: tr('Reportar perigo'),
-              button: true,
-              child: GestureDetector(
-                onLongPress: _showReportSheet,
-                child: SizedBox(
-                  width: _kHazardBtn,
-                  height: _kHazardBtn,
-                  child: FloatingActionButton(
-                    heroTag: 'hazard',
-                    backgroundColor: Colors.amber,
-                    foregroundColor: Colors.black,
-                    onPressed: _showReportSheet,
-                    child: const Icon(Icons.warning_amber_rounded, size: 30),
-                  ),
-                ),
-              ),
-            ),
+            _hazardButton(),
           ]),
         ),
+
+        // 15/12 (desenho do Ricardo): deitado no mapa 2D, embaixo à direita
+        // ficam Alerta, SOS, Pedidos ao grupo (só expedição) e o velocímetro
+        // com a placa, ao lado da coluna de botões. O radar móvel fica só
+        // dentro de Alertas.
+        if (_sim == null && landscape)
+          Positioned(
+            right: 6 + _rightColW + 10,
+            bottom: 12,
+            child: () {
+              final row = Row(key: _kBottomLeft, mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center, children: [
+                _hazardButton(),
+                const SizedBox(width: 10),
+                _sosButton(_kHazardBtn),
+                if (_isExpedition) ...[
+                  const SizedBox(width: 10),
+                  _requestsButton(),
+                ],
+              ]);
+              final speedo = KeyedSubtree(key: _kSpeedo, child: _speedoWidget());
+              // 3D (desenho do Ricardo): o velocímetro fica em cima da
+              // fileira; no mapa 2D, ao lado dela.
+              return _show3d
+                  ? Column(mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [speedo, const SizedBox(height: 8), row])
+                  : Row(mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [row, const SizedBox(width: 12), speedo]);
+            }(),
+          ),
 
         // Botões (os mesmos no mapa e no 3D, 23/11)
         Positioned(
@@ -7208,7 +7213,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           // Deitado, a barra da simulação fica só na esquerda (60% da
           // largura): a coluna usa a altura toda (com 196 ela encolhia até
           // os botões ficarem minúsculos, 13/11).
-          bottom: _sim != null && !landscape ? 196 : 24,
+          // 15/12 (desenho do Ricardo): deitado a coluna desce até o rodapé
+          // e cabem música, visão, 3D, voz e lupa numa coluna só.
+          bottom: _sim != null && !landscape ? 196 : landscape ? 12 : 24,
           child: _rightColumn(landscape, Column(key: _kRightCol, mainAxisSize: MainAxisSize.min, children: [
             if (_clubId != null) ...[
               FloatingActionButton(
@@ -7238,7 +7245,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             // v2: 3D (estrada em primeira pessoa) ou mapa de cima.
             // Toque: no mapa vai para o 3D, no 3D volta ao mapa (11/11).
             // Segurar: escolher a visão.
-            if ((_show3dButton || _show3d) && !(landscape && _sim == null)) ...[
+            // 15/12 (desenho do Ricardo): deitado no mapa 2D o 3D volta para
+            // a coluna da direita (embaixo ficam Alerta, SOS e o velocímetro).
+            if (_show3dButton || _show3d) ...[
               _button3d(),
               const SizedBox(height: 12),
               // Visão do 3D (28/11): painel ou veículo na estrada.
@@ -7306,67 +7315,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             ],
             // 08/12 (Ricardo): sem o botão "grupo todo / só o meu veículo":
             // o Solo (1 pessoa) / Comboio (3 pessoas) já faz isso.
-            if (_sim == null && _isExpedition) ...[
+            if (_sim == null && _isExpedition && !landscape) ...[
               const SizedBox(height: 16),
-              // Pedidos ao grupo ("Preciso abastecer"...), acima do SOS.
-              FloatingActionButton(
-                heroTag: 'requests',
-                tooltip: tr('Pedidos ao grupo'),
-                backgroundColor: Colors.orange.shade700,
-                foregroundColor: Colors.white,
-                onPressed: _showGroupRequests,
-                child: const Icon(Icons.campaign, size: 30),
-              ),
+              _requestsButton(),
             ],
-            if (_sim == null) ...[
-            const SizedBox(height: 20),
-            // Um toque: opções (telefones, SMS, compartilhar). Segurar:
-            // pede ajuda direto (contato de emergência por SMS com a
-            // localização e, no comboio, SOS aos pilotos). Pedido de 08/11.
-            GestureDetector(
-              onLongPress: _sosHold,
-              onTap: () => _showEmergency(openChat: false),
-              // Localização em tempo real ligada: pontinho vermelho (borda
-              // branca) no canto do SOS; "Estou bem" fica nas opções.
-              child: ValueListenableBuilder<String?>(
-                valueListenable: LiveSos.active,
-                builder: (_, token, sos) => Stack(clipBehavior: Clip.none, children: [
-                  sos!,
-                  if (token != null)
-                    Positioned(
-                      right: 2,
-                      top: 2,
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: Colors.red.shade700,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 3),
-                        ),
-                      ),
-                    ),
-                ]),
-                child: Container(
-                width: 88,
-                height: 88,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.red,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3),
-                  boxShadow: const [
-                    BoxShadow(blurRadius: 10, color: Colors.black54)
-                  ],
-                ),
-                child: const Text('SOS',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900)),
-              ),
-              ),
-            ),
+            if (_sim == null && !landscape) ...[
+              const SizedBox(height: 20),
+              _sosButton(88),
             ],
           ])),
         ),
@@ -7385,6 +7340,83 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       ])),
     )));
   }
+
+
+  /// Reportar perigo: tocar ou segurar abre as opções.
+  Widget _hazardButton() => Semantics(
+        label: tr('Reportar perigo'),
+        button: true,
+        child: GestureDetector(
+          onLongPress: _showReportSheet,
+          child: SizedBox(
+            width: _kHazardBtn,
+            height: _kHazardBtn,
+            child: FloatingActionButton(
+              heroTag: 'hazard',
+              backgroundColor: Colors.amber,
+              foregroundColor: Colors.black,
+              onPressed: _showReportSheet,
+              child: const Icon(Icons.warning_amber_rounded, size: 30),
+            ),
+          ),
+        ),
+      );
+
+  /// Pedidos ao grupo ("Preciso abastecer"...), só na expedição.
+  Widget _requestsButton() => FloatingActionButton(
+    heroTag: 'requests',
+    tooltip: tr('Pedidos ao grupo'),
+    backgroundColor: Colors.orange.shade700,
+    foregroundColor: Colors.white,
+    onPressed: _showGroupRequests,
+    child: const Icon(Icons.campaign, size: 30),
+  );
+
+  /// SOS: um toque abre as opções; segurar pede ajuda direto.
+  Widget _sosButton(double size) => GestureDetector(
+    onLongPress: _sosHold,
+    onTap: () => _showEmergency(openChat: false),
+    // Localização em tempo real ligada: pontinho vermelho (borda
+    // branca) no canto do SOS; "Estou bem" fica nas opções.
+    child: ValueListenableBuilder<String?>(
+      valueListenable: LiveSos.active,
+      builder: (_, token, sos) => Stack(clipBehavior: Clip.none, children: [
+        sos!,
+        if (token != null)
+          Positioned(
+            right: 2,
+            top: 2,
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: Colors.red.shade700,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 3),
+              ),
+            ),
+          ),
+      ]),
+      child: Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.red,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 3),
+        boxShadow: const [
+          BoxShadow(blurRadius: 10, color: Colors.black54)
+        ],
+      ),
+      child: Text('SOS',
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: size * 26 / 88,
+              fontWeight: FontWeight.w900)),
+    ),
+    ),
+  );
 
   /// Mapa na tela toda, em pé e deitado. 04/12: o painel dos próximos
   /// passos (deitado, 40% da direita) saiu; a manobra fica na barra verde e
@@ -9507,7 +9539,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Tira só os espaços entre botões (SizedBox vazio); botão também pode
     // ser um SizedBox (com filho).
     final items = col.children.where((w) => !(w is SizedBox && w.child == null)).toList();
-    const gap = 6.0;
+    const gap = 4.0;
     return LayoutBuilder(
       key: col.key,
       builder: (_, c) {
@@ -9515,7 +9547,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // ~90, os outros 52.
         var n = items.length;
         if (c.maxHeight.isFinite) {
-          var used = 84.0;
+          // 15/12: deitado o SOS saiu da coluna (foi para a fileira de
+          // baixo); todos os botões têm ~52.
+          var used = 52.0;
           n = 1;
           while (n < items.length && used + gap + 52 <= c.maxHeight) {
             used += gap + 52;
@@ -10707,7 +10741,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       );
 
   /// Largura do cartão verde deitado: fixa, para o aviso caber ao lado.
-  static const double _kTurnWLand = 340;
+  // 15/12 (desenho do Ricardo): mais estreito, deixa o mapa à vista.
+  static const double _kTurnWLand = 300;
 
   /// Deitado navegando: avisos compactos na linha do cartão verde.
   bool get _topCompact =>
@@ -10929,6 +10964,41 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// deitado, celular e tablet. Toque: resumo da viagem.
   Widget _arrivalCard() {
     final parts = _etaParts();
+    final landscape = MediaQuery.of(context).orientation == Orientation.landscape;
+    final next = landscape ? _nextStopParts() : null;
+    // 15/12 (desenho do Ricardo, deitado): "1:37  Faltam 110 km  Chegada
+    // 22:10" numa linha e, embaixo, a próxima parada da rota (se houver).
+    final Widget? nextLine = next == null
+        ? null
+        : Text(tr('Próxima parada em {0} ~ {1}', [next.km, next.time]),
+            maxLines: 1,
+            style: const TextStyle(
+                color: Colors.black87, fontSize: 15, fontWeight: FontWeight.w700, height: 1.2));
+    if (landscape) {
+      final Widget first = parts == null
+          ? Text((_isExpedition ? _expeditionSubtitle() : _etaText()).replaceAll('\n', ' · '),
+              maxLines: 1,
+              style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.w800))
+          : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic, children: [
+              Text(parts.time,
+                  style: const TextStyle(
+                      color: Colors.black, fontSize: 17, fontWeight: FontWeight.w800, height: 1.1)),
+              const SizedBox(width: 22),
+              Text(tr('Faltam {0}', [parts.km]),
+                  style: const TextStyle(
+                      color: Colors.black87, fontSize: 16, fontWeight: FontWeight.w700, height: 1.1)),
+              const SizedBox(width: 14),
+              Text(tr('Chegada {0}', [parts.eta]),
+                  style: const TextStyle(
+                      color: Colors.black, fontSize: 22, fontWeight: FontWeight.w900, height: 1.1)),
+            ]);
+      return _arrivalFrame(Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [first, if (nextLine != null) ...[const SizedBox(height: 4), nextLine]]));
+    }
     final Widget body = parts == null
         ? Text((_isExpedition ? _expeditionSubtitle() : _etaText()).replaceAll('\n', ' · '),
             maxLines: 1,
@@ -10943,6 +11013,26 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 style: const TextStyle(
                     color: Colors.black87, fontSize: 15, fontWeight: FontWeight.w700, height: 1.2)),
           ]);
+    return _arrivalFrame(body);
+  }
+
+  /// Próxima parada do meio da rota à frente: distância e tempo até ela.
+  ({String km, String time})? _nextStopParts() {
+    final w = _walker, pr = _proj;
+    if (w == null || pr == null || pr.offset > 250) return null;
+    final speed = _etaSpeed ?? _trip?.averageSpeed ?? 16.7;
+    for (var i = 1; i < _stops.length - 1; i++) {
+      if (_stopArrived.contains(_stops[i].id)) continue;
+      final a = _stopAlong(i);
+      if (a == null || a <= pr.along) continue;
+      final d = a - pr.along;
+      return (km: formatDistance(d.round()), time: formatDuration((d / max(speed, 1)).round()));
+    }
+    return null;
+  }
+
+  /// Moldura branca do cartão da chegada (toque: resumo da viagem).
+  Widget _arrivalFrame(Widget body) {
     return Padding(
       padding: EdgeInsets.zero,
       child: Material(

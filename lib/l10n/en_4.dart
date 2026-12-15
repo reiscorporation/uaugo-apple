@@ -256,5 +256,6 @@ const en4 = <String, String>{
   'área': 'area',
   'áreas': 'areas',
   'Gasta mais bateria e aquece o celular: o microfone fica ouvindo o tempo todo.': 'Uses more battery and warms the phone: the microphone listens all the time.',
+  'Próxima parada em {0} ~ {1}': 'Next stop in {0} ~ {1}',
   '{0} metros': '{0} meters',
 };
