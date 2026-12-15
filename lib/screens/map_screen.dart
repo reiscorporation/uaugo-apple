@@ -7320,7 +7320,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           Positioned(
             left: _sideInset(MediaQuery.viewPaddingOf(context).left) + 8,
             right: landscape ? null : _sideInset(MediaQuery.viewPaddingOf(context).right) + 8,
-            width: landscape ? min(MediaQuery.sizeOf(context).width * 0.42, 400) : null,
+            width: landscape ? _arrivalW(context) : null,
             bottom: MediaQuery.viewPaddingOf(context).bottom + 8,
             height: _arrivalH(context) - 8,
             child: _arrivalCard(),
@@ -10957,10 +10957,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             style: const TextStyle(
                 color: Colors.black87, fontSize: 15, fontWeight: FontWeight.w700, height: 1.2));
     if (landscape) {
+      // 15/12 (Ricardo: limitar o cartão, mas sem cortar a descrição): na
+      // expedição o texto vai em duas linhas ("Chegada · tempo" e "Faltam ·
+      // código"), cada uma inteira; só diminui a letra se não couber.
       final Widget first = parts == null
-          ? Text((_isExpedition ? _expeditionSubtitle() : _etaText()).replaceAll('\n', ' · '),
-              maxLines: 1,
-              style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.w800))
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final line in (_isExpedition ? _expeditionSubtitle() : _etaText()).split('\n'))
+                  Text(line,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: const TextStyle(
+                          color: Colors.black, fontSize: 16, fontWeight: FontWeight.w800, height: 1.25)),
+              ])
           : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic, children: [
               Text(parts.time,
@@ -11014,6 +11025,34 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// Moldura branca do cartão da chegada (toque: resumo da viagem).
+  /// Onde começa (x na tela) a fileira de baixo à direita (Alerta, SOS,
+  /// Pedidos), medida depois de desenhar.
+  double? _bottomRowLeft;
+
+  /// 15/12 (foto do Ricardo, iPhone deitado na 1.2.90): o cartão da chegada
+  /// (42% da tela) cobria o botão amarelo do Alerta. Agora termina antes da
+  /// fileira de botões de baixo.
+  double _arrivalW(BuildContext context) {
+    final left = _sideInset(MediaQuery.viewPaddingOf(context).left) + 8;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final b = _kBottomLeft.currentContext?.findRenderObject();
+      double? x;
+      if (b is RenderBox && b.attached && b.hasSize) {
+        final l = b.localToGlobal(Offset.zero).dx;
+        if (l.isFinite) x = l;
+      }
+      if ((x ?? -1) != (_bottomRowLeft ?? -1) &&
+          (x == null || _bottomRowLeft == null || (x - _bottomRowLeft!).abs() > 1)) {
+        setState(() => _bottomRowLeft = x);
+      }
+    });
+    var w = min(MediaQuery.sizeOf(context).width * 0.42, 400.0);
+    final rowLeft = _bottomRowLeft;
+    if (rowLeft != null) w = min(w, rowLeft - 10 - left);
+    return max(160.0, w);
+  }
+
   Widget _arrivalFrame(Widget body) {
     return Padding(
       padding: EdgeInsets.zero,
