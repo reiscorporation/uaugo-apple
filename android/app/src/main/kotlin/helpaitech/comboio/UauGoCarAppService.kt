@@ -510,14 +510,23 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     // ---- SurfaceCallback: o desenho do trajeto na tela do carro
     override fun onSurfaceAvailable(c: SurfaceContainer) {
         val s = c.surface ?: return
-        if (carMap.start(s, c.width, c.height, c.dpi)) return
+        if (carMap.start(s, c.width, c.height, c.dpi)) {
+            // 15/12 (foto do Ricardo: tela dividida, 1ª vez, velocímetro atrás
+            // do cartão de baixo): a área livre chegava antes de o mapa existir
+            // e se perdia; só valia na próxima troca de tela.
+            lastVisible?.let { carMap.setVisibleArea(it) }
+            return
+        }
         renderer.surface = s
         renderer.width = c.width
         renderer.height = c.height
         renderer.draw()
     }
 
+    private var lastVisible: Rect? = null
+
     override fun onVisibleAreaChanged(visibleArea: Rect) {
+        lastVisible = Rect(visibleArea)
         if (carMap.running) {
             carMap.setVisibleArea(visibleArea)
         } else {
