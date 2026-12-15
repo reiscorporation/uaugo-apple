@@ -112,6 +112,8 @@ final class CarBridgeIOS {
   private(set) var route: [CLLocationCoordinate2D] = []
   /// Em expedição (comboio): SOS vai ao grupo e o mapa troca solo/comboio.
   private(set) var groupOn = false
+  /// 15/12: último texto e ação da faixa do comboio (mostra só quando muda).
+  private var groupText = "", groupAction = ""
   /// Vista do carro: 0 = mapa, 2 = 3D (a mesma regra do Android Auto).
   var mode3d = 0
   /// Último comando de cada tipo da cena 3D (a página nova recebe ao abrir).
@@ -280,11 +282,26 @@ final class CarBridgeIOS {
       carPlay?.refreshMini()
       result(nil)
     case "group":
-      // Faixa do comboio (Android Auto); aqui só importa se está no comboio.
-      let on = (call.arguments as? [String: Any])?["on"] as? Bool ?? false
+      let g = call.arguments as? [String: Any]
+      let on = g?["on"] as? Bool ?? false
       if on != groupOn {
         groupOn = on
         carPlay?.refreshButtons()
+      }
+      // 15/12 (Ricardo: "no CarPlay não apareceu o banner de alerta na
+      // expedição"): a faixa do comboio do Android Auto (SOS, pedido dos
+      // colegas, confirmações) era ignorada aqui. Agora aparece no mapa e,
+      // se dá para responder (confirmar o pedido, cancelar meu SOS), abre a
+      // pergunta com o botão, como tocar na faixa do Android Auto.
+      let text = on ? (g?["text"] as? String ?? "") : ""
+      let act = on ? (g?["action"] as? String ?? "") : ""
+      if text != groupText {
+        groupText = text
+        if !text.isEmpty { carPlay?.toast(text) }
+      }
+      if act != groupAction {
+        groupAction = act
+        if !act.isEmpty { carPlay?.showGroupAction(text, action: act) }
       }
       result(nil)
     case "ask":
@@ -833,6 +850,22 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     }
     let a = CPAlertTemplate(titleVariants: [full, text.isEmpty ? title : text], actions: [ok, cancel])
     presentAsk(a)
+  }
+
+  /// 15/12: faixa do comboio com resposta (como tocar nela no Android Auto):
+  /// "ack:" confirma o pedido do colega, "sosCancel:" cancela o meu SOS.
+  func showGroupAction(_ text: String, action: String) {
+    let label = action.hasPrefix("sosCancel:") ? tx("Cancel SOS", "Cancelar SOS", "Cancelar SOS")
+      : tx("OK 👍", "OK 👍", "OK 👍")
+    let ok = CPAlertAction(title: label, style: action.hasPrefix("sosCancel:") ? .destructive : .default) {
+      [weak self] _ in
+      self?.ic?.dismissTemplate(animated: true, completion: cpDone)
+      CarBridgeIOS.shared.action(action)
+    }
+    let close = CPAlertAction(title: tx("Close", "Fechar", "Cerrar"), style: .cancel) {
+      [weak self] _ in self?.ic?.dismissTemplate(animated: true, completion: cpDone)
+    }
+    presentAsk(CPAlertTemplate(titleVariants: [text], actions: [ok, close]))
   }
 
   /// Mostra a pergunta (fecha a anterior antes: o CarPlay só mostra uma).
