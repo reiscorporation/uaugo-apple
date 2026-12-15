@@ -22,7 +22,7 @@ class SceneDelegate: FlutterSceneDelegate {
                       options connectionOptions: UIScene.ConnectionOptions) {
     if let ws = scene as? UIWindowScene, let app = UIApplication.shared.delegate as? AppDelegate {
       let engine = app.flutterEngine
-      let vc = (engine.viewController as? FlutterViewController)
+      var vc = (engine.viewController as? FlutterViewController)
         ?? FlutterViewController(engine: engine, nibName: nil, bundle: nil)
       // 09/12: o app pode ter aberto só pelo CarPlay; aí a tela do Flutter
       // estava escondida atrás do mapa do carro. Vem para o celular.
@@ -30,6 +30,15 @@ class SceneDelegate: FlutterSceneDelegate {
         vc.willMove(toParent: nil)
         vc.view.removeFromSuperview()
         vc.removeFromParent()
+      }
+      // 15/12 (Ricardo: fechou o app no iPhone, reabriu pelo CarPlay e, ao
+      // abrir no celular, tela preta). A tela do Flutter criada na tela do
+      // carro não volta a desenhar no celular: cria uma nova, já no celular
+      // (o app em si, rota e telas, continua o mesmo).
+      if CarBridgeIOS.shared.flutterBornInCar {
+        CarBridgeIOS.shared.flutterBornInCar = false
+        engine.viewController = nil
+        vc = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
       }
       vc.view.window?.rootViewController = nil
       vc.view.isUserInteractionEnabled = true
@@ -84,6 +93,9 @@ final class CarBridgeIOS {
 
   private var channel: FlutterMethodChannel?
   weak var carPlay: CarPlaySceneDelegate?
+  /// 15/12: a tela do Flutter foi criada escondida na tela do carro (app
+  /// aberto só pelo CarPlay); o celular cria uma nova ao abrir.
+  var flutterBornInCar = false
   /// 12/12: o UauGo no painel dividido do CarPlay (Dashboard).
   weak var dashboard: CarDashboardSceneDelegate?
   /// Última posição mandada pelo celular (sem ela, o CarPlay usa o GPS dele).
@@ -457,6 +469,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let vc = (engine.viewController as? FlutterViewController)
       ?? FlutterViewController(engine: engine, nibName: nil, bundle: nil)
     if vc.parent != nil { return }
+    CarBridgeIOS.shared.flutterBornInCar = true
     mapVC.addChild(vc)
     vc.view.frame = CGRect(origin: .zero, size: UIScreen.main.bounds.size)
     vc.view.isUserInteractionEnabled = false
