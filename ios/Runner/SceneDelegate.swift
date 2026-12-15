@@ -2362,7 +2362,12 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     guard let style = map?.style else { return }
     if memberImagesIn !== style {
       style.setImage(Self.memberDot, forName: "uau-mem-dot")
-      for (name, img) in memberIconsNow { style.setImage(img, forName: "uau-mem-\(name)") }
+      // 15/12: largura fixa em pontos (a escala do PNG era ignorada e o
+      // colega saía ~3x maior); o veículo dele fica do tamanho do nosso.
+      let w: CGFloat = [100, 130, 165][vehicleSize]
+      for (name, img) in memberIconsNow {
+        style.setImage(Self.resizedW(img, width: w), forName: "uau-mem-\(name)")
+      }
       memberImagesIn = style
     }
     let feats: [MLNPointFeature] = memberList.map { m in
@@ -2434,6 +2439,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     UserDefaults.standard.set(vehicleSize, forKey: "carVehicleSize")
     meView.image = nil // força refazer e reposicionar
     setVehicleImage(vehicleSrc)
+    memberImagesIn = nil
+    paintMembers()
   }
 
   /// Com a imagem do veículo: em pé (o mapa gira com o piloto). Sem ela, a
@@ -2451,6 +2458,12 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let deg = vehicleImg != nil ? 0 : northUp ? lastBearing
       : panning ? lastBearing - (map?.direction ?? 0) : 0
     meView.transform = CGAffineTransform(rotationAngle: CGFloat(deg * .pi / 180))
+  }
+
+  private static func resizedW(_ img: UIImage, width: CGFloat) -> UIImage {
+    let k = width / max(img.size.width, 1)
+    let size = CGSize(width: width, height: img.size.height * k)
+    return UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
   }
 
   private static func resized(_ img: UIImage, side: CGFloat) -> UIImage {

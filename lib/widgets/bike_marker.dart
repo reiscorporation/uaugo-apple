@@ -89,11 +89,18 @@ Future<Uint8List> bikeMarkerPng({
   bool isMe = false,
   double scale = 1,
   int dir = 0,
+  double spriteFrac = 1,
 }) async {
+  // 15/12: [spriteFrac] < 1 diminui só o veículo (a etiqueta fica igual) e
+  // corta o espaço vazio de cima — colega no CarPlay saía gigante.
+  final f = spriteFrac.clamp(0.3, 1.0);
+  final cut = min(_top * (1 - f), _cy - _r - 8);
   final rec = ui.PictureRecorder();
-  final c = Canvas(rec)..scale(scale);
+  final c = Canvas(rec)
+    ..scale(scale)
+    ..translate(0, -cut);
   await _paintBadge(c, const Offset(_w / 2, _cy), bike, isMe,
-      dir: dir, spriteBox: const Size(_w - 8, _top));
+      dir: dir, spriteBox: Size((_w - 8) * f, _top * f));
   // Etiqueta: nome + modelo
   final title = TextPainter(
     text: TextSpan(
@@ -132,7 +139,7 @@ Future<Uint8List> bikeMarkerPng({
 
   final img = await rec
       .endRecording()
-      .toImage((_w * scale).round(), (_h * scale).round());
+      .toImage((_w * scale).round(), ((_h - cut) * scale).round());
   final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
   return bytes!.buffer.asUint8List();
 }
@@ -170,7 +177,7 @@ Future<void> _paintBadge(Canvas c, Offset center, BikeProfile bike, bool isMe,
               center.dx,
               spriteBox == null
                   ? center.dy - 6
-                  : center.dy - _cy + box.height / 2),
+                  : center.dy - _cy + _top - box.height / 2),
           box,
           img,
           mirror: v.mirror,

@@ -8766,7 +8766,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       final out = <String, Uint8List>{};
       for (final m in list) {
         try {
-          out[m.name] = await bikeMarkerPng(name: m.name, bike: m.bike, scale: 0.5);
+          // iOS: veículo menor (do tamanho do nosso); o CarPlay ajusta a
+          // largura final pelo tamanho P/M/G escolhido.
+          out[m.name] = await bikeMarkerPng(
+              name: m.name,
+              bike: m.bike,
+              scale: Platform.isIOS ? 1 : 0.5,
+              spriteFrac: Platform.isIOS ? 0.55 : 1);
         } catch (_) {}
       }
       if (gen != _carMemberIconsGen) return;
