@@ -97,3 +97,11 @@ Regras do Ricardo, no serviço `motor-escolha` da VPS (fonte: vps-helpaitech/mot
 - Rota mais curta: cada km de bairro conta 0,15 km a mais.
 - Régua: km de bairro no meio da rota caiu (estrada 3,5→2,0; Curitiba 1,8→0,2; Campinas 14,1→12,2; RP 13,0→11,2; SP 11,1→9,8). Tempo igual, km +<1%. Aprovadas 67→64/141, porque o Google às vezes corta pelo bairro.
 - Desligar: REGRAS_1212=0 no serviço motor-escolha.
+
+## 14/12 — Bloqueio de manobras proibidas (Av. 13 de Maio, RP)
+
+- Relato do Ricardo: a rota mandou cruzar direto a Av. 13 de Maio, onde só se cruza pelo retorno.
+- Causa: no OpenStreetMap, 7 ruas cruzam o canteiro central da avenida (Cesário Motta, Laguna, Itapura, Iguape, Guarujá, Cravinhos, Itapira). O motor usava esses trechos para cruzar direto.
+- Correção: o serviço /rota passou a ler `bloqueios.json`. Cada ponto da lista entra como `exclude_locations` em todo pedido ao motor. Se a saída ou a chegada cair em cima de um bloqueio, o pedido segue sem bloqueio. Ao relatar um caso novo, basta acrescentar um ponto à lista e refazer o contêiner.
+- Teste no /rota: cruzar pela Cesário Motta passou de 64 m direto para 2,4 km com retorno. A avenida em si continua liberada.
+- Falta corrigir o OSM na fonte. O bloqueio local vale até a próxima atualização do mapa.
