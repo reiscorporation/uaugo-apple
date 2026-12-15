@@ -187,14 +187,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// bloqueado no bolso e a tela é a do carro).
   bool get _bgIdle => _inBackground && !CarService.instance.connected.value;
 
-  /// 15/12 (Ricardo: o celular esquentava no CarPlay/Android Auto): com a
-  /// tela "use a tela do carro" por cima, o mapa do celular não aparece.
-  /// Ícone, câmera e grupo param de ser animados (antes ~20 vezes por
-  /// segundo, por baixo da trava); a navegação, a voz e o carro seguem.
-  bool get _phoneHidden =>
-      _inBackground ||
-      (CarService.instance.connected.value && CarService.instance.onCarScreen.value);
-
   /// [_pauseWork] em vigor (desfeito por [_syncBackgroundWork]).
   bool _workPaused = false;
 
@@ -702,7 +694,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _subs.add(CarService.instance.actions.listen(_onCarAction));
     _subs.add(CarService.instance.carGps.listen(_onCarGps));
     CarService.instance.connected.addListener(_onCarConnected);
-    CarService.instance.onCarScreen.addListener(_onPhoneShown);
     // Rota retomada depois de o Android fechar o app: pergunta no carro.
     if (widget.resumed && !widget.simulate) {
       Future.delayed(const Duration(seconds: 4), () {
@@ -874,7 +865,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     CarService.instance.upcoming.value = const [];
     _routeTrafficTimer?.cancel();
     CarService.instance.connected.removeListener(_onCarConnected);
-    CarService.instance.onCarScreen.removeListener(_onPhoneShown);
     _askTollTimer?.cancel();
     _blinkTimer?.cancel();
     MediaService.instance.stop();
@@ -998,7 +988,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Enquanto alguém do grupo anda, redesenha a cada 2 s com a posição
     // estimada (a moto não fica parada esperando o próximo envio).
     _memberTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
-      if (!mounted || _phoneHidden) return;
+      if (!mounted || _inBackground) return;
       if (_members.any((m) => m.uid != widget.uid && _memberMoving(m))) {
         setState(() => _memberTick++);
       }
@@ -1064,9 +1054,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // 08/12 (Ricardo: o iPhone esquentava muito com o CarPlay): com o
     // CarPlay ligado a navegação roda pela tela do carro; o celular não
     // precisa ficar aceso no brilho máximo desenhando um segundo mapa.
-    // 15/12: no Android Auto também (a tela do celular pode apagar; o GPS
-    // segue no serviço com o carro conectado).
-    final car = CarService.instance.connected.value;
+    final car = Platform.isIOS && CarService.instance.connected.value;
     final nav = (_navigating || _sim != null) && !car;
     AppSettings.instance.keepScreenOn.value || nav
         ? WakelockPlus.enable()
@@ -1137,7 +1125,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // um retorno na mesma avenida.
         heading: p.speed > 3 && p.heading >= 0 ? p.heading : null);
     _refreshAhead(p);
-    if (_phoneHidden) {
+    if (_inBackground) {
       _me = p;
       // Com o carro, o grupo continua vendo a posição (01/12).
       if (CarService.instance.connected.value) {
@@ -1157,8 +1145,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (!_checkRoutePlazas(p)) _checkPois(p);
       _checkHalfway();
     }
-    if (!_phoneHidden) _updateCamera(p);
-    if (!_phoneHidden) _autoExit3d(p);
+    if (!_inBackground) _updateCamera(p);
+    if (!_inBackground) _autoExit3d(p);
     // A cena 3D também alimenta o carro, mesmo com o celular apagado.
     if (!_inBackground || CarService.instance.connected.value) _feed3d();
     if (kDebugMode && _sim != null) _logTest();
@@ -5665,7 +5653,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _onDrTick() {
     if (kDebugMode) _logScreenAlignment();
     final me = _me;
-    if (!mounted || _phoneHidden || _sim != null || me == null) return;
+    if (!mounted || _inBackground || _sim != null || me == null) return;
     final d = _snapper.tick(DateTime.now());
     if (d == null) return;
     _logShownSource(d);
@@ -5680,7 +5668,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Future<void> _logScreenAlignment() async {
     if (++_alignLogN % 3 != 0) return;
     final map = _map, shown = _shownMe;
-    if (map == null || shown == null || _phoneHidden) return;
+    if (map == null || shown == null || _inBackground) return;
     final head = _routeHead;
     try {
       // As duas juntas (a câmera anda a cada 50 ms).
@@ -5764,7 +5752,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _ensureGlideTimer() {
     _glideStart = DateTime.now();
     _glideTimer ??= Timer.periodic(const Duration(milliseconds: 50), (_) {
-      if (!mounted || _phoneHidden) return;
+      if (!mounted || _inBackground) return;
       final t = (DateTime.now().difference(_glideStart).inMilliseconds /
               _glideTime.inMilliseconds)
           .clamp(0.0, 1.0);
@@ -9015,17 +9003,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     CarService.instance.toast(tr('Rota retomada'));
   }
 
-  /// A trava do carro saiu da tela do celular: o mapa volta para a posição
-  /// atual (ficou parado enquanto estava escondido).
-  void _onPhoneShown() {
-    final me = _me;
-    if (!mounted || _phoneHidden || me == null) return;
-    setState(() {});
-    _lead = _leadMeters(me);
-    _glideMeTo(_shownPoint(me));
-    _updateCamera(me);
-  }
-
   void _onCarConnected() {
     if (!mounted) return;
     // 08/12: carro (re)conectado recebe de novo os veículos dos colegas e o seu.
@@ -9056,7 +9033,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _resumeFromCar();
     }
     setState(() {}); // o 3D do celular sai/volta com o carro
-    _onPhoneShown(); // desconectou: o mapa do celular volta a andar
     // Carro desconectou parado: corrige os pedágios marcados "Não".
     if (!CarService.instance.connected.value && _tollsToFix.isNotEmpty && _speedMs < 2) {
       _fixPendingTolls();

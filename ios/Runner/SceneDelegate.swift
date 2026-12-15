@@ -511,13 +511,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard let l = locations.last, l.horizontalAccuracy >= 0 else { return }
     let b = CarBridgeIOS.shared
-    // 15/12 (Ricardo: o iPhone esquentava no CarPlay): o app já manda a
-    // posição dele; este GPS fica de reserva, com precisão menor e sem
-    // acordar o app a cada segundo. Volta ao máximo assim que o app se cala.
-    let feeding = Date().timeIntervalSince(b.lastUpdateAt) <= 2
-    let want = feeding ? kCLLocationAccuracyNearestTenMeters : kCLLocationAccuracyBestForNavigation
-    if manager.desiredAccuracy != want { manager.desiredAccuracy = want }
-    if !feeding { b.sendGps(l) }
+    b.sendGps(l)
     // Sem notícias do app há 3 s, ou o carro andando (> 11 km/h) e a posição
     // do app parada há 5 s: o GPS do CarPlay assume o veículo (09/12).
     let silent = Date().timeIntervalSince(b.lastUpdateAt) > 3
@@ -1811,8 +1805,7 @@ final class CarDashboardSceneDelegate: UIResponder, CPTemplateApplicationDashboa
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard let l = locations.last, l.horizontalAccuracy >= 0 else { return }
     let b = CarBridgeIOS.shared
-    // 15/12: como no CarPlay, só acorda o app quando ele parou de mandar.
-    if b.carPlay == nil && Date().timeIntervalSince(b.lastUpdateAt) > 2 { b.sendGps(l) }
+    if b.carPlay == nil { b.sendGps(l) }
     let silent = Date().timeIntervalSince(b.lastUpdateAt) > 3
     let frozen = l.speed > 3 && Date().timeIntervalSince(b.lastMoveAt) > 5
     guard silent || frozen else { return }
