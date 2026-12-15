@@ -73,6 +73,8 @@ object CarMapStyle {
 
 /** Zoom do MapLibre (ladrilhos de 512) = zoom do Google - 1. */
 private const val ML_ZOOM_SHIFT = -1f
+/** Abaixo deste zoom (MapLibre) os radares viram um amontoado: escondidos. */
+private const val POI_MIN_ZOOM = 13f + ML_ZOOM_SHIFT
 
 /** Largura da linha da rota no mapa do carro (como no CarPlay). */
 const val ROUTE_LINE_WIDTH = 7f
@@ -141,12 +143,21 @@ class CarMapView(private val context: Context) {
         val layer = pinLayer ?: return
         layer.visibility = if (view3d != null) android.view.View.GONE else android.view.View.VISIBLE
         if (view3d != null) return
+        // 15/12 (foto do Ricardo: AA abriu com a cidade inteira e um monte de
+        // radares): os radares seguem o zoom REAL do mapa (abertura, pinça,
+        // arrasto, visão do comboio), não só o zoom que o app pediu.
+        val z = runCatching { map?.cameraPosition?.zoom?.toFloat() }.getOrNull()
+        val show = z != null && z >= POI_MIN_ZOOM
+        if (show != poisShown) {
+            poisShown = show
+            poiMarkers.forEach { it.isVisible = show }
+        }
         poiMarkers.forEach { placePin(it) }
         hazardMarkers.forEach { placePin(it) }
         memberMarkers.forEach { placePin(it) }
         me?.let { placePin(it) }
     }
-    private var poisShown = true
+    private var poisShown = false
 
     /** Alertas da comunidade, com o emoji do tipo (como no celular). */
     private fun drawHazards(g: MapLibreMap) {
@@ -561,7 +572,7 @@ class CarMapView(private val context: Context) {
         poiSig = 0
         hazardMarkers.clear()
         hazardSig = 0
-        poisShown = true
+        poisShown = false
         me = null
         pinLayer = null
         overlay = null
@@ -706,11 +717,6 @@ class CarMapView(private val context: Context) {
             else -> 13.8f
         } + CarState.zoomOffset + (if (nearTurn) 1.2f else 0f)).coerceIn(10f, 19f) + ML_ZOOM_SHIFT
         // Mapa bem afastado: os radares viram um amontoado que cobre as ruas.
-        val show = zoom >= 13f + ML_ZOOM_SHIFT
-        if (show != poisShown) {
-            poisShown = show
-            poiMarkers.forEach { it.isVisible = show; placePin(it) }
-        }
         // Veículo e câmera andam juntos, em passos pequenos, no tempo entre as
         // leituras (como no celular). Muito atrasado (celular ocupado): pula
         // direto para o lugar certo.
