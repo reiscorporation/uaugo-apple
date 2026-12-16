@@ -1858,7 +1858,8 @@ const mini = document.getElementById('mini'), mg = mini.getContext('2d');
 let miniFit = 0;
 function miniSize() {
   // no carro um pouco menor: a tela é baixa e o painel do Android Auto ocupa espaço
-  const d = Math.round(CAR ? Math.max(80, Math.min(120, innerHeight * 0.32))
+  // 16/12: o CarPlay manda o tamanho (md), menor na tela pequena.
+  const d = Math.round(CAR ? (carMini && carMini.md ? carMini.md : Math.max(80, Math.min(120, innerHeight * 0.32)))
     : Math.max(96, Math.min(150, miniFit || 1e9, Math.min(innerWidth, innerHeight) * 0.3)));
   const dpr = Math.min(2, devicePixelRatio || 1);
   if (mini.width !== d * dpr) { mini.width = mini.height = d * dpr; mini.style.width = mini.style.height = d + 'px'; }
@@ -1975,7 +1976,7 @@ window.sim3d = {
     // estrada, à direita da coluna do velocímetro).
     // 02/12: no carro vale a posição mandada pelo próprio carro (mr/mt); o
     // layout do celular também chega aqui (sem mr) e desfazia a do carro.
-    if (d.mr != null) carMini = { mr: d.mr, mt: d.mt };
+    if (d.mr != null) carMini = { mr: d.mr, mt: d.mt, md: d.md };
     const cm = CAR ? carMini : null;
     if (cm) { mini.style.left = 'auto'; mini.style.right = cm.mr + 'px'; }
     miniFit = !CAR && d.mb != null && d.my != null ? d.mb - d.my : 0;

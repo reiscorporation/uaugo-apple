@@ -727,7 +727,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       self?.showGroupRequests()
     }
     mapTemplate.leadingNavigationBarButtons = [search, sos]
-    mapTemplate.trailingNavigationBarButtons = groupOn ? [alert, group] : [alert, radar]
+    // 16/12 (Ricardo): no 3D sai o radar móvel de cima (ele já está na lista
+    // de alertas) e o alerta desce para a coluna do mapa, ao lado do
+    // velocímetro; o canto de cima à direita fica livre para o minimapa.
+    if shows3d {
+      mapTemplate.trailingNavigationBarButtons = groupOn ? [group] : []
+    } else {
+      mapTemplate.trailingNavigationBarButtons = groupOn ? [alert, group] : [alert, radar]
+    }
 
     // No mapa (máx. 4): 3D/mapa, zoom + e − e "mais" (encerrar navegação,
     // norte para cima, ver o comboio).
@@ -749,7 +756,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // 09/12 (Ricardo): o mapa mexe com os dedos (arrastar e pinça); o "Mover
     // o mapa" com setas fica só no menu "…" para telas que não mandam o toque.
     _ = move
-    var buttons = [view3d, more]
+    let alertMap = CPMapButton { [weak self] _ in self?.showAlerts() }
+    alertMap.image = Self.badge("exclamationmark.triangle.fill",
+                                fill: UIColor(red: 1, green: 193 / 255, blue: 7 / 255, alpha: 1), ink: .black)
+    // Alerta por último: fica embaixo, ao lado do velocímetro.
+    var buttons = [view3d, more, alertMap]
     // 14/12 (Ricardo): o zoom + e − na tela, como no Android Auto (no 3D a
     // câmera é a do 3D e o zoom não vale; fica como antes).
     if !in3d { buttons = [zoomIn, zoomOut, view3d, more] }
@@ -764,6 +775,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       buttons.insert(close, at: 0)
     }
     mapTemplate.mapButtons = buttons
+    mapVC.relayout3d()
   }
 
   /// Pedidos ao comboio (09/12), os mesmos do 📢 do Android Auto e do
@@ -798,7 +810,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   /// Botão redondo nas cores do UauGo (marinho #0F1B2D com desenho branco,
   /// ou laranja #FF7A1A no destaque), como os botões do mapa do celular.
-  static func badge(_ symbol: String, orange: Bool = false) -> UIImage? {
+  static func badge(_ symbol: String, orange: Bool = false,
+                    fill: UIColor? = nil, ink: UIColor = .white) -> UIImage? {
     // 15/12: menores na tela pequena (moto), pela escala da tela.
     let u = CarPlayMapViewController.ui
     let side: CGFloat = (44 * u).rounded()
@@ -807,10 +820,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let cfg = UIImage.SymbolConfiguration(pointSize: (20 * u).rounded(), weight: .bold)
     let icon = (UIImage(systemName: symbol, withConfiguration: cfg)
       ?? UIImage(systemName: "cube.fill", withConfiguration: cfg))?
-      .withTintColor(.white, renderingMode: .alwaysOriginal)
+      .withTintColor(ink, renderingMode: .alwaysOriginal)
     let img = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { ctx in
       let r = CGRect(x: 1, y: 1, width: side - 2, height: side - 2)
-      (orange ? accent : navy).setFill()
+      (fill ?? (orange ? accent : navy)).setFill()
       ctx.cgContext.fillEllipse(in: r)
       UIColor.white.withAlphaComponent(0.85).setStroke()
       ctx.cgContext.setLineWidth(2)
@@ -2875,6 +2888,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// esquerda da tela e o 3D ficava espremido no canto. Agora a cena tem o
   /// tamanho da tela inteira, com o centro (estrada e veículo) no meio da
   /// parte livre; o que sobra fica sob o cartão e além da borda direita.
+  func relayout3d() { if web != nil { layout3d() } }
+
   private func layout3d() {
     guard let w = web else { return }
     let s = view.safeAreaInsets
@@ -2888,14 +2903,19 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // 16/12 (Ricardo: "o 3D ficou pequeno e desenquadrado; deixar como
     // estava e mudar a proporção só dos alertas e do velocímetro"): a página
     // do 3D voltou ao tamanho de antes (sem zoom).
-    // Abaixo do minimapa do 3D (até 120 pt, mesma conta da página).
-    bannerTop.constant = 10 + max(80, min(120, b.height * 0.32)) + 10
+    // 16/12 (Ricardo): minimapa no canto de cima à direita (o alerta e o
+    // radar saíram da barra de cima no 3D) e ainda menor na tela pequena.
+    let md = (max(80, min(120, b.height * 0.32)) * (Self.compact ? max(0.6, Self.ui) : 1)).rounded()
+    let barRight = CarBridgeIOS.shared.groupOn // 📢 continua em cima à direita
+    let mt = barRight ? s.top + 8 : 8
+    // Avisos logo abaixo do minimapa.
+    bannerTop.constant = max(10, mt + md + 8 - s.top)
     w.frame = CGRect(x: 0, y: 0, width: width, height: b.height)
     guard webReady else { return }
     // Na página: à esquerda, o que fica sob o cartão; à direita, o que passa da tela.
     let l = s.left, r = width - b.width + s.right
     let js = "sim3d.layout({l:\(Int(l) + 8),r:\(Int(r) + 8),b:\(Int(s.bottom) + 8),t:64," +
-      "mr:\(Int(r) + 10),mt:\(Int(s.top) + 10)})"
+      "mr:\(Int(width - b.width) + 8),mt:\(Int(mt)),md:\(Int(md))})"
     w.evaluateJavaScript(js, completionHandler: nil)
   }
 
@@ -2961,7 +2981,9 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let maxW = bannerMaxW()
     let pad: CGFloat = 20 // margem interna da PaddedLabel
     // 15/12: na tela pequena (moto) a letra acompanha a escala da tela.
-    let small = max(11, (13 * Self.ui).rounded()), big = max(small, (17 * Self.ui).rounded())
+    // 16/12 (Ricardo): no 3D os avisos menores.
+    let k: CGFloat = web != nil ? 0.8 : 1
+    let small = max(10, (13 * k * Self.ui).rounded()), big = max(small, (17 * k * Self.ui).rounded())
     var chosen: CGFloat = small
     var width = maxW
     for size in stride(from: big, through: small, by: -1) {
@@ -2982,7 +3004,9 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   }
 
   /// Largura máxima da placa de aviso (um terço da tela do carro).
-  private func bannerMaxW() -> CGFloat { max(160 * Self.ui, view.bounds.width * 0.33) }
+  private func bannerMaxW() -> CGFloat {
+    web != nil ? max(130 * Self.ui, view.bounds.width * 0.26) : max(160 * Self.ui, view.bounds.width * 0.33)
+  }
 
   private var blink: Timer?
   private var blinkRed = false
