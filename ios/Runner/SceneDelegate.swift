@@ -731,7 +731,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // de alertas) e o alerta desce para a coluna do mapa, ao lado do
     // velocímetro; o canto de cima à direita fica livre para o minimapa.
     if shows3d {
-      mapTemplate.trailingNavigationBarButtons = groupOn ? [group] : []
+      // 16/12 (Ricardo): o 📢 do comboio também desce, ao lado do alerta.
+      mapTemplate.trailingNavigationBarButtons = []
     } else {
       mapTemplate.trailingNavigationBarButtons = groupOn ? [alert, group] : [alert, radar]
     }
@@ -761,6 +762,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
                                 fill: UIColor(red: 1, green: 193 / 255, blue: 7 / 255, alpha: 1), ink: .black)
     // Alerta por último: fica embaixo, ao lado do velocímetro.
     var buttons = [view3d, more, alertMap]
+    if groupOn {
+      let groupMap = CPMapButton { [weak self] _ in self?.showGroupRequests() }
+      groupMap.image = Self.badge("megaphone.fill")
+      buttons = [view3d, more, groupMap, alertMap]
+    }
     // 14/12 (Ricardo): o zoom + e − na tela, como no Android Auto (no 3D a
     // câmera é a do 3D e o zoom não vale; fica como antes).
     if !in3d { buttons = [zoomIn, zoomOut, view3d, more] }
@@ -2906,8 +2912,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // 16/12 (Ricardo): minimapa no canto de cima à direita (o alerta e o
     // radar saíram da barra de cima no 3D) e ainda menor na tela pequena.
     let md = (max(80, min(120, b.height * 0.32)) * (Self.compact ? max(0.6, Self.ui) : 1)).rounded()
-    let barRight = CarBridgeIOS.shared.groupOn // 📢 continua em cima à direita
-    let mt = barRight ? s.top + 8 : 8
+    let mt: CGFloat = 8 // nada em cima à direita no 3D
     // Avisos logo abaixo do minimapa.
     bannerTop.constant = max(10, mt + md + 8 - s.top)
     w.frame = CGRect(x: 0, y: 0, width: width, height: b.height)
