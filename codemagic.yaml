@@ -112,6 +112,21 @@ workflows:
           pip3 install -q pyjwt cryptography requests
           python3 tool/asc_testflight_equipe.py
 
+  ios-loja:
+    name: UauGo iOS - enviar para revisão da App Store
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    integrations:
+      app_store_connect: UauGo ASC
+    triggering:
+      events: []
+    scripts:
+      - name: Enviar para revisão
+        script: |
+          # VERSAO e NOVIDADES vêm no disparo.
+          pip3 install -q pyjwt cryptography requests
+          python3 tool/asc_enviar_revisao.py
+
   ios-compilar:
     name: UauGo iOS - só compilar (sem publicar)
     instance_type: mac_mini_m2
