@@ -1690,7 +1690,12 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     if text + kind != maneuverKey {
       maneuverKey = text + kind
       let mv = CPManeuver()
-      mv.instructionVariants = [Self.shortInstruction(text)]
+      // 15/12 (Ricardo: "às vezes o banner de próximo passo sobrepõe tudo"):
+      // frase longa (sem nome de via reconhecido) virava um cartão de várias
+      // linhas por cima do mapa. Agora vai a frase curta e versões ainda mais
+      // curtas; o CarPlay mostra a primeira que cabe. Na tela pequena, nunca
+      // mais de ~24 letras.
+      mv.instructionVariants = Self.instructionVariants(text, compact: CarPlayMapViewController.compact)
       mv.symbolImage = Self.symbol(kind)
       mv.initialTravelEstimates = est
       maneuver = mv
@@ -1722,6 +1727,28 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   /// Só o nome da via ("Curva acentuada à esquerda para permanecer na Avenida
   /// Leão Treze" -> "Av. Leão Treze"): a seta já mostra a manobra e o cartão
   /// do CarPlay fica com 1 linha. Sem via no texto (chegada, saída), fica igual.
+  static func instructionVariants(_ t: String, compact: Bool) -> [String] {
+    let full = shortInstruction(t)
+    var out: [String] = []
+    for n in (compact ? [24, 16] : [40, 24, 16]) {
+      let v = capWords(full, n)
+      if !out.contains(v) { out.append(v) }
+    }
+    return out
+  }
+
+  /// Corta na última palavra inteira que cabe em n letras (sem reticências).
+  static func capWords(_ t: String, _ n: Int) -> String {
+    if t.count <= n { return t }
+    var acc = ""
+    for w in t.split(separator: " ") {
+      let next = acc.isEmpty ? String(w) : acc + " " + String(w)
+      if next.count > n { break }
+      acc = next
+    }
+    return acc.isEmpty ? String(t.prefix(n)) : acc
+  }
+
   static func shortInstruction(_ t: String) -> String {
     var base = t
     if let r = base.range(of: " em direção", options: .caseInsensitive) {
@@ -2159,7 +2186,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     bannerWidth = bannerLabel.widthAnchor.constraint(equalToConstant: 200)
     // 03/12 (foto): embaixo à direita, ao lado dos botões do CarPlay (longe
     // do cartão da manobra).
-    hexRight = speedBox.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66)
+    hexRight = speedBox.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -66)
     hexW = speedBox.widthAnchor.constraint(equalToConstant: Self.hexSide)
     hexH = speedBox.heightAnchor.constraint(equalToConstant: Self.hexSide)
     speedW = speedLabel.widthAnchor.constraint(equalToConstant: Self.hexSide - 14)
@@ -2167,7 +2194,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     limitY = limitLabel.topAnchor.constraint(equalTo: speedBox.topAnchor, constant: -16)
     limitW = limitLabel.widthAnchor.constraint(equalToConstant: 40)
     limitH = limitLabel.heightAnchor.constraint(equalToConstant: 40)
-    bannerRight = bannerLabel.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66)
+    bannerRight = bannerLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -66)
     miniW = miniView.widthAnchor.constraint(equalToConstant: 150)
     miniH = miniView.heightAnchor.constraint(equalToConstant: 104)
     NSLayoutConstraint.activate([
@@ -2225,6 +2252,10 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       appliedUi = u
       applyScale()
     }
+    if hexRight.constant != -rightEdge {
+      hexRight.constant = -rightEdge
+      bannerRight.constant = -rightEdge
+    }
     applyPadding()
     if bannerMaxW() != lastBannerMaxW { lastBannerMaxW = bannerMaxW(); fitBanner() }
     layout3d()
@@ -2255,13 +2286,19 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// Coluna dos botões redondos do CarPlay (à direita), pela escala.
   static var buttonsW: CGFloat { 22 + 44 * ui }
 
+  /// 15/12 (foto na moto: "o velocímetro ficou muito centralizado"): a área
+  /// segura do CarPlay já desconta a coluna dos botões, e os 66 pt eram
+  /// somados por cima, deixando um vão. Agora: borda direita da área segura
+  /// (+8) ou a coluna dos botões, o que for maior (medido da borda da tela).
+  private var rightEdge: CGFloat { max(view.safeAreaInsets.right + 8, Self.buttonsW) }
+
   /// Aplica a escala da tela aos nossos elementos.
   private func applyScale() {
     let u = Self.ui
     let side = (Self.hexSide * u).rounded()
     hexW.constant = side
     hexH.constant = side
-    hexRight.constant = -Self.buttonsW
+    hexRight.constant = -rightEdge
     speedW.constant = side - 14 * u
     glass.path = Self.hexPath(side)
     let lim = (40 * u).rounded()
@@ -2272,7 +2309,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     limitLabel.layer.cornerRadius = lim / 2
     limitLabel.layer.borderWidth = max(3, 5 * u)
     limitLabel.font = .systemFont(ofSize: 16 * u, weight: .heavy)
-    bannerRight.constant = -Self.buttonsW
+    bannerRight.constant = -rightEdge
     miniW.constant = (150 * u).rounded()
     miniH.constant = (104 * u).rounded()
     toastLabel.font = .systemFont(ofSize: max(12, 17 * u), weight: .heavy)
@@ -2296,7 +2333,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // para o resto da tela à direita dele e sumia atrás dos botões): fica a
     // 60% da largura da tela, abaixo do cartão.
     let w = view.bounds.width
-    let right: CGFloat = Self.buttonsW // botões do CarPlay
+    let right: CGFloat = rightEdge // botões do CarPlay
     var left = max(0, 2 * w * 0.6 - w + right)
     // 09/12 (foto do Ricardo): o minimapa fica embaixo, no começo da área
     // livre, e o veículo caía bem atrás dele. Agora o veículo vai para a
@@ -2769,6 +2806,9 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let cfg = WKWebViewConfiguration()
     cfg.userContentController = uc
     let w = WKWebView(frame: view.bounds, configuration: cfg)
+    // 15/12 (Ricardo: "no 3D ficou muito espremido no CarPlay pequeno"): a
+    // página (minimapa, avisos) na mesma escala dos outros elementos.
+    if #available(iOS 14.0, *) { w.pageZoom = Self.ui }
     w.isOpaque = false
     w.backgroundColor = UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 1)
     w.scrollView.isScrollEnabled = false
@@ -2844,14 +2884,18 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // borda esquerda e se alarga além da direita, com o centro no meio da
     // parte livre.
     let width = max(b.width, 2 * visMid)
-    // Abaixo do minimapa do 3D (até 120 pt, mesma conta da página).
-    bannerTop.constant = 10 + max(80, min(120, b.height * 0.32)) + 10
+    // Página com zoom (escala da tela): 1 px da página = z pt.
+    let z = Self.ui
+    if #available(iOS 14.0, *), abs(w.pageZoom - z) > 0.01 { w.pageZoom = z }
+    // Abaixo do minimapa do 3D (até 120 px da página, mesma conta da página).
+    bannerTop.constant = 10 + max(80, min(120, b.height / z * 0.32)) * z + 10
     w.frame = CGRect(x: 0, y: 0, width: width, height: b.height)
     guard webReady else { return }
     // Na página: à esquerda, o que fica sob o cartão; à direita, o que passa da tela.
-    let l = s.left, r = width - b.width + s.right
-    let js = "sim3d.layout({l:\(Int(l) + 8),r:\(Int(r) + 8),b:\(Int(s.bottom) + 8),t:64," +
-      "mr:\(Int(r) + 10),mt:\(Int(s.top) + 10)})"
+    let l = s.left, r = width - b.width + max(s.right, rightEdge - 8)
+    func px(_ v: CGFloat) -> Int { Int((v / z).rounded()) }
+    let js = "sim3d.layout({l:\(px(l) + 8),r:\(px(r) + 8),b:\(px(s.bottom) + 8),t:64," +
+      "mr:\(px(r) + 10),mt:\(px(s.top) + 10)})"
     w.evaluateJavaScript(js, completionHandler: nil)
   }
 
