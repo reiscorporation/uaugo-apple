@@ -900,9 +900,12 @@ exports.onTollReport = onDocumentWritten(
     };
     let car = agree("car");
     let moto = agree("moto");
-    // Administração do UauGo: o valor informado vale para todos na hora.
+    // Administração do UauGo e testadores (Gold): o valor informado vale
+    // para todos na hora (16/12, Ricardo: "os testadores têm autonomia de
+    // mudar e já virar regra, pois são pessoas sérias").
     const mine = event.data?.after?.data();
-    const isAdmin = mine && (await db.doc(`platformAdmins/${event.params.uid}`).get()).exists;
+    const isAdmin = mine && ((await db.doc(`platformAdmins/${event.params.uid}`).get()).exists ||
+      (await db.doc(`gold/${event.params.uid}`).get()).exists);
     if (isAdmin) {
       if (mine.car != null) car = mine.car;
       if (mine.moto != null) moto = mine.moto;
@@ -952,8 +955,9 @@ exports.onSpeedReport = onDocumentWritten(
     const isGold = async (u) => (await isAdmin(u)) || (await db.doc(`gold/${u}`).get()).exists;
     const admin = await isAdmin(uid);
     let method = admin ? "admin" : "gold";
-    if (!admin) {
-      const gold = await isGold(uid);
+    // 16/12 (Ricardo): testadores (Gold) também valem na hora, sozinhos.
+    const gold = admin || await isGold(uid);
+    if (!gold) {
       // Pilotos comuns só respondem sobre radar ("o radar existe?", 08/11).
       if (!gold && mine.kind !== "r") return;
       const since = Date.now() - 180 * 24 * 3600 * 1000;
