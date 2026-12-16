@@ -34,9 +34,56 @@ class TollService {
   /// Tabela já carregada (sem esperar); null se ainda não chegou.
   TollTable? get cached => _table;
 
-  /// Valores que este piloto informou nesta sessão (carro, moto), pela chave
-  /// da praça: a tela mostra na hora, antes da tabela nova chegar.
+  /// Valores que este piloto informou (carro, moto em R\$), pela chave da
+  /// praça. 16/12 (Ricardo: "confirmo o pedágio e no outro dia continua
+  /// errado"): antes ficavam só na memória e sumiam ao fechar o app; o valor
+  /// só mudava para ele quando o servidor aceitava (2 pilotos ou a
+  /// administração). Agora ficam gravados no celular (180 dias) e valem
+  /// para ele na hora, em cima da tabela.
   final Map<String, (double?, double?)> mine = {};
+  static const _kMine = 'tollMine';
+  static const _mineDays = 180;
+
+  Future<void> _loadMine() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_kMine);
+      if (raw == null) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final j = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      for (final e in j.entries) {
+        final v = e.value as List;
+        final at = (v.length > 2 ? v[2] as num? : null)?.toInt() ?? now;
+        if (now - at > _mineDays * 86400000) continue;
+        mine.putIfAbsent(e.key, () => ((v[0] as num?)?.toDouble(), (v[1] as num?)?.toDouble()));
+      }
+    } catch (e) {
+      debugPrint('Pedágios informados: $e');
+    }
+  }
+
+  Future<void> _saveMine(String key, double? car, double? moto) async {
+    final p = await SharedPreferences.getInstance();
+    Map<String, dynamic> j = {};
+    try {
+      j = (jsonDecode(p.getString(_kMine) ?? '{}') as Map).cast<String, dynamic>();
+    } catch (_) {}
+    j[key] = [car, moto, DateTime.now().millisecondsSinceEpoch];
+    await p.setString(_kMine, jsonEncode(j));
+  }
+
+  /// A tabela com os valores informados por este piloto por cima.
+  TollTable _withMine(TollTable t) {
+    if (mine.isEmpty) return t;
+    return TollTable([
+      for (final p in t.plazas)
+        if (mine[p.key] case (final c, final m)?)
+          TollPlaza(p.pts, c ?? p.car,
+              m == null ? p.moto : (m == 0 ? 0.0 : ((c ?? p.car) ?? 0) > 0 ? m / (c ?? p.car)! : p.moto),
+              p.radius, source: TollSource.users, name: p.name)
+        else
+          p,
+    ], t.month);
+  }
   Future<TollTable?>? _loading;
 
   /// Última conferência da versão da tabela.
@@ -68,10 +115,11 @@ class TollService {
       } catch (e) {
         debugPrint('Cartão nos pedágios: $e');
       }
+      await _loadMine();
       final dir = await getApplicationSupportDirectory();
       final cache = File('${dir.path}/$_file');
       if (await cache.exists()) {
-        _table = await compute(_parse, await cache.readAsBytes());
+        _table = _withMine(await compute(_parse, await cache.readAsBytes()));
       }
       await _refresh(cache);
     } catch (e) {
@@ -94,7 +142,7 @@ class TollService {
     final parsed = await compute(_parse, bytes);
     await cache.writeAsBytes(bytes, flush: true);
     await prefs.setInt(_kVersion, version);
-    _table = parsed;
+    _table = _withMine(parsed);
   }
 
   /// O piloto informa (ou confirma) o valor de uma praça: carro e moto em
@@ -102,6 +150,10 @@ class TollService {
   /// vale para todos quando outro piloto informar valor parecido
   /// (functions: onTollReport). Precisa de conta (não anônima).
   Future<void> report(String key, {double? car, double? moto}) async {
+    // Vale para este piloto na hora, mesmo sem internet ou sem conta.
+    mine[key] = (car, moto);
+    await _saveMine(key, car, moto);
+    if (_table case final t?) _table = _withMine(t);
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) throw StateError('sem login');
     await FirebaseFirestore.instance
@@ -111,7 +163,6 @@ class TollService {
       'moto': moto,
       'at': FieldValue.serverTimestamp(),
     });
-    mine[key] = (car, moto);
     // A função refaz a tabela em segundos: busca a nova logo em seguida.
     Future.delayed(const Duration(seconds: 6), () async {
       _checkedAt = DateTime.now();

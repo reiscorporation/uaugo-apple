@@ -2862,7 +2862,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // 23/11: corrige na própria tela do carro (lista de valores perto do
       // atual); sem escolha em 60 s, fica para corrigir no celular.
       final isMoto = _myBike.style.isMoto;
-      final cur = ((isMoto ? (moto ?? car) : car) ?? 0) * 100;
+      // 16/12 (Pirassununga ficou "moto R\$ 0,10"): com a moto isenta na
+      // tabela (0), a lista começava em R\$ 0 e só ia até R\$ 2,00; agora
+      // parte da metade do carro, o valor mais comum para moto.
+      final base = isMoto ? ((moto ?? 0) > 0 ? moto : (car != null ? car / 2 : null)) : car;
+      final cur = (base ?? 0) * 100;
       final c = _carTollPick = Completer<int?>();
       CarService.instance.tollEdit(
           t.name.isEmpty ? tr('Valor do pedágio') : t.name, cur.round());

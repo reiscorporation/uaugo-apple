@@ -10,11 +10,13 @@
 //   pedágio), RadarIndex (limite do radar).
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/geo.dart';
 import '../logic/radars.dart';
@@ -49,6 +51,7 @@ class SpeedFixService {
   void start() {
     if (_sub != null) return;
     RadarIndex.limitFix = radarKmh;
+    _loadMine();
     _sub = FirebaseFirestore.instance
         .collection('speedFixes')
         .limit(5000)
@@ -119,6 +122,47 @@ class SpeedFixService {
   bool? _admin;
   final _local = <String, SpeedFix>{};
 
+  /// 16/12 (Ricardo: "altero a velocidade da via e no outro dia, quando
+  /// passo no local, continua errada"): a correção deste usuário ficava só
+  /// na memória (sumia ao fechar o app) e para todos só vale com 1
+  /// administrador ou 2 Gold. Agora fica gravada no celular (180 dias) e
+  /// vale para ele na hora, em cima das publicadas.
+  static const _kMine = 'speedMine';
+  static const _mineDays = 180;
+  bool _mineLoaded = false;
+
+  Future<void> _loadMine() async {
+    if (_mineLoaded) return;
+    _mineLoaded = true;
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_kMine);
+      if (raw == null) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final j = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      for (final e in j.entries) {
+        final v = (e.value as Map).cast<String, dynamic>();
+        if (now - ((v['at'] as num?)?.toInt() ?? now) > _mineDays * 86400000) continue;
+        if (_parse(v) case final f?) _local.putIfAbsent(e.key, () => f);
+      }
+      if (_local.isNotEmpty) fixes.value = {...fixes.value, ..._local};
+    } catch (e) {
+      debugPrint('Correções gravadas: $e');
+    }
+  }
+
+  Future<void> _saveMine(String key, SpeedFix f) async {
+    final p = await SharedPreferences.getInstance();
+    Map<String, dynamic> j = {};
+    try {
+      j = (jsonDecode(p.getString(_kMine) ?? '{}') as Map).cast<String, dynamic>();
+    } catch (_) {}
+    j[key] = {
+      'kind': f.kind, 'lat': f.lat, 'lng': f.lng, 'dir': f.dir, 'kmh': f.kmh,
+      'at': DateTime.now().millisecondsSinceEpoch,
+    };
+    await p.setString(_kMine, jsonEncode(j));
+  }
+
   /// Administrador da plataforma? A correção dele vale na hora para todos.
   Future<bool> isAdmin() async {
     final u = FirebaseAuth.instance.currentUser;
@@ -174,9 +218,13 @@ class SpeedFixService {
     if (uid == null) return;
     // 01/12: o limite da via corrigido vale na hora neste aparelho (antes
     // esperava o servidor publicar; sem internet na estrada, nunca valia).
-    if (kind == 'v' && kmh >= 20) {
-      _local[key] = SpeedFix('v', lat, lng, dir < 0 ? -1 : dir % 360, max(20, min(130, kmh)));
+    // 16/12: vale também para radar e pedágio, e fica gravado (_saveMine).
+    if (kmh >= 20 || (kmh == 0 && kind == 'r')) {
+      final f = SpeedFix(kind, lat, lng, dir < 0 ? -1 : dir % 360,
+          kmh == 0 ? 0 : max(20, min(130, kmh)));
+      _local[key] = f;
       fixes.value = {...fixes.value, ..._local};
+      await _saveMine(key, f);
     }
     await FirebaseFirestore.instance
         .doc('speedReports/$key/reports/$uid')
