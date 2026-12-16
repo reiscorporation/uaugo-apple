@@ -526,6 +526,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     applyRoute(b.route)
     mapVC.setVehicleImage(b.vehicleImage)
     mapVC.onMap = { [weak self] in self?.set3d(false) }
+    mapVC.onScale = { [weak self] in self?.refreshButtons() }
     if !b.last.isEmpty { apply(b.last) }
   }
 
@@ -706,20 +707,23 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   func refreshButtons() {
     let groupOn = CarBridgeIOS.shared.groupOn
+    // 15/12 (foto na moto: tudo aglomerado): na tela pequena a barra de cima
+    // fica só com os ícones (os botões do CarPlay têm o tamanho do texto).
+    let small = CarPlayMapViewController.compact
     // Emojis coloridos, como os botões do celular (o CarPlay pinta os
     // desenhos da barra de uma cor só; o emoji mantém as cores).
     let search = CPBarButton(title: "🔍") { [weak self] _ in self?.showSearch() }
-    let sos = CPBarButton(title: "🆘 SOS") { [weak self] _ in self?.showSos() }
-    let alert = CPBarButton(title: tx("⚠️ Alert", "⚠️ Alerta", "⚠️ Alerta")) { [weak self] _ in
+    let sos = CPBarButton(title: small ? "🆘" : "🆘 SOS") { [weak self] _ in self?.showSos() }
+    let alert = CPBarButton(title: small ? "⚠️" : tx("⚠️ Alert", "⚠️ Alerta", "⚠️ Alerta")) { [weak self] _ in
       self?.showAlerts()
     }
-    let radar = CPBarButton(title: "📸 Radar") { _ in
+    let radar = CPBarButton(title: small ? "📸" : "📸 Radar") { _ in
       CarBridgeIOS.shared.action("radar")
     }
     // 09/12 (Ricardo): no comboio, os pedidos ao grupo ("Preciso abastecer"…)
     // num toque, no lugar do radar (o radar móvel continua na lista de
     // alertas), como o 📢 do Android Auto.
-    let group = CPBarButton(title: tx("📢 Group", "📢 Grupo", "📢 Grupo")) { [weak self] _ in
+    let group = CPBarButton(title: small ? "📢" : tx("📢 Group", "📢 Grupo", "📢 Grupo")) { [weak self] _ in
       self?.showGroupRequests()
     }
     mapTemplate.leadingNavigationBarButtons = [search, sos]
@@ -795,10 +799,12 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   /// Botão redondo nas cores do UauGo (marinho #0F1B2D com desenho branco,
   /// ou laranja #FF7A1A no destaque), como os botões do mapa do celular.
   static func badge(_ symbol: String, orange: Bool = false) -> UIImage? {
-    let side: CGFloat = 44
+    // 15/12: menores na tela pequena (moto), pela escala da tela.
+    let u = CarPlayMapViewController.ui
+    let side: CGFloat = (44 * u).rounded()
     let navy = UIColor(red: 15 / 255, green: 27 / 255, blue: 45 / 255, alpha: 1)
     let accent = UIColor(red: 1, green: 122 / 255, blue: 26 / 255, alpha: 1)
-    let cfg = UIImage.SymbolConfiguration(pointSize: 20, weight: .bold)
+    let cfg = UIImage.SymbolConfiguration(pointSize: (20 * u).rounded(), weight: .bold)
     let icon = (UIImage(systemName: symbol, withConfiguration: cfg)
       ?? UIImage(systemName: "cube.fill", withConfiguration: cfg))?
       .withTintColor(.white, renderingMode: .alwaysOriginal)
@@ -1971,6 +1977,33 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   /// no alto à direita, colada aos botões (~28% da largura).
   private var bannerWidth: NSLayoutConstraint!
   private var lastBannerMaxW: CGFloat = 0
+  /// 15/12 (foto na moto: "está tudo muito aglomerado, não dá pra ver nem a
+  /// rota"): tamanho dos nossos elementos pela tela do carro. 1 numa tela de
+  /// carro comum (800×480 pt ou maior); menor nas telas pequenas (moto),
+  /// até 0,6. Os cartões e a barra de cima são do próprio CarPlay e não
+  /// mudam de tamanho.
+  static private(set) var ui: CGFloat = 1
+  static func uiFor(_ size: CGSize) -> CGFloat {
+    guard size.width > 0, size.height > 0 else { return 1 }
+    return max(0.6, min(1, min(size.width / 800, size.height / 480)))
+  }
+  /// Tela pequena: a barra de cima fica só com os ícones.
+  static var compact: Bool { ui < 0.85 }
+  /// Avisado quando a escala muda (refaz os botões do CarPlay).
+  var onScale: (() -> Void)?
+  private var appliedUi: CGFloat = 1
+  private let glass = CAShapeLayer()
+  private var hexW: NSLayoutConstraint!
+  private var hexH: NSLayoutConstraint!
+  private var hexRight: NSLayoutConstraint!
+  private var speedW: NSLayoutConstraint!
+  private var limitW: NSLayoutConstraint!
+  private var limitH: NSLayoutConstraint!
+  private var limitX: NSLayoutConstraint!
+  private var limitY: NSLayoutConstraint!
+  private var bannerRight: NSLayoutConstraint!
+  private var miniW: NSLayoutConstraint!
+  private var miniH: NSLayoutConstraint!
   /// No 3D o minimapa redondo fica no alto à direita: o aviso desce abaixo dele.
   private var bannerTop: NSLayoutConstraint!
   private let hintLabel = PaddedLabel()
@@ -2060,18 +2093,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // placa do limite no canto de cima, à direita.
     speedBox.translatesAutoresizingMaskIntoConstraints = false
     speedBox.backgroundColor = .clear
-    let hex = UIBezierPath()
     // 03/12 (foto na moto): 96 cobria o veículo na tela pequena; 64.
-    let w: CGFloat = Self.hexSide, h: CGFloat = Self.hexSide
-    hex.move(to: CGPoint(x: w * 0.14, y: 0))
-    hex.addLine(to: CGPoint(x: w * 0.86, y: 0))
-    hex.addLine(to: CGPoint(x: w, y: h / 2))
-    hex.addLine(to: CGPoint(x: w * 0.86, y: h))
-    hex.addLine(to: CGPoint(x: w * 0.14, y: h))
-    hex.addLine(to: CGPoint(x: 0, y: h / 2))
-    hex.close()
-    let glass = CAShapeLayer()
-    glass.path = hex.cgPath
+    glass.path = Self.hexPath(Self.hexSide)
     // Marinho da marca quase opaco (o vidro transparente ficava cinza sobre o
     // mapa claro).
     glass.fillColor = UIColor(red: 15 / 255, green: 27 / 255, blue: 45 / 255, alpha: 0.9).cgColor
@@ -2134,24 +2157,35 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let g = view.safeAreaLayoutGuide
     bannerTop = bannerLabel.topAnchor.constraint(equalTo: g.topAnchor, constant: 10)
     bannerWidth = bannerLabel.widthAnchor.constraint(equalToConstant: 200)
+    // 03/12 (foto): embaixo à direita, ao lado dos botões do CarPlay (longe
+    // do cartão da manobra).
+    hexRight = speedBox.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66)
+    hexW = speedBox.widthAnchor.constraint(equalToConstant: Self.hexSide)
+    hexH = speedBox.heightAnchor.constraint(equalToConstant: Self.hexSide)
+    speedW = speedLabel.widthAnchor.constraint(equalToConstant: Self.hexSide - 14)
+    limitX = limitLabel.trailingAnchor.constraint(equalTo: speedBox.leadingAnchor, constant: 14)
+    limitY = limitLabel.topAnchor.constraint(equalTo: speedBox.topAnchor, constant: -16)
+    limitW = limitLabel.widthAnchor.constraint(equalToConstant: 40)
+    limitH = limitLabel.heightAnchor.constraint(equalToConstant: 40)
+    bannerRight = bannerLabel.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66)
+    miniW = miniView.widthAnchor.constraint(equalToConstant: 150)
+    miniH = miniView.heightAnchor.constraint(equalToConstant: 104)
     NSLayoutConstraint.activate([
-      // 03/12 (foto): embaixo à direita, ao lado dos botões do CarPlay (longe
-      // do cartão da manobra).
-      speedBox.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66),
+      hexRight,
       speedBox.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -10),
-      speedBox.widthAnchor.constraint(equalToConstant: Self.hexSide),
-      speedBox.heightAnchor.constraint(equalToConstant: Self.hexSide),
+      hexW,
+      hexH,
       speedLabel.centerXAnchor.constraint(equalTo: speedBox.centerXAnchor),
       speedLabel.centerYAnchor.constraint(equalTo: speedBox.centerYAnchor),
-      speedLabel.widthAnchor.constraint(equalToConstant: Self.hexSide - 14),
+      speedW,
       // Placa como no celular: no canto de cima à direita do hexágono.
-      limitLabel.trailingAnchor.constraint(equalTo: speedBox.leadingAnchor, constant: 14),
-      limitLabel.topAnchor.constraint(equalTo: speedBox.topAnchor, constant: -16),
-      limitLabel.widthAnchor.constraint(equalToConstant: 40),
-      limitLabel.heightAnchor.constraint(equalToConstant: 40),
+      limitX,
+      limitY,
+      limitW,
+      limitH,
       // 08/12 (foto): o aviso ficava embaixo; agora no alto à direita, ao
       // lado dos botões do CarPlay, igual no 2D e no 3D.
-      bannerLabel.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -66),
+      bannerRight,
       bannerTop,
       bannerWidth,
       toastLabel.centerXAnchor.constraint(equalTo: g.centerXAnchor),
@@ -2168,8 +2202,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     NSLayoutConstraint.activate([
       miniView.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
       miniView.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -10),
-      miniView.widthAnchor.constraint(equalToConstant: 150),
-      miniView.heightAnchor.constraint(equalToConstant: 104),
+      miniW,
+      miniH,
     ])
     setHint("Iniciando o UauGo…")
     applyStyle()
@@ -2182,6 +2216,15 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    let u = Self.uiFor(view.bounds.size)
+    if abs(u - Self.ui) > 0.01 {
+      Self.ui = u
+      onScale?()
+    }
+    if abs(u - appliedUi) > 0.01 {
+      appliedUi = u
+      applyScale()
+    }
     applyPadding()
     if bannerMaxW() != lastBannerMaxW { lastBannerMaxW = bannerMaxW(); fitBanner() }
     layout3d()
@@ -2193,8 +2236,50 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     layout3d()
   }
 
-  /// Lado do hexágono do velocímetro (pt).
+  /// Lado do hexágono do velocímetro (pt), numa tela de carro comum.
   static let hexSide: CGFloat = 64
+
+  static func hexPath(_ w: CGFloat) -> CGPath {
+    let h = w
+    let hex = UIBezierPath()
+    hex.move(to: CGPoint(x: w * 0.14, y: 0))
+    hex.addLine(to: CGPoint(x: w * 0.86, y: 0))
+    hex.addLine(to: CGPoint(x: w, y: h / 2))
+    hex.addLine(to: CGPoint(x: w * 0.86, y: h))
+    hex.addLine(to: CGPoint(x: w * 0.14, y: h))
+    hex.addLine(to: CGPoint(x: 0, y: h / 2))
+    hex.close()
+    return hex.cgPath
+  }
+
+  /// Coluna dos botões redondos do CarPlay (à direita), pela escala.
+  static var buttonsW: CGFloat { 22 + 44 * ui }
+
+  /// Aplica a escala da tela aos nossos elementos.
+  private func applyScale() {
+    let u = Self.ui
+    let side = (Self.hexSide * u).rounded()
+    hexW.constant = side
+    hexH.constant = side
+    hexRight.constant = -Self.buttonsW
+    speedW.constant = side - 14 * u
+    glass.path = Self.hexPath(side)
+    let lim = (40 * u).rounded()
+    limitW.constant = lim
+    limitH.constant = lim
+    limitX.constant = 14 * u
+    limitY.constant = -16 * u
+    limitLabel.layer.cornerRadius = lim / 2
+    limitLabel.layer.borderWidth = max(3, 5 * u)
+    limitLabel.font = .systemFont(ofSize: 16 * u, weight: .heavy)
+    bannerRight.constant = -Self.buttonsW
+    miniW.constant = (150 * u).rounded()
+    miniH.constant = (104 * u).rounded()
+    toastLabel.font = .systemFont(ofSize: max(12, 17 * u), weight: .heavy)
+    hintLabel.font = .systemFont(ofSize: max(12, 16 * u), weight: .bold)
+    paintSpeed()
+    fitBanner()
+  }
 
   /// O veículo fica na área livre (fora do cartão de manobra do CarPlay) e
   /// mais para baixo, com a estrada à frente ocupando a tela (como no
@@ -2211,7 +2296,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // para o resto da tela à direita dele e sumia atrás dos botões): fica a
     // 60% da largura da tela, abaixo do cartão.
     let w = view.bounds.width
-    let right: CGFloat = 66 // botões do CarPlay
+    let right: CGFloat = Self.buttonsW // botões do CarPlay
     var left = max(0, 2 * w * 0.6 - w + right)
     // 09/12 (foto do Ricardo): o minimapa fica embaixo, no começo da área
     // livre, e o veículo caía bem atrás dele. Agora o veículo vai para a
@@ -2789,11 +2874,11 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       : (speedBlinkRed ? UIColor(red: 1, green: 75 / 255, blue: 75 / 255, alpha: 1)
                        : UIColor(red: 1, green: 210 / 255, blue: 63 / 255, alpha: 1))
     let t = NSMutableAttributedString(string: "\(kmhNow)", attributes: [
-      .font: UIFont.monospacedDigitSystemFont(ofSize: 28, weight: .heavy),
+      .font: UIFont.monospacedDigitSystemFont(ofSize: 28 * Self.ui, weight: .heavy),
       .foregroundColor: color,
     ])
     t.append(NSAttributedString(string: "\nKM/H", attributes: [
-      .font: UIFont.systemFont(ofSize: 8, weight: .semibold),
+      .font: UIFont.systemFont(ofSize: max(6, 8 * Self.ui), weight: .semibold),
       .foregroundColor: ink.withAlphaComponent(0.85),
       .kern: 2,
     ]))
@@ -2831,9 +2916,11 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // se não couber em 3 linhas.
     let maxW = bannerMaxW()
     let pad: CGFloat = 20 // margem interna da PaddedLabel
-    var chosen: CGFloat = 13
+    // 15/12: na tela pequena (moto) a letra acompanha a escala da tela.
+    let small = max(11, (13 * Self.ui).rounded()), big = max(small, (17 * Self.ui).rounded())
+    var chosen: CGFloat = small
     var width = maxW
-    for size in stride(from: CGFloat(17), through: 13, by: -1) {
+    for size in stride(from: big, through: small, by: -1) {
       let f = UIFont.systemFont(ofSize: size, weight: .heavy)
       let attrs: [NSAttributedString.Key: Any] = [.font: f]
       let r = (t as NSString).boundingRect(
@@ -2851,7 +2938,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   }
 
   /// Largura máxima da placa de aviso (um terço da tela do carro).
-  private func bannerMaxW() -> CGFloat { max(160, view.bounds.width * 0.33) }
+  private func bannerMaxW() -> CGFloat { max(160 * Self.ui, view.bounds.width * 0.33) }
 
   private var blink: Timer?
   private var blinkRed = false
