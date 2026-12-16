@@ -2334,7 +2334,11 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // 60% da largura da tela, abaixo do cartão.
     let w = view.bounds.width
     let right: CGFloat = rightEdge // botões do CarPlay
-    var left = max(0, 2 * w * 0.6 - w + right)
+    // 16/12 (Ricardo, moto: "mover um pouco a rodovia e a rota para a
+    // direita, para sair dos cartões do CarPlay"): na tela pequena os cartões
+    // ocupam mais da largura; o veículo vai para 68% (70% em telas bem pequenas).
+    let frac: CGFloat = Self.ui < 0.7 ? 0.7 : (Self.compact ? 0.68 : 0.6)
+    var left = max(0, 2 * w * frac - w + right)
     // 09/12 (foto do Ricardo): o minimapa fica embaixo, no começo da área
     // livre, e o veículo caía bem atrás dele. Agora o veículo vai para a
     // direita do minimapa (com folga), sem passar dos botões.
@@ -2806,9 +2810,6 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     let cfg = WKWebViewConfiguration()
     cfg.userContentController = uc
     let w = WKWebView(frame: view.bounds, configuration: cfg)
-    // 15/12 (Ricardo: "no 3D ficou muito espremido no CarPlay pequeno"): a
-    // página (minimapa, avisos) na mesma escala dos outros elementos.
-    if #available(iOS 14.0, *) { w.pageZoom = Self.ui }
     w.isOpaque = false
     w.backgroundColor = UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 1)
     w.scrollView.isScrollEnabled = false
@@ -2884,18 +2885,17 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // borda esquerda e se alarga além da direita, com o centro no meio da
     // parte livre.
     let width = max(b.width, 2 * visMid)
-    // Página com zoom (escala da tela): 1 px da página = z pt.
-    let z = Self.ui
-    if #available(iOS 14.0, *), abs(w.pageZoom - z) > 0.01 { w.pageZoom = z }
-    // Abaixo do minimapa do 3D (até 120 px da página, mesma conta da página).
-    bannerTop.constant = 10 + max(80, min(120, b.height / z * 0.32)) * z + 10
+    // 16/12 (Ricardo: "o 3D ficou pequeno e desenquadrado; deixar como
+    // estava e mudar a proporção só dos alertas e do velocímetro"): a página
+    // do 3D voltou ao tamanho de antes (sem zoom).
+    // Abaixo do minimapa do 3D (até 120 pt, mesma conta da página).
+    bannerTop.constant = 10 + max(80, min(120, b.height * 0.32)) + 10
     w.frame = CGRect(x: 0, y: 0, width: width, height: b.height)
     guard webReady else { return }
     // Na página: à esquerda, o que fica sob o cartão; à direita, o que passa da tela.
-    let l = s.left, r = width - b.width + max(s.right, rightEdge - 8)
-    func px(_ v: CGFloat) -> Int { Int((v / z).rounded()) }
-    let js = "sim3d.layout({l:\(px(l) + 8),r:\(px(r) + 8),b:\(px(s.bottom) + 8),t:64," +
-      "mr:\(px(r) + 10),mt:\(px(s.top) + 10)})"
+    let l = s.left, r = width - b.width + s.right
+    let js = "sim3d.layout({l:\(Int(l) + 8),r:\(Int(r) + 8),b:\(Int(s.bottom) + 8),t:64," +
+      "mr:\(Int(r) + 10),mt:\(Int(s.top) + 10)})"
     w.evaluateJavaScript(js, completionHandler: nil)
   }
 
