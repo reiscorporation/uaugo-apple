@@ -42,6 +42,7 @@ import 'l10n/i18n.dart';
 import 'services/usage_service.dart';
 import 'services/siri_service.dart';
 import 'map/map_source.dart';
+import 'services/brand_service.dart';
 
 /// Paleta da marca: azul-marinho (confiança, segurança, tecnologia) como base,
 /// laranja só no que chama ação (iniciar, alertas, a marca) e verde-água para
@@ -180,6 +181,7 @@ Future<void> main() async {
   };
   // Mapa: endereço decidido no servidor (config.json); vale já o último salvo.
   await MapSource.load();
+  await BrandService.load(); // nome/símbolo/logos da marca (servidor)
   MapSource.refresh(); // sem esperar: não atrasa a abertura
   await NotificationService.init();
   await SharedPlaceService.instance.init();

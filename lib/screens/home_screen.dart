@@ -53,6 +53,7 @@ import 'about_screen.dart';
 import 'history_screen.dart';
 import 'settings_screen.dart';
 import '../l10n/i18n.dart';
+import '../services/brand_service.dart';
 import '../services/calendar_service.dart';
 
 /// Tela inicial do app.
@@ -1111,12 +1112,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Image.asset('assets/branding/mapa_pontilhado.png',
                         fit: BoxFit.contain),
                   ),
-                  Image.asset('assets/branding/uaugo_marca.png',
-                      width: 104, height: 104),
+                  const BrandLogo('uaugo_marca', width: 104, height: 104),
                 ]),
               ),
               const SizedBox(height: 4),
-              Text('UauGo',
+              BrandName(
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineMedium
                       ?.copyWith(fontWeight: FontWeight.bold)),
@@ -1227,7 +1227,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 label: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(tr('Comunidade')),
                   const SizedBox(width: 6),
-                  Image.asset('assets/branding/uaugo_marca.png', height: 18),
+                  const BrandLogo('uaugo_marca', height: 18),
                 ]),
               ),
               const SizedBox(height: 8),

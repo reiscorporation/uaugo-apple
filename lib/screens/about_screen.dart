@@ -13,6 +13,7 @@ import '../brand.dart';
 import '../l10n/i18n.dart';
 import '../services/app_settings.dart' show routeEngineOn;
 import '../services/app_version.dart';
+import '../services/brand_service.dart';
 
 /// Sobre o app: autoria (HelpAITech) e créditos das fontes de dados.
 class AboutScreen extends StatelessWidget {
@@ -38,12 +39,11 @@ class AboutScreen extends StatelessWidget {
           Center(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(28),
-              child: Image.asset('assets/branding/comboio_logo.png',
-                  width: 120, height: 120),
+              child: const BrandLogo('comboio_logo', width: 120, height: 120),
             ),
           ),
           const SizedBox(height: 12),
-          Text('UauGo',
+          BrandName(
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall
                   ?.copyWith(fontWeight: FontWeight.bold)),

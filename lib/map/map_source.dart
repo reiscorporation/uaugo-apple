@@ -15,6 +15,7 @@ import 'dart:io' show Platform;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/brand_service.dart';
 import '../services/car_service.dart';
 
 class MapSource {
@@ -63,6 +64,7 @@ class MapSource {
       if (r.statusCode != 200) return;
       final m = jsonDecode(r.body);
       if (m is Map) await _saveCar(m);
+      if (m is Map) BrandService.apply(m['marca']); // marca do servidor (17/12)
       final u = m is Map ? m['mapa'] : null;
       if (u is! String || !valid(u)) return;
       _url = u;

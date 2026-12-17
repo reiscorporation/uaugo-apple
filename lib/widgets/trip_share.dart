@@ -26,6 +26,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart'
     show CameraUpdate, LatLng, LatLngBounds;
 
 import '../logic/geo.dart';
+import '../services/brand_service.dart';
 import '../logic/itinerary.dart';
 import '../logic/route_gif.dart';
 import '../services/profile_service.dart';
@@ -216,8 +217,8 @@ Future<Uint8List> buildShareImage(TripRecord t, MapShot? shot) async {
 
   // Logo do app no canto do mapa.
   try {
-    final logo = await rootBundle.load('assets/branding/comboio_logo.png');
-    final li = (await (await ui.instantiateImageCodec(logo.buffer.asUint8List(),
+    final logo = Uint8List.fromList(await BrandService.bytes('comboio_logo'));
+    final li = (await (await ui.instantiateImageCodec(logo,
                 targetWidth: 150))
             .getNextFrame())
         .image;
@@ -359,8 +360,8 @@ Future<Uint8List?> buildRouteGif(TripRecord t, UauMapController? map,
   c.drawImageRect(snap, Rect.fromLTWH(0, 0, snap.width.toDouble(), mapH / k),
       Rect.fromLTWH(0, 0, w, mapH), Paint()..filterQuality = FilterQuality.medium);
   try {
-    final logo = await rootBundle.load('assets/branding/comboio_logo.png');
-    final li = (await (await ui.instantiateImageCodec(logo.buffer.asUint8List(),
+    final logo = Uint8List.fromList(await BrandService.bytes('comboio_logo'));
+    final li = (await (await ui.instantiateImageCodec(logo,
                 targetWidth: 64))
             .getNextFrame())
         .image;
