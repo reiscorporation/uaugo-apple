@@ -371,7 +371,8 @@ exports.clubNotify = onCall(callOpts, async (req) => {
     body += ` "${message.trim().slice(0, 140)}"`;
   }
 
-  const data = { type: `club_${type}`, clubId, from: uid, name };
+  // "from" é reservado pelo FCM (dava "internal" no app, 17/12).
+  const data = { type: `club_${type}`, clubId, fromUid: uid, name };
   if (isHelp && validCoords(lat, lng)) {
     data.lat = String(lat);
     data.lng = String(lng);
