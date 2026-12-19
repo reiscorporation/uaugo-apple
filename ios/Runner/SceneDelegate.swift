@@ -1649,6 +1649,11 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
   func applyRoute(_ pts: [CLLocationCoordinate2D]) {
     mapVC.setRoute(pts)
+    // 19/12 (Ricardo): terminada a rota no 3D, a página do 3D ficava na tela
+    // (só o fim da sessão reavaliava o 3D, ainda com a rota velha), o botão
+    // 2D virava "o 3D abre ao navegar" e nova rota não aparecia. Toda troca
+    // de rota reavalia o 3D e os botões.
+    update3d()
   }
 
   /// O app respondeu: some o "Iniciando o UauGo…".
@@ -1732,7 +1737,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let had = session != nil
     session?.finishTrip()
     session = nil
-    if had { update3d() }
+    _ = had
+    update3d()
     trip = nil
     maneuver = nil
     maneuverKey = ""
