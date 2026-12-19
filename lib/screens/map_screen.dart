@@ -513,6 +513,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Position? _lastSentPos;
   List<(double, double)> _routeRecs = [];
 
+  /// A rota é só a ligação das paradas em linha reta (roteiro sem traçado).
+  /// 19/12 (revisão da Play): essa linha não segue as ruas, então não vai
+  /// para a tela do carro como rota.
+  bool _routeStraight = false;
+
+  /// O que a tela do carro recebe como rota: nada quando é linha reta.
+  List<(double, double)> get _carRoute =>
+      _routeStraight ? const [] : _routeRecs;
+
   double? _riderAlong; // quanto já percorreu da rota (m)
   ({double along, double offset, double bearing})? _proj;
 
@@ -3561,7 +3570,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ? decodePolyline(poly)
         : _stops.map((s) => LatLng(s.lat, s.lng)).toList());
     _routeRecs = [for (final q in _route) (q.latitude, q.longitude)];
-    CarService.instance.route(_routeRecs);
+    _routeStraight = poly.isEmpty;
+    CarService.instance.route(_carRoute);
     // 15/12: a manobra vai junto com a rota, sem esperar o próximo GPS.
     final me = _me;
     if (me != null) {
@@ -8074,7 +8084,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Vale também no comboio (na visão solo): os outros pilotos aparecem na
   /// pista com o veículo de cada um (_feedRiders3d).
   bool get _canShow3d =>
-      _view == _MapView.solo && _routeRecs.length >= 2 &&
+      _view == _MapView.solo && _routeRecs.length >= 2 && !_routeStraight &&
       (_navigating || _sim != null) && _online3d;
 
   /// Botão do 3D: onde ele já pode abrir e também na expedição com roteiro,
@@ -9009,7 +9019,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     ActiveTrip.save(_trip!);
     if (_sim == null && _bgGps != _keepGpsInBackground) _startGps();
-    if (_routeRecs.length >= 2) CarService.instance.route(_routeRecs);
+    if (_routeRecs.length >= 2) CarService.instance.route(_carRoute);
     CarService.instance.toast(tr('Rota retomada'));
   }
 
@@ -9057,7 +9067,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
     }
     if (!CarService.instance.connected.value) return;
-    if (_routeRecs.length >= 2) CarService.instance.route(_routeRecs, force: true);
+    if (_routeRecs.length >= 2) CarService.instance.route(_carRoute, force: true);
     final ec = AppSettings.instance.emergencyContact.value;
     CarService.instance.emergency(ec?.$1, ec?.$2, force: true);
     _sendPoisToCar();
