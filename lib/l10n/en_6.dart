@@ -252,4 +252,7 @@ const en6 = <String, String>{
   'Abrir qual app de música?': 'Open which music app?',
   'Comandos de voz pela Siri': 'Voice commands with Siri',
   'Diga "E aí Siri" e: "Navegar com o UauGo", "Ir para casa com o UauGo", "Procurar posto no UauGo", "Marcar radar no UauGo" ou "Quanto falta no UauGo". O alerta e a lupa do mapa também ouvem o que você fala.': 'Say "Hey Siri" and: "Navigate with UauGo", "Go home with UauGo", "Search for gas station in UauGo", "Report radar in UauGo" or "How far to go in UauGo". The map alert and magnifier buttons also listen to what you say.',
+  'O UauGo traça rotas só na América do Sul. Escolha a saída e o destino na América do Sul.': 'UauGo plans routes only in South America. Choose a start and destination in South America.',
+  'Não foi possível calcular a rota. Confira a internet e tente de novo.': 'Could not calculate the route. Check your internet and try again.',
+  'Fora do Brasil: sem alertas de radar e sem valores de pedágio.': 'Outside Brazil: no speed camera alerts and no toll prices.',
 };

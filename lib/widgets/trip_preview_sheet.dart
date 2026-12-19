@@ -20,6 +20,7 @@ import '../map/uau_map.dart';
 
 import '../logic/best_order.dart';
 import '../logic/costs.dart';
+import '../logic/coverage.dart';
 import '../logic/geo.dart' show decodePolyline;
 import '../logic/itinerary.dart';
 import '../logic/radars.dart' show distanceMeters;
@@ -31,6 +32,7 @@ import '../models/expedition.dart' show StopType;
 import '../models/trip.dart';
 import 'place_search.dart';
 import '../services/app_settings.dart';
+import '../services/car_service.dart';
 import '../services/profile_service.dart';
 import '../services/planned_trips_service.dart';
 import '../services/toll_service.dart';
@@ -82,6 +84,15 @@ class TripPreviewSheet extends StatefulWidget {
 /// Recalcula a rota quando o piloto muda alguma opção.
 class _TripPreviewSheetState extends State<TripPreviewSheet> {
   Trip? _trip;
+
+  /// Por que não há rota (fora da área ou falha do motor); null = há rota.
+  String? _fail;
+
+  /// Algum ponto fora da área do motor: não adianta "Tentar de novo".
+  bool _outside = false;
+
+  /// Algum ponto fora do Brasil (sem radares nem valores de pedágio).
+  bool _abroad = false;
 
   /// Rotas possíveis (a 1ª é a indicada); o piloto escolhe outra.
   List<Trip> _options = const [];
@@ -390,6 +401,27 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
   Future<void> _calc() async {
     // Recalcular (opção trocada) depois de armado = o piloto mexeu: cancela.
     if (_countdown != null) _cancelAuto();
+    // 19/12 (revisão da Play): fora da área do motor (América do Sul) não
+    // traça rota nenhuma e avisa no celular e no carro, em vez de deixar o
+    // carro parado sem resposta.
+    final pts = [
+      for (final p in _points) (p.lat, p.lng),
+      ..._vias,
+    ];
+    _outside = pts.any((p) => !inRouteCoverage(p.$1, p.$2));
+    _abroad = pts.any((p) => !inBrazil(p.$1, p.$2));
+    if (_outside) {
+      _cancelAuto();
+      setState(() {
+        _trip = null;
+        _options = const [];
+        _tollCost = null;
+        _loading = false;
+        _fail = tr('O UauGo traça rotas só na América do Sul. Escolha a saída e o destino na América do Sul.');
+      });
+      _tellCar(_fail!);
+      return;
+    }
     setState(() => _loading = true);
     final t = await TripService.build(
       title: _title,
@@ -406,12 +438,26 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
       _options = t == null ? const [] : [t, ...t.alternatives.take(2)];
       _tollCost = null;
       _loading = false;
+      _fail = t == null
+          ? tr('Não foi possível calcular a rota. Confira a internet e tente de novo.')
+          : null;
     });
+    if (t == null) {
+      _cancelAuto();
+      _tellCar(_fail!);
+    }
     _calcTolls();
     if (_autoArmed && t != null) {
       _autoArmed = false;
       _startCountdown(t);
     }
+  }
+
+  /// Sem rota: avisa também na tela do carro (e fala, se o destino veio
+  /// por voz), para o motorista não ficar sem resposta.
+  void _tellCar(String text) {
+    if (CarService.instance.connected.value) CarService.instance.toast(text);
+    if (widget.autoStart) VoiceService.instance.reply(text);
   }
 
   /// Frases de pedágio da prévia.
@@ -972,12 +1018,13 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
               // Sem rota (sinal caiu, troca de Wi-Fi para dados): sem Iniciar e
               // Simular, então oferece calcular de novo aqui mesmo.
               Row(children: [
-                Expanded(child: Text(tr('Não foi possível calcular a rota. Confira a internet.'))),
-                TextButton.icon(
-                  onPressed: _calc,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(tr('Tentar de novo')),
-                ),
+                Expanded(child: Text(_fail ?? tr('Não foi possível calcular a rota. Confira a internet.'))),
+                if (!_outside)
+                  TextButton.icon(
+                    onPressed: _calc,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(tr('Tentar de novo')),
+                  ),
               ])
             else ...[
               // Saída: agora ou planejada (data e hora).
@@ -1094,6 +1141,13 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
                   child: Text('🚫 $_rodizio',
                       style: const TextStyle(
                           color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                ),
+              // Fora do Brasil a rota sai, mas sem os dados do país.
+              if (_abroad)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(tr('Fora do Brasil: sem alertas de radar e sem valores de pedágio.'),
+                      style: TextStyle(color: Colors.amber.shade800)),
                 ),
               // Pedágios: valor para o veículo ou aviso de valor não fornecido.
               for (final line in _tollLines(t))
