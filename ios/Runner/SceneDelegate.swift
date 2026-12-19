@@ -2279,11 +2279,10 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     }
     if hexRight.constant != -rightEdge {
       hexRight.constant = -rightEdge
-      bannerRight.constant = -rightEdge
     }
     applyPadding()
-    if bannerMaxW() != lastBannerMaxW { lastBannerMaxW = bannerMaxW(); fitBanner() }
     layout3d()
+    placeBanner()
   }
 
   // O cartão de manobra aparece/some: a parte livre da tela muda.
@@ -2334,7 +2333,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     limitLabel.layer.cornerRadius = lim / 2
     limitLabel.layer.borderWidth = max(3, 5 * u)
     limitLabel.font = .systemFont(ofSize: 16 * u, weight: .heavy)
-    bannerRight.constant = -rightEdge
+    placeBanner()
     miniW.constant = (150 * u).rounded()
     miniH.constant = (104 * u).rounded()
     toastLabel.font = .systemFont(ofSize: max(12, 17 * u), weight: .heavy)
@@ -2823,7 +2822,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       web = nil
       webReady = false
       speedBox.isHidden = false
-      bannerTop.constant = 10
+      placeBanner()
       return
     }
     let uc = WKUserContentController()
@@ -2919,8 +2918,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // radar saíram da barra de cima no 3D) e ainda menor na tela pequena.
     let md = (max(80, min(120, b.height * 0.32)) * (Self.compact ? max(0.6, Self.ui) : 1)).rounded()
     let mt: CGFloat = 8 // nada em cima à direita no 3D
-    // Avisos logo abaixo do minimapa.
-    bannerTop.constant = max(10, mt + md + 8 - s.top)
+    md3d = md
+    placeBanner()
     w.frame = CGRect(x: 0, y: 0, width: width, height: b.height)
     guard webReady else { return }
     // Na página: à esquerda, o que fica sob o cartão; à direita, o que passa da tela.
@@ -2990,10 +2989,11 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     // (até um terço da tela) e no máximo 3 linhas; só diminui a letra (até 13)
     // se não couber em 3 linhas.
     let maxW = bannerMaxW()
-    let pad: CGFloat = 20 // margem interna da PaddedLabel
     // 15/12: na tela pequena (moto) a letra acompanha a escala da tela.
     // 16/12 (Ricardo): no 3D os avisos menores.
     let k: CGFloat = web != nil ? 0.8 : 1
+    // Faixa fina: a margem interna também é menor.
+    let pad: CGFloat = bannerLabel.pad.left + bannerLabel.pad.right
     let small = max(10, (13 * k * Self.ui).rounded()), big = max(small, (17 * k * Self.ui).rounded())
     var chosen: CGFloat = small
     var width = maxW
@@ -3006,7 +3006,7 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
         attributes: attrs, context: nil)
       chosen = size
       width = min(maxW, ceil(r.width) + pad + 2)
-      if r.height <= f.lineHeight * 3 + 1 { break }
+      if r.height <= f.lineHeight * (thinBanner ? 2 : 3) + 1 { break }
     }
     bannerWidth.constant = width
     bannerLabel.preferredMaxLayoutWidth = width - pad
@@ -3014,9 +3014,43 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     bannerLabel.invalidateIntrinsicContentSize()
   }
 
-  /// Largura máxima da placa de aviso (um terço da tela do carro).
+  /// Largura máxima da placa de aviso (um terço da tela do carro). Faixa
+  /// fina: o espaço entre os botões de cima (🔍 🆘) e o minimapa.
   private func bannerMaxW() -> CGFloat {
-    web != nil ? max(130 * Self.ui, view.bounds.width * 0.26) : max(160 * Self.ui, view.bounds.width * 0.33)
+    if thinBanner {
+      return max(120, view.bounds.width - (md3d + 16) - Self.topLeftButtonsW)
+    }
+    return web != nil ? max(130 * Self.ui, view.bounds.width * 0.26) : max(160 * Self.ui, view.bounds.width * 0.33)
+  }
+
+  /// Lado do minimapa redondo do 3D (alto à direita), medido em layout3d.
+  private var md3d: CGFloat = 0
+
+  /// 19/12 (Ricardo: no CarPlay pequeno, o alerta no 3D tampava a visão):
+  /// no 3D da tela pequena o aviso vira uma faixa fina no alto, na altura do
+  /// minimapa, entre os botões de cima (🔍 🆘) e o minimapa.
+  private var thinBanner: Bool { web != nil && Self.compact }
+
+  /// Largura reservada aos botões de cima à esquerda (🔍 e 🆘 do CarPlay,
+  /// que não informa a medida deles).
+  static var topLeftButtonsW: CGFloat { compact ? 116 : 156 }
+
+  /// Põe a placa no lugar do modo atual (2D, 3D ou faixa fina) e refaz a
+  /// letra se a largura disponível mudou.
+  private func placeBanner() {
+    let s = view.safeAreaInsets
+    if thinBanner {
+      // Mesmo alto do minimapa (8 pt da borda de cima, como na página).
+      bannerTop.constant = 8 - s.top
+      bannerRight.constant = -(md3d + 16)
+      bannerLabel.pad = PaddedLabel.thinPad
+    } else {
+      // 3D: logo abaixo do minimapa; 2D: no alto, ao lado dos botões.
+      bannerTop.constant = web != nil ? max(10, 8 + md3d + 8 - s.top) : 10
+      bannerRight.constant = -rightEdge
+      bannerLabel.pad = PaddedLabel.defaultPad
+    }
+    if bannerMaxW() != lastBannerMaxW { lastBannerMaxW = bannerMaxW(); fitBanner() }
   }
 
   private var blink: Timer?
@@ -3076,23 +3110,28 @@ final class Sim3DHandler: NSObject, WKScriptMessageHandler {
 }
 
 final class PaddedLabel: UILabel {
-  private static let pad = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+  static let defaultPad = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+  /// Faixa fina do aviso no 3D da tela pequena (19/12).
+  static let thinPad = UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)
+  var pad = PaddedLabel.defaultPad {
+    didSet { if pad != oldValue { invalidateIntrinsicContentSize(); setNeedsDisplay() } }
+  }
 
   override func drawText(in rect: CGRect) {
-    super.drawText(in: rect.inset(by: Self.pad))
+    super.drawText(in: rect.inset(by: pad))
   }
 
   // 11/12 (foto do Ricardo: "Posto policial à f..."): a quebra de linha era
   // calculada sem descontar a margem interna, e o texto saía cortado.
   override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines n: Int) -> CGRect {
-    let r = super.textRect(forBounds: bounds.inset(by: Self.pad), limitedToNumberOfLines: n)
-    return r.inset(by: UIEdgeInsets(top: -Self.pad.top, left: -Self.pad.left,
-                                    bottom: -Self.pad.bottom, right: -Self.pad.right))
+    let r = super.textRect(forBounds: bounds.inset(by: pad), limitedToNumberOfLines: n)
+    return r.inset(by: UIEdgeInsets(top: -pad.top, left: -pad.left,
+                                    bottom: -pad.bottom, right: -pad.right))
   }
 
   override var intrinsicContentSize: CGSize {
     let s = super.intrinsicContentSize
-    return CGSize(width: s.width + 20, height: s.height + 12)
+    return CGSize(width: s.width + pad.left + pad.right, height: s.height + pad.top + pad.bottom)
   }
 }
 
