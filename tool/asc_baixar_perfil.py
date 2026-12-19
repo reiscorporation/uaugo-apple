@@ -12,7 +12,8 @@ import time
 import jwt
 import requests
 
-NOME = "UauGo App Store"
+# 19/12: a conta 2 do Codemagic usa o perfil "UauGo App Store 2".
+NOME = os.environ.get("PERFIL") or "UauGo App Store"
 PASTA = os.path.expanduser("~/Library/MobileDevice/Provisioning Profiles")
 
 

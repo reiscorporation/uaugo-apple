@@ -233,3 +233,131 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
+
+  # 19/12: segunda conta do Codemagic (a do Orçamento Fácil, chave
+  # "orcamento-facil-asc", certificado helpaitech_distribution gerado nela).
+  # O certificado da conta antiga não sai de lá, então esta conta usa o
+  # perfil próprio "UauGo App Store 2" (o "UauGo App Store" fica intacto).
+  # Ordem: ios-perfil-2 (uma vez) -> Settings > Code signing identities >
+  # iOS provisioning profiles > Fetch profiles -> ios-testflight-2.
+  # O número do build continua da conta antiga (+26: a Apple já tem até 26).
+  ios-perfil-2:
+    name: UauGo iOS - perfil da conta 2 (1 vez)
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    integrations:
+      app_store_connect: orcamento-facil-asc
+    triggering:
+      events: []
+    scripts:
+      - name: Perfil UauGo App Store 2
+        script: |
+          set -e
+          ID=$(app-store-connect bundle-ids list \
+                 --bundle-id-identifier "helpaitech.comboio" \
+                 --strict-match-identifier --platform IOS --json \
+               | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d[0]["id"] if d else "")')
+          echo "Bundle ID resource: $ID"
+          test -n "$ID"
+          # Certificado de distribuição mais novo = o gerado nesta conta.
+          CERT=$(app-store-connect certificates list --type DISTRIBUTION --json \
+                 | python3 -c 'import sys,json; d=json.load(sys.stdin); d.sort(key=lambda c:c["attributes"]["expirationDate"]); print(d[-1]["id"]); [print(c["attributes"]["name"], c["attributes"]["expirationDate"], file=sys.stderr) for c in d]')
+          echo "Certificado: $CERT"
+          for P in $(app-store-connect profiles list --json \
+                     | python3 -c 'import sys,json; print(" ".join(p["id"] for p in json.load(sys.stdin) if p["attributes"]["name"]=="UauGo App Store 2"))'); do
+            app-store-connect profiles delete "$P"
+          done
+          app-store-connect profiles create "$ID" \
+            --certificate-ids "$CERT" --type IOS_APP_STORE \
+            --name "UauGo App Store 2"
+
+  ios-testflight-2:
+    name: UauGo iOS -> TestFlight (conta 2)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    integrations:
+      app_store_connect: orcamento-facil-asc
+    environment:
+      groups:
+        - Motor   # ROUTE_ENGINE e ROUTE_ENGINE_KEY (motor próprio), cadastradas no Codemagic
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: helpaitech.comboio
+    triggering:
+      events: []   # só quando disparar manualmente no Codemagic
+    scripts:
+      - name: Motor
+        script: |
+          # 04/12: mostra só o tamanho (nunca o valor) das variáveis do motor.
+          echo "ROUTE_ENGINE: ${#ROUTE_ENGINE} caracteres; ROUTE_ENGINE_KEY: ${#ROUTE_ENGINE_KEY}; MOTOR_URL: ${#MOTOR_URL}"
+          # SO_CHECAR=1 no disparo: para aqui (nada é compilado nem publicado).
+          if [ "$SO_CHECAR" = "1" ]; then echo "Só checagem"; exit 1; fi
+      - name: Assinatura
+        script: |
+          pip3 install -q pyjwt cryptography requests
+          PERFIL="UauGo App Store 2" python3 tool/asc_baixar_perfil.py
+          xcode-project use-profiles
+      - name: Dependências
+        script: |
+          flutter pub get
+          cd ios && pod install --repo-update
+      - name: Compilar IPA
+        script: |
+          # BUILD_NUMBER = contador de compilações do Codemagic (sempre sobe)
+          # 02/12: motor próprio (rotas sem Google). Endereço e chave vêm no
+          # disparo da compilação (variáveis ROUTE_ENGINE e ROUTE_ENGINE_KEY),
+          # nunca no repositório. Sem elas, o build falha (nada de Google).
+          MOTOR=""
+          # Ou: MOTOR_URL = endereço temporário (na VPS) com o JSON das duas.
+          if [ -n "$MOTOR_URL" ]; then
+            curl -fsS "$MOTOR_URL" -o /tmp/motor.json
+            export ROUTE_ENGINE=$(python3 -c 'import json;print(json.load(open("/tmp/motor.json"))["ROUTE_ENGINE"])')
+            export ROUTE_ENGINE_KEY=$(python3 -c 'import json;print(json.load(open("/tmp/motor.json"))["ROUTE_ENGINE_KEY"])')
+            rm -f /tmp/motor.json
+          fi
+          # Sem espaços/quebras e sem "/" no fim (colado no Codemagic com 1 a mais).
+          ROUTE_ENGINE=$(printf %s "$ROUTE_ENGINE" | tr -d '[:space:]' | sed 's:/*$::')
+          ROUTE_ENGINE_KEY=$(printf %s "$ROUTE_ENGINE_KEY" | tr -d '[:space:]')
+          echo "Motor: endereço ${#ROUTE_ENGINE} caracteres, chave ${#ROUTE_ENGINE_KEY}"
+          if [ -n "$ROUTE_ENGINE" ] && [ -n "$ROUTE_ENGINE_KEY" ]; then
+            MOTOR="--dart-define=ROUTE_ENGINE=$ROUTE_ENGINE --dart-define=ROUTE_ENGINE_KEY=$ROUTE_ENGINE_KEY"
+            echo "Motor próprio ligado"
+          else
+            # 04/12: sem o motor o app caía no Google (rotas e textos "pelo
+            # Google Maps" no iPhone). Agora o build para em vez disso.
+            echo "ERRO: ROUTE_ENGINE/ROUTE_ENGINE_KEY vazias (grupo Motor). Build cancelado para não sair com rotas do Google."
+            exit 1
+          fi
+          flutter build ipa --release $MOTOR \
+            --build-number=$((BUILD_NUMBER + 26)) \
+            --export-options-plist=/Users/builder/export_options.plist
+      - name: Símbolos para o Crashlytics
+        script: |
+          # 07/12: sem os dSYM o Crashlytics não mostra onde o app fechou.
+          # Falha aqui não impede a publicação.
+          find build/ios/archive/Runner.xcarchive/dSYMs -name "*.dSYM" -print0             | xargs -0 -I{} ios/Pods/FirebaseCrashlytics/upload-symbols                 -ai 1:400765436328:ios:ba1c01e9cd6c681dd7dd9d -p ios {} || true
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  ios-loja-2:
+    name: UauGo iOS - enviar para revisão (conta 2)
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    integrations:
+      app_store_connect: orcamento-facil-asc
+    triggering:
+      events: []
+    scripts:
+      - name: Enviar para revisão
+        script: |
+          # VERSAO e NOVIDADES vêm no disparo.
+          pip3 install -q pyjwt cryptography requests
+          python3 tool/asc_enviar_revisao.py
