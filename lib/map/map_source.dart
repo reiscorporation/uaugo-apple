@@ -15,6 +15,7 @@ import 'dart:io' show Platform;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../logic/weather.dart';
 import '../services/brand_service.dart';
 import '../services/car_service.dart';
 
@@ -39,6 +40,12 @@ class MapSource {
   /// cima. JSON pronto para o lado nativo (que confere os limites).
   static String carLayout = '{}';
 
+  static const _rainKey = 'rain_cfg';
+
+  /// 20/12 (Ricardo): regras do alerta de chuva no servidor ("chuva" no
+  /// config.json): mudar tempo/distância/regra não precisa de versão nova.
+  static RainConfig rain = const RainConfig();
+
   /// Aceita só https terminando em .pmtiles (evita config quebrado).
   static bool valid(String? u) {
     if (u == null) return false;
@@ -52,6 +59,8 @@ class MapSource {
       final s = (await SharedPreferences.getInstance()).getString(_key);
       if (valid(s)) _url = s!;
       carLayout = (await SharedPreferences.getInstance()).getString(_carKey) ?? '{}';
+      final rc = (await SharedPreferences.getInstance()).getString(_rainKey);
+      if (rc != null) rain = RainConfig.fromJson(jsonDecode(rc));
     } catch (_) {}
   }
 
@@ -64,12 +73,24 @@ class MapSource {
       if (r.statusCode != 200) return;
       final m = jsonDecode(r.body);
       if (m is Map) await _saveCar(m);
+      if (m is Map) await _saveRain(m['chuva']);
       if (m is Map) BrandService.apply(m['marca']); // marca do servidor (17/12)
       final u = m is Map ? m['mapa'] : null;
       if (u is! String || !valid(u)) return;
       _url = u;
       await (await SharedPreferences.getInstance()).setString(_key, u);
     } catch (_) {}
+  }
+
+  /// Vale na hora (a próxima consulta de chuva já usa).
+  static Future<void> _saveRain(Object? j) async {
+    rain = RainConfig.fromJson(j);
+    final p = await SharedPreferences.getInstance();
+    if (j is Map) {
+      await p.setString(_rainKey, jsonEncode(j));
+    } else {
+      await p.remove(_rainKey);
+    }
   }
 
   static Future<void> _saveCar(Map m) async {

@@ -255,4 +255,6 @@ const en6 = <String, String>{
   'O UauGo traça rotas só na América do Sul. Escolha a saída e o destino na América do Sul.': 'UauGo plans routes only in South America. Choose a start and destination in South America.',
   'Não foi possível calcular a rota. Confira a internet e tente de novo.': 'Could not calculate the route. Check your internet and try again.',
   'Fora do Brasil: sem alertas de radar e sem valores de pedágio.': 'Outside Brazil: no speed camera alerts and no toll prices.',
+  'Atenção: {0} na sua região': 'Attention: {0} in your area',
+  '🌧️ {0} na sua região': '🌧️ {0} in your area',
 };

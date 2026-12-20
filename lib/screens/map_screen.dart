@@ -23,6 +23,7 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../map/uau_map.dart';
+import '../map/map_source.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -963,9 +964,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
-    // Chuva à frente (opção): a cada 5 min (a 1ª em 20 s, com o GPS estável).
+    // Chuva à frente (opção): no intervalo do servidor (config.json "chuva",
+    // padrão 5 min; a 1ª em 20 s, com o GPS estável). O relógio bate a cada
+    // minuto para uma troca de intervalo no servidor valer na hora.
     _rainTimer?.cancel();
-    _rainTimer = Timer.periodic(const Duration(minutes: 5), (_) => _checkRain());
+    _rainTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (DateTime.now().difference(_lastRainCheck) >=
+          Duration(minutes: MapSource.rain.everyMin) - const Duration(seconds: 5)) {
+        _checkRain();
+      }
+    });
     Future.delayed(const Duration(seconds: 20), _checkRain);
     // Navegando sozinho (opção de trânsito): a cada 5 min (a 1ª em 30 s).
     _trafficTimer?.cancel();
@@ -1643,6 +1651,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   TollTable? _tollTable;
   Timer? _rainTimer;
   DateTime _lastRainAlert = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastRainCheck = DateTime.fromMillisecondsSinceEpoch(0);
+  RainLevel _lastRainAlertLevel = RainLevel.none;
+
+  /// Chuva onde o piloto estava na última consulta (avisa ao entrar/piorar).
+  RainLevel _rainHereLevel = RainLevel.none;
 
   /// Navegando sobre a rota (não fora dela).
   bool get _routeActive =>
@@ -1973,8 +1986,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _showTrafficBanner(tr('🏁 Metade do trajeto! Faltam {0}', [left]));
   }
 
-  /// Chuva à frente, a cada 10 km pela rota (até 50 km), conferida a cada
-  /// 5 min.
+  /// Chuva na rota e em volta dela (20/12): pontos a cada passo_km até
+  /// ate_km pela rota, e lado_km para cada lado; regras em MapSource.rain
+  /// (config.json do servidor). Avisa ao entrar numa área de chuva e quando
+  /// vem chuva MAIS FORTE que a de agora à frente. Vale igual no celular,
+  /// Android Auto e CarPlay (a faixa vira aviso na tela do carro).
   Future<void> _checkRain() async {
     final p = _me;
     // Só com a opção ligada e com rota traçada.
@@ -1984,35 +2000,64 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
     if (_speedMs < 3 && _sim == null) return; // parado: nada "à frente"
+    _lastRainCheck = DateTime.now();
+    final cfg = MapSource.rain;
     final w = _walker, pr = _proj;
     final onRoute = w != null && pr != null && pr.offset < 250;
-    const dists = [0, 10000, 20000, 30000, 40000, 50000];
+    final dists = cfg.distances;
     final pts = <(double, double)>[];
-    for (final d in dists) {
+    final group = <int>[]; // ponto → índice da distância
+    for (var i = 0; i < dists.length; i++) {
+      final d = dists[i];
+      double la, lo, brg;
       if (onRoute) {
         if (pr.along + d > w.length) break;
         final q = w.at(pr.along + d);
-        pts.add((q.lat, q.lng));
+        (la, lo, brg) = (q.lat, q.lng, q.bearing);
       } else {
         final q = _ahead(p.latitude, p.longitude, _bearing, d.toDouble());
-        pts.add((q.latitude, q.longitude));
+        (la, lo, brg) = (q.latitude, q.longitude, _bearing);
+      }
+      pts.add((la, lo));
+      group.add(i);
+      if (cfg.sideKm > 0) {
+        for (final s in const [-90.0, 90.0]) {
+          final q = _ahead(la, lo, brg + s, cfg.sideKm * 1000);
+          pts.add((q.latitude, q.longitude));
+          group.add(i);
+        }
       }
     }
-    final levels = await WeatherService.rainAt(pts);
-    if (!mounted || levels == null || levels.isEmpty) return;
-    // Já está chovendo onde o piloto está: não avisa "à frente".
-    if (levels.first != RainLevel.none) return;
-    for (var i = 1; i < levels.length; i++) {
-      if (levels[i] == RainLevel.none) continue;
-      if (DateTime.now().difference(_lastRainAlert) <
-          const Duration(minutes: 20)) {
-        return;
-      }
-      _lastRainAlert = DateTime.now();
-      if (_speak('rain')) _voice.alert(rainSpeech(levels[i], dists[i].toDouble()));
-      _showTrafficBanner(
-          tr('🌧️ {0} a ~{1} km à frente', [rainWord(levels[i]), dists[i] ~/ 1000]));
+    if (pts.isEmpty) return;
+    final raw = await WeatherService.rainAt(pts, cfg: cfg);
+    if (!mounted || raw == null || raw.length != pts.length) return;
+    // Nível de cada distância: o pior entre a linha e os lados.
+    final levels = List.filled(group.last + 1, RainLevel.none);
+    for (var k = 0; k < raw.length; k++) {
+      if (raw[k].index > levels[group[k]].index) levels[group[k]] = raw[k];
+    }
+    final prevHere = _rainHereLevel;
+    _rainHereLevel = levels.first;
+    final a = rainToAlert(levels);
+    if (a == null) return;
+    final (lvl, i) = a;
+    if (i == 0) {
+      // Já avisou desta chuva (ou o servidor desligou o aviso na região).
+      if (!cfg.warnHere || lvl.index <= prevHere.index) return;
+    } else if (DateTime.now().difference(_lastRainAlert) <
+            Duration(minutes: cfg.pauseMin) &&
+        lvl.index <= _lastRainAlertLevel.index) {
       return;
+    }
+    _lastRainAlert = DateTime.now();
+    _lastRainAlertLevel = lvl;
+    if (i == 0) {
+      if (_speak('rain')) _voice.alert(rainHereSpeech(lvl));
+      _showTrafficBanner(tr('🌧️ {0} na sua região', [rainWord(lvl)]));
+    } else {
+      if (_speak('rain')) _voice.alert(rainSpeech(lvl, dists[i].toDouble()));
+      _showTrafficBanner(
+          tr('🌧️ {0} a ~{1} km à frente', [rainWord(lvl), dists[i] ~/ 1000]));
     }
   }
 

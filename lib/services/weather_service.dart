@@ -19,7 +19,8 @@ import '../logic/weather.dart';
 /// Open-Meteo (sem chave; uma consulta para vários pontos de uma vez).
 class WeatherService {
   /// Para cada ponto (lat, lng), o nível de chuva. Null se falhar.
-  static Future<List<RainLevel>?> rainAt(List<(double, double)> pts) async {
+  static Future<List<RainLevel>?> rainAt(List<(double, double)> pts,
+      {RainConfig cfg = const RainConfig()}) async {
     if (pts.isEmpty) return const [];
     String f(double v) => v.toStringAsFixed(3);
     final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
@@ -28,7 +29,7 @@ class WeatherService {
       'current': 'precipitation,weather_code',
       'minutely_15': 'precipitation',
       'forecast_minutely_15': '2',
-      'models': rainModels.join(','),
+      'models': cfg.models.join(','),
       'timezone': 'auto',
     });
     try {
@@ -44,12 +45,13 @@ class WeatherService {
             final m15 = e['minutely_15'] as Map? ?? const {};
             // Maior chuva prevista por modelo nos próximos 15–30 min.
             final byModel = [
-              for (final m in rainModels)
+              for (final m in cfg.models)
                 ((m15['precipitation_$m'] as List?) ?? const [])
                     .whereType<num>()
                     .fold<double>(0, (a, v) => v > a ? v.toDouble() : a),
             ];
-            return rainConsensus(code, byModel);
+            return rainConsensus(code, byModel,
+                strongOneModel: cfg.strongOneModel);
           }(),
       ];
     } catch (_) {
