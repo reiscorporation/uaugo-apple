@@ -181,7 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
       CarService.instance.toast(tr('Para entrar num comboio, entre com sua conta no celular (parado).'));
       return;
     }
-    _join(code);
+    _join(code, true); // pedido do carro
   }
 
   /// Conectou no Android Auto com a tela inicial aberta: abre o "Dirigir
@@ -438,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// (criar ou entrar) e abre o mapa.
   Future<void> _go(
       Future<String?> Function(String uid, String userName) action,
-      {bool planFirst = false}) async {
+      {bool planFirst = false, bool fromCar = false}) async {
     final userName = _nameCtrl.text.trim();
     if (userName.isEmpty) {
       _snack(tr('Informe seu nome de piloto'));
@@ -489,7 +489,9 @@ class _HomeScreenState extends State<HomeScreen> {
             uid: uid,
             userName: userName,
             // Veio do "Iniciar" do roteiro: já começa a navegação.
-            startNavigation: planFirst),
+            // 21/12 (Ricardo: escolheu o comboio no CarPlay e não entrou na
+            // rota): pedido do carro também já começa a navegar.
+            startNavigation: planFirst || fromCar),
       ));
       if (left == true) {
         await prefs.remove('lastCode');
@@ -514,7 +516,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }, planFirst: true);
 
   /// Entra numa expedição pelo código (digitado ou o último usado).
-  void _join([String? code]) => _go((uid, userName) async {
+  void _join([String? code, bool fromCar = false]) => _go((uid, userName) async {
         final c = (code ?? _codeCtrl.text).trim().toUpperCase();
         if (c.isEmpty) {
           _snack(tr('Digite o código da expedição'));
@@ -523,11 +525,15 @@ class _HomeScreenState extends State<HomeScreen> {
         final exp = await _svc.find(c);
         if (exp == null) {
           _snack(tr('Expedição "{0}" não encontrada (ou sem internet para conferir).', [c]));
+          if (fromCar) {
+            CarService.instance.toast(
+                tr('Expedição "{0}" não encontrada (ou sem internet para conferir).', [c]));
+          }
           return null;
         }
         await _svc.join(code: c, uid: uid, userName: userName);
         return c;
-      });
+      }, fromCar: fromCar);
 
   /// Abre "Meu veículo" (moto ou carro).
   Future<void> _editBike() async {
