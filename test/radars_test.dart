@@ -19,6 +19,18 @@ void main() {
       final off = [(1.0, 0.0), (1.0, 0.1), (1.0, 0.2)];
       expect(radarOnRouteRoad([road, off], (lat, _) => lat == 1 ? 4 : 80), isTrue);
     });
+    test('radar na alça ao lado da rodovia: só a via mais perto conta (20/12)', () {
+      final ramp = [(1.0, 0.0), (1.0, 0.1), (1.0, 0.2)];
+      // Alça a 2 m do radar, rodovia da rota a 10 m: fica só a alça.
+      final roads = nearestRoads([(10, road), (2, ramp)]);
+      expect(roads, [ramp]);
+      expect(radarOnRouteRoad(roads, (lat, _) => lat == 0 ? 4 : 80), isFalse);
+      // Radar sobre a rodovia (alça a 9 m): avisa.
+      final onHw = nearestRoads([(1, road), (9, ramp)]);
+      expect(radarOnRouteRoad(onHw, (lat, _) => lat == 0 ? 4 : 80), isTrue);
+      // Empate (até 3 m): as duas contam (perder radar é pior).
+      expect(nearestRoads([(2, road), (4, ramp)]).length, 2);
+    });
     test('sem dados da via: avisa', () {
       expect(radarOnRouteRoad(const [], (_, __) => 80), isTrue);
       expect(radarOnRouteRoad([road.sublist(0, 2)], (_, __) => 80), isTrue);

@@ -14,6 +14,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
+import '../logic/radars.dart' show nearestRoads;
 import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
@@ -120,9 +122,12 @@ class ViasService {
 
   /// Trechos das vias que passam a até [nearM] do ponto: [spanM] para cada
   /// lado, com um ponto a cada ~40 m. Vazio se não houver pacote da região.
+  /// 20/12 (radar da alça de acesso avisado na rodovia): fica só a via MAIS
+  /// PERTO do ponto (e as que estão a até [tieM] metros dela); antes, a
+  /// rodovia a 10 m da alça bastava para o radar da alça contar como da rota.
   List<List<(double, double)>> roadsAt(double lat, double lng,
-      {double nearM = 12, double spanM = 200}) {
-    final out = <List<(double, double)>>[];
+      {double nearM = 12, double spanM = 200, double tieM = 3}) {
+    final found = <(double, List<(double, double)>)>[];
     final la5 = (lat * 1e5).round(), lo5 = (lng * 1e5).round();
     final k = cos(lat * pi / 180);
     // Metros no plano em volta do ponto.
@@ -138,7 +143,7 @@ class ViasService {
       for (final id in ids) {
         final p = idx.vias[id].pts;
         final pts = <(double, double)>[];
-        var near = false;
+        var best = double.infinity;
         for (var i = 0; i + 3 < p.length; i += 2) {
           final ax = x(p[i + 1]), ay = y(p[i]);
           final bx = x(p[i + 3]), by = y(p[i + 2]);
@@ -147,7 +152,8 @@ class ViasService {
           if (len == 0) continue;
           final t = (-(ax * dx + ay * dy) / (len * len)).clamp(0.0, 1.0);
           final px = ax + t * dx, py = ay + t * dy;
-          if (px * px + py * py <= nearM * nearM) near = true;
+          final d2 = px * px + py * py;
+          if (d2 < best) best = d2;
           final n = max(1, (len / 40).ceil());
           for (var s = 0; s < n; s++) {
             final sx = ax + dx * s / n, sy = ay + dy * s / n;
@@ -158,10 +164,10 @@ class ViasService {
             ));
           }
         }
-        if (near) out.add(pts);
+        if (best <= nearM * nearM) found.add((sqrt(best), pts));
       }
     }
-    return out;
+    return nearestRoads(found, tieM: tieM);
   }
 
   /// Vias perto do ponto já em JSON, fora da linha principal do app: em

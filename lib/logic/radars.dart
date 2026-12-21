@@ -307,6 +307,20 @@ double? radarAheadOnRoute(
   return ahead;
 }
 
+/// Das vias perto do radar ((distância em m, trecho)), fica só a mais perto
+/// e as que estão a até [tieM] dela. 20/12: o radar da alça de acesso era
+/// avisado na rodovia porque a rodovia também passava a menos de 12 m dele.
+List<List<(double, double)>> nearestRoads(
+    List<(double, List<(double, double)>)> found,
+    {double tieM = 3}) {
+  if (found.isEmpty) return const [];
+  final nearest = found.map((f) => f.$1).reduce(min);
+  return [
+    for (final (d, pts) in found)
+      if (d <= nearest + tieM) pts,
+  ];
+}
+
 /// O radar [roads] (trechos das vias onde ele está, em ordem) é da via por onde
 /// a rota passa? Separa o radar da pista lateral, do viaduto ou da rotatória
 /// logo acima: no ponto do radar a rota fica perto, mas segue por outra via.
