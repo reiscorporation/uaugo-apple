@@ -15,7 +15,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import '../logic/radars.dart' show nearestRoads;
+import '../logic/radars.dart' show RoadPart, nearestRoads;
 import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
@@ -125,9 +125,9 @@ class ViasService {
   /// 20/12 (radar da alça de acesso avisado na rodovia): fica só a via MAIS
   /// PERTO do ponto (e as que estão a até [tieM] metros dela); antes, a
   /// rodovia a 10 m da alça bastava para o radar da alça contar como da rota.
-  List<List<(double, double)>> roadsAt(double lat, double lng,
+  List<RoadPart> roadsAt(double lat, double lng,
       {double nearM = 12, double spanM = 200, double tieM = 3}) {
-    final found = <(double, List<(double, double)>)>[];
+    final found = <(double, RoadPart)>[];
     final la5 = (lat * 1e5).round(), lo5 = (lng * 1e5).round();
     final k = cos(lat * pi / 180);
     // Metros no plano em volta do ponto.
@@ -141,7 +141,8 @@ class ViasService {
         }
       }
       for (final id in ids) {
-        final p = idx.vias[id].pts;
+        final via = idx.vias[id];
+        final p = via.pts;
         final pts = <(double, double)>[];
         var best = double.infinity;
         for (var i = 0; i + 3 < p.length; i += 2) {
@@ -164,7 +165,9 @@ class ViasService {
             ));
           }
         }
-        if (best <= nearM * nearM) found.add((sqrt(best), pts));
+        if (best <= nearM * nearM) {
+          found.add((sqrt(best), RoadPart(pts, oneway: via.oneway)));
+        }
       }
     }
     return nearestRoads(found, tieM: tieM);

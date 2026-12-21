@@ -6,34 +6,47 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 void main() {
   group('radarOnRouteRoad', () {
-    final road = [(0.0, 0.0), (0.0, 0.1), (0.0, 0.2), (0.0, 0.3), (0.0, 0.4)];
+    // Rota para o leste (rumo 90°); o projetor de teste dá a distância.
+    ({double offset, double bearing}) Function(double, double) pj(
+            double Function(double, double) off) =>
+        (la, lo) => (offset: off(la, lo), bearing: 90.0);
+    const pts = [(0.0, 0.0), (0.0, 0.001), (0.0, 0.002), (0.0, 0.003), (0.0, 0.004)];
+    const road = RoadPart(pts);
     test('via da rota: avisa', () {
-      expect(radarOnRouteRoad([road], (_, __) => 5), isTrue);
+      expect(radarOnRouteRoad([road], pj((_, __) => 5)), isTrue);
     });
     test('rotatória acima ou pista lateral: não avisa', () {
       // Só o ponto do cruzamento fica perto da rota.
-      expect(radarOnRouteRoad([road], (_, lng) => lng == 0.2 ? 3 : 80), isFalse);
-      expect(radarOnRouteRoad([road], (_, __) => 28), isFalse);
+      expect(radarOnRouteRoad([road], pj((_, lng) => lng == 0.002 ? 3 : 80)), isFalse);
+      expect(radarOnRouteRoad([road], pj((_, __) => 28)), isFalse);
     });
     test('sobre duas vias: basta a rota seguir uma', () {
-      final off = [(1.0, 0.0), (1.0, 0.1), (1.0, 0.2)];
-      expect(radarOnRouteRoad([road, off], (lat, _) => lat == 1 ? 4 : 80), isTrue);
+      const off = RoadPart([(1.0, 0.0), (1.0, 0.001), (1.0, 0.002)]);
+      expect(radarOnRouteRoad([road, off], pj((lat, _) => lat == 1 ? 4 : 80)), isTrue);
     });
     test('radar na alça ao lado da rodovia: só a via mais perto conta (20/12)', () {
-      final ramp = [(1.0, 0.0), (1.0, 0.1), (1.0, 0.2)];
+      const ramp = RoadPart([(1.0, 0.0), (1.0, 0.001), (1.0, 0.002)]);
       // Alça a 2 m do radar, rodovia da rota a 10 m: fica só a alça.
       final roads = nearestRoads([(10, road), (2, ramp)]);
       expect(roads, [ramp]);
-      expect(radarOnRouteRoad(roads, (lat, _) => lat == 0 ? 4 : 80), isFalse);
+      expect(radarOnRouteRoad(roads, pj((lat, _) => lat == 0 ? 4 : 80)), isFalse);
       // Radar sobre a rodovia (alça a 9 m): avisa.
       final onHw = nearestRoads([(1, road), (9, ramp)]);
-      expect(radarOnRouteRoad(onHw, (lat, _) => lat == 0 ? 4 : 80), isTrue);
+      expect(radarOnRouteRoad(onHw, pj((lat, _) => lat == 0 ? 4 : 80)), isTrue);
       // Empate (até 3 m): as duas contam (perder radar é pior).
       expect(nearestRoads([(2, road), (4, ramp)]).length, 2);
     });
+    test('avenida duplicada: pista do sentido oposto não avisa (20/12)', () {
+      // Mão única para o leste (mesmo sentido da rota): avisa.
+      const same = RoadPart(pts, oneway: true);
+      expect(radarOnRouteRoad([same], pj((_, __) => 6)), isTrue);
+      // Mão única para o oeste, a 8 m da rota: é a outra pista.
+      final opposite = RoadPart(pts.reversed.toList(), oneway: true);
+      expect(radarOnRouteRoad([opposite], pj((_, __) => 8)), isFalse);
+    });
     test('sem dados da via: avisa', () {
-      expect(radarOnRouteRoad(const [], (_, __) => 80), isTrue);
-      expect(radarOnRouteRoad([road.sublist(0, 2)], (_, __) => 80), isTrue);
+      expect(radarOnRouteRoad(const [], pj((_, __) => 80)), isTrue);
+      expect(radarOnRouteRoad([RoadPart(pts.sublist(0, 2))], pj((_, __) => 80)), isTrue);
     });
   });
 

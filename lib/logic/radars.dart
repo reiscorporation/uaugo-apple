@@ -307,35 +307,59 @@ double? radarAheadOnRoute(
   return ahead;
 }
 
-/// Das vias perto do radar ((distância em m, trecho)), fica só a mais perto
+/// Trecho de uma via do pacote de vias, com os pontos na ordem do sentido
+/// de tráfego quando [oneway] (o gerar-vias.py já vira as "oneway=-1").
+class RoadPart {
+  const RoadPart(this.pts, {this.oneway = false});
+  final List<(double, double)> pts;
+  final bool oneway;
+}
+
+/// Das vias perto do ponto ((distância em m, trecho)), fica só a mais perto
 /// e as que estão a até [tieM] dela. 20/12: o radar da alça de acesso era
 /// avisado na rodovia porque a rodovia também passava a menos de 12 m dele.
-List<List<(double, double)>> nearestRoads(
-    List<(double, List<(double, double)>)> found,
-    {double tieM = 3}) {
+List<RoadPart> nearestRoads(List<(double, RoadPart)> found, {double tieM = 3}) {
   if (found.isEmpty) return const [];
   final nearest = found.map((f) => f.$1).reduce(min);
   return [
-    for (final (d, pts) in found)
-      if (d <= nearest + tieM) pts,
+    for (final (d, r) in found)
+      if (d <= nearest + tieM) r,
   ];
 }
 
-/// O radar [roads] (trechos das vias onde ele está, em ordem) é da via por onde
-/// a rota passa? Separa o radar da pista lateral, do viaduto ou da rotatória
-/// logo acima: no ponto do radar a rota fica perto, mas segue por outra via.
+/// O ponto (radar ou alerta) cujas vias mais perto são [roads] é da pista
+/// por onde a rota passa, no MESMO sentido? Separa a pista lateral, o
+/// viaduto, a rotatória logo acima, a alça de acesso e (20/12) a pista do
+/// sentido oposto de avenida/rodovia duplicada: cada pista é uma via de mão
+/// única no mapa, e o sentido dela tem de bater com o da rota.
+/// [project] dá a distância de um ponto até a rota e o rumo da rota ali.
 /// Na dúvida (sem dados da via) vale o aviso: perder radar é pior.
 bool radarOnRouteRoad(
-  List<List<(double, double)>> roads,
-  double Function(double lat, double lng) offsetFromRoute, {
+  List<RoadPart> roads,
+  ({double offset, double bearing}) Function(double lat, double lng) project, {
   double maxOffset = 15,
 }) {
   var known = false;
   for (final road in roads) {
-    if (road.length < 3) continue;
+    final pts = road.pts;
+    if (pts.length < 3) continue;
     known = true;
-    final off = [for (final (la, lo) in road) offsetFromRoute(la, lo)]..sort();
-    if (off[off.length ~/ 2] <= maxOffset) return true;
+    final prs = [for (final (la, lo) in pts) project(la, lo)];
+    final off = [for (final q in prs) q.offset]..sort();
+    if (off[off.length ~/ 2] > maxOffset) continue;
+    if (road.oneway) {
+      // Mão única: o sentido da via, onde ela encosta na rota, tem de ser o
+      // da rota (a maioria dos trechos).
+      var agree = 0, total = 0;
+      for (var i = 1; i < pts.length; i++) {
+        if (prs[i].offset > maxOffset || !prs[i].bearing.isFinite) continue;
+        final b = bearingBetween(pts[i - 1].$1, pts[i - 1].$2, pts[i].$1, pts[i].$2);
+        total++;
+        if (angleDiff(b, prs[i].bearing) <= 60) agree++;
+      }
+      if (total > 0 && agree * 2 <= total) continue;
+    }
+    return true;
   }
   return !known;
 }

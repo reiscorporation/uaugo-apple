@@ -1257,6 +1257,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       final d =
           Geolocator.distanceBetween(p.latitude, p.longitude, h.lat, h.lng);
       if (d > range || !_isAhead(p, h) || !_sameSide(p, h)) continue;
+      // 20/12: com traçado (rota ou via à frente), só o que está sobre ele,
+      // à frente, na mesma pista e no mesmo sentido (antes valia o cone à
+      // frente: pegava a pista oposta da avenida e a alça ao lado).
+      final path = _alertPath();
+      if (path != null) {
+        if (aheadOnPath(path.$1, path.$2, h.lat, h.lng, side: 30, range: range + 50) ==
+                null ||
+            !_onRouteRoad('h${h.id}', h.lat, h.lng, path.$1)) {
+          continue;
+        }
+      }
       final next = nextAlert(d, done, thresholds);
       if (next == null) continue;
       // Um alerta novo só aparece se não houver outro na tela.
@@ -1446,19 +1457,29 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// O radar está na mesma via da rota? Vale para a rota inteira (guardado),
   /// porque cruzar as vias do pacote a cada leitura do GPS pesaria.
-  bool _radarOnRouteRoad(FixedRadar r, RouteWalker w) {
+  bool _radarOnRouteRoad(FixedRadar r, RouteWalker w) =>
+      _onRouteRoad('r${r.id}', r.lat, r.lng, w);
+
+  /// 20/12 (Ricardo): NENHUM alerta (radar, alerta da comunidade, lombada,
+  /// posto policial, pedágio) vale fora da pista da rota: nem na alça de
+  /// acesso ao lado, nem na pista do sentido oposto da avenida/rodovia.
+  /// Confere a via do pacote mais perto do ponto e o sentido dela.
+  bool _onRouteRoad(String key, double lat, double lng, RouteWalker w) {
     if (!identical(_radarRoadsOf, w)) {
       _radarRoadsOf = w;
       _radarRoads.clear();
     }
-    return _radarRoads[r.id] ??= radarOnRouteRoad(
-      ViasService.instance.roadsAt(r.lat, r.lng),
-      (lat, lng) => w.project(lat, lng).offset,
+    return _radarRoads[key] ??= radarOnRouteRoad(
+      ViasService.instance.roadsAt(lat, lng),
+      (la, lo) {
+        final q = w.project(la, lo);
+        return (offset: q.offset, bearing: q.bearing);
+      },
     );
   }
 
   RouteWalker? _radarRoadsOf;
-  final _radarRoads = <int, bool>{};
+  final _radarRoads = <String, bool>{};
 
   void _checkRadars(Position p) {
     final banner = _radarBanner;
@@ -1759,6 +1780,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             null) {
           continue;
         }
+        // Na alça ao lado ou na pista do sentido oposto: não é da rota.
+        if (!_onRouteRoad('p${poi.id}', poi.lat, poi.lng, path.$1)) continue;
       } else if (!_onMyWay(p, poi.lat, poi.lng, side: bump ? 8 : 60)) {
         // Sem traçado (sem rede): cone à frente. Lombada: bem junto do
         // caminho e, em pista de mão única, só no sentido dela.
