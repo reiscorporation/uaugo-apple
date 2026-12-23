@@ -96,4 +96,18 @@ void main() {
     expect(routeFromLink('uaugo://clube?c=ABCDEFGH'), isNull);
     expect(routeFromLink('geo:1,2'), isNull);
   });
+
+  test('Apple Mapas: coordenada com nome, endereço e link curto', () {
+    final a = parseSharedPlace('https://maps.apple.com/?ll=-21.1775,-47.8103&q=Sesc')!;
+    expect((a.lat, a.lng, a.label), (-21.1775, -47.8103, 'Sesc'));
+    final b = parseSharedPlace(
+        'https://maps.apple.com/place?address=Rua%20Visconde%20de%20Inha%C3%BAma,%20174&coordinate=-21.1741,-47.8052&name=Local%20marcado')!;
+    expect((b.lat, b.lng, b.label), (-21.1741, -47.8052, 'Local marcado'));
+    expect(parseSharedPlace('https://maps.apple.com/?address=Rua%20X,%20174,%20Centro')!.query,
+        'Rua X, 174, Centro');
+    final c = parseSharedPlace('https://maps.apple.com/?ll=-21.1,-47.8&q=-21.1,-47.8')!;
+    expect((c.lat, c.label), (-21.1, null));
+    final d = parseSharedPlace('Sesc\nhttps://maps.apple/p/abc123')!;
+    expect((d.shortLink!.host, d.label), ('maps.apple', 'Sesc'));
+  });
 }

@@ -56,9 +56,51 @@ import UIKit
         }
       }
     }
+    // Endereço recebido (menu Compartilhar, convite de clube, rota do site).
+    if let reg = registry.registrar(forPlugin: "UauGoSharedPlace") {
+      SharedPlaceBridgeIOS.shared.attach(reg.messenger())
+    }
     // Siri: "Navegar com o UauGo", "Procurar posto no UauGo"... (UauGoIntents.swift)
     if let reg = registry.registrar(forPlugin: "UauGoSiri") {
       SiriBridgeIOS.shared.attach(reg.messenger())
     }
+  }
+}
+
+/// Links "uaugo://" → Dart (lib/services/shared_place_service.dart), como o
+/// SharedPlace.kt do Android. "uaugo://abrir?t=TEXTO" vem do menu Compartilhar
+/// (ios/Compartilhar); os outros (clube, rota) seguem inteiros. Antes de 23/12
+/// o iPhone abria o app e perdia o link.
+final class SharedPlaceBridgeIOS {
+  static let shared = SharedPlaceBridgeIOS()
+
+  private var channel: FlutterMethodChannel?
+  /// O Dart já pegou o que abriu o app: daqui em diante recebe na hora.
+  private var ready = false
+  private var pending: String?
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let ch = FlutterMethodChannel(name: "uaugo/shared_place", binaryMessenger: messenger)
+    ch.setMethodCallHandler { [weak self] call, result in
+      if call.method == "initial" {
+        result(self?.pending)
+        self?.pending = nil
+        self?.ready = true
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    channel = ch
+  }
+
+  func handle(_ url: URL) {
+    guard url.scheme?.lowercased() == "uaugo" else { return }
+    var text = url.absoluteString
+    if url.host == "abrir" {
+      let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+      text = q?.first { $0.name == "t" }?.value ?? ""
+    }
+    guard !text.isEmpty else { return }
+    if ready { channel?.invokeMethod("shared", arguments: text) } else { pending = text }
   }
 }

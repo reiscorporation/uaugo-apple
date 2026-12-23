@@ -146,6 +146,16 @@ SharedPlace? parseMapsUrl(Uri u) {
     final inner = Uri.tryParse(p['continue']!);
     return inner == null ? null : parseMapsUrl(inner);
   }
+  // Apple Mapas (23/12): "?ll=lat,lng&q=Nome", "/place?coordinate=lat,lng&name=".
+  if (host == 'maps.apple.com') {
+    final name = p['name'] ?? p['q'] ?? p['address'];
+    final label = name == null || _textOrCoords(name)?.hasCoords == true ? null : name;
+    for (final k in ['coordinate', 'll', 'daddr', 'destination', 'q', 'address', 'name']) {
+      final r = _textOrCoords(p[k], label: label);
+      if (r != null) return r;
+    }
+    return null;
+  }
   final segs = u.pathSegments.where((s) => s.isNotEmpty).toList();
   // Coordenada do alfinete ("!3dLAT!4dLNG"), mais exata que o centro "@lat,lng".
   final pin = RegExp(r'!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)').firstMatch(u.toString());
@@ -193,6 +203,7 @@ SharedPlace? parseMapsUrl(Uri u) {
 bool _isShortLink(Uri u) {
   final h = u.host.toLowerCase();
   return h == 'maps.app.goo.gl' ||
+      h == 'maps.apple' || // Apple Mapas: https://maps.apple/p/...
       (h == 'goo.gl' && u.path.startsWith('/maps'));
 }
 

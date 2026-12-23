@@ -257,4 +257,6 @@ const en6 = <String, String>{
   'Fora do Brasil: sem alertas de radar e sem valores de pedágio.': 'Outside Brazil: no speed camera alerts and no toll prices.',
   'Atenção: {0} na sua região': 'Attention: {0} in your area',
   '🌧️ {0} na sua região': '🌧️ {0} in your area',
+  'Abrir o endereço recebido?': 'Open the address you received?',
+  'O que está aberto no UauGo (mapa ou rota) será fechado.': 'What is open in UauGo (map or route) will be closed.',
 };

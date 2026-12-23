@@ -347,6 +347,38 @@ workflows:
         auth: integration
         submit_to_testflight: true
 
+  # 23/12: confere a compilação (ex.: menu Compartilhar) sem publicar nada.
+  ios-compilar-2:
+    name: UauGo iOS - só compilar (conta 2, sem publicar)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: orcamento-facil-asc
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: helpaitech.comboio
+    triggering:
+      events: []
+    scripts:
+      - name: Assinatura
+        script: |
+          pip3 install -q pyjwt cryptography requests
+          PERFIL="UauGo App Store 2" python3 tool/asc_baixar_perfil.py
+          xcode-project use-profiles
+      - name: Dependências
+        script: |
+          flutter pub get
+          cd ios && pod install --repo-update
+      - name: Compilar IPA
+        script: |
+          flutter build ipa --release             --build-number=$BUILD_NUMBER             --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - /tmp/xcodebuild_logs/*.log
+
   ios-loja-2:
     name: UauGo iOS - enviar para revisão (conta 2)
     instance_type: mac_mini_m2

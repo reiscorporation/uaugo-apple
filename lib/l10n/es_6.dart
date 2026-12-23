@@ -257,4 +257,6 @@ const es6 = <String, String>{
   'Fora do Brasil: sem alertas de radar e sem valores de pedágio.': 'Fuera de Brasil: sin alertas de radar y sin precios de peaje.',
   'Atenção: {0} na sua região': 'Atención: {0} en tu zona',
   '🌧️ {0} na sua região': '🌧️ {0} en tu zona',
+  'Abrir o endereço recebido?': '¿Abrir la dirección recibida?',
+  'O que está aberto no UauGo (mapa ou rota) será fechado.': 'Lo que está abierto en UauGo (mapa o ruta) se cerrará.',
 };

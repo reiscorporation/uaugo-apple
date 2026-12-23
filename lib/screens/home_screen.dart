@@ -247,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _sharedWaiting = false;
       }
       if (!mounted || SharedPlaceService.instance.pending.value == null) return;
-    } else if (!(ModalRoute.of(context)?.isCurrent ?? true) || _busy) {
+    } else if (_busy) {
       _sharedWaiting = true;
       try {
         for (var i = 0; i < 16; i++) {
@@ -261,6 +261,27 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final byVoice = SharedPlaceService.instance.fromVoice;
     SharedPlaceService.instance.fromVoice = false;
+    // 23/12: endereço compartilhado com o mapa (ou outra tela) aberto era
+    // recusado; agora pergunta. No comboio (_busy) continua sem trocar.
+    final home = ModalRoute.of(context);
+    if (!byVoice && !_busy && home != null && !home.isCurrent) {
+      final raw = SharedPlaceService.instance.take();
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Abrir o endereço recebido?')),
+          content: Text(tr('O que está aberto no UauGo (mapa ou rota) será fechado.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Não'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Abrir'))),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+      Navigator.of(context).popUntil((r) => r == home);
+      SharedPlaceService.instance.pending.value = raw; // volta a este método
+      return;
+    }
     // Em outra tela (ex.: navegando): não interrompe o que está acontecendo.
     if (!(ModalRoute.of(context)?.isCurrent ?? true) || _busy) {
       SharedPlaceService.instance.take();

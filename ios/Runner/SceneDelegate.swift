@@ -64,6 +64,15 @@ class SceneDelegate: FlutterSceneDelegate {
       }
     }
     super.scene(scene, willConnectTo: session, options: connectionOptions)
+    // App fechado e aberto por um link (menu Compartilhar, clube, rota).
+    connectionOptions.urlContexts.forEach { SharedPlaceBridgeIOS.shared.handle($0.url) }
+  }
+
+  /// Link com o app já aberto. Os outros (login) seguem para os plugins.
+  override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    URLContexts.forEach { SharedPlaceBridgeIOS.shared.handle($0.url) }
+    let others = URLContexts.filter { $0.url.scheme?.lowercased() != "uaugo" }
+    if !others.isEmpty { super.scene(scene, openURLContexts: others) }
   }
 
   /// A tela do Flutter de volta ao celular (estava atrás do mapa do carro).
