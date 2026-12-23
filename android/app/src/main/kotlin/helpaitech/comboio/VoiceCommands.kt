@@ -100,6 +100,7 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
                     start(call.argument<String>("modelDir")!!, call.argument<String>("grammar")!!)
                     main.post { result.success(true) }
                 } catch (e: Exception) {
+                    VoiceMicService.stop(app)
                     main.post { result.error("start", e.message, null) }
                 }
             }
@@ -109,6 +110,9 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
             }
             "stop" -> {
                 stop()
+                // [keepMic]: pausa só para ouvir uma frase (destino, alerta). O
+                // aviso fica: bloqueado, o Android não deixaria religar.
+                if (call.argument<Boolean>("keepMic") != true) VoiceMicService.stop(app)
                 result.success(true)
             }
             "listenDestination" -> listenDestination(
@@ -181,6 +185,8 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
             main.post { withHelmet(true) { ready.countDown() } }
             ready.await(4, java.util.concurrent.TimeUnit.SECONDS)
         }
+        // Antes de abrir o microfone: vale também com o celular bloqueado.
+        VoiceMicService.start(app)
         service = SpeechService(rec, SAMPLE_RATE).also { it.startListening(this) }
     }
 
@@ -295,6 +301,7 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
     fun shutdown() {
         finishDestination(null)
         stop()
+        VoiceMicService.stop(app)
         model?.close()
         model = null
     }

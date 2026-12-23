@@ -68,6 +68,8 @@ Tipos de dados (marque como **coletado**; em "compartilhado" responda **não**, 
 | IDs do dispositivo ou outros IDs | Obrigatório | Funcionalidade do app | Identificador anônimo e token de notificação |
 
 > **Áudio (comandos de voz):** NÃO marque "Gravações de voz ou som". O microfone só é usado se o usuário ligar a função, e o reconhecimento é feito no aparelho: o áudio não é coletado nem enviado (processamento no dispositivo não conta como coleta para o Google Play). Na permissão RECORD_AUDIO, a justificativa é: comandos de voz para marcar alertas sem tocar na tela (acessibilidade para quem pilota de luva).
+>
+> **Serviço em primeiro plano "microphone" (1.2.95+, VoiceMicService):** declarar em Conteúdo do app → Permissões de serviço em primeiro plano. Uso: comandos de voz mãos-livres no carro. Texto: "O motorista liga os comandos de voz nas Configurações. Com o Android Auto conectado, o app ouve a palavra UauGo com o celular bloqueado, com aviso fixo. O reconhecimento é no aparelho; o áudio não é gravado nem enviado. Sem o serviço, o comando falha com a tela apagada." Pede vídeo: ligar a opção, abrir o mapa, bloquear, dizer "UauGo, radar". Publicar antes a política de privacidade nova (public/privacidade.html).
 
 ---
 

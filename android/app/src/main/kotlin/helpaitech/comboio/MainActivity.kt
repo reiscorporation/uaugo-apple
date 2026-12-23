@@ -137,6 +137,12 @@ class MainActivity : FlutterActivity() {
         shared?.handle(intent, initial = true)
     }
 
+    // O microfone com a tela apagada só pode ser ligado com o app na tela.
+    override fun onResume() {
+        super.onResume()
+        VoiceMicService.retry(applicationContext)
+    }
+
     // App já aberto (launchMode singleTop): o endereço chega por aqui.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

@@ -1149,7 +1149,7 @@ class _VoiceCommandsTileState extends State<_VoiceCommandsTile> {
           Padding(
             padding: EdgeInsets.fromLTRB(72, 0, 16, 8),
             child: Text(
-              tr('Diga "{0}" e o alerta: {1}.\nExemplo: "{2}, radar". Para desfazer: "{3}, cancelar". Quando o app perguntar "ainda está lá?", responda "sim" ou "não".\nLocais salvos: "{4}, ir para casa" ou "... para o trabalho".\nPara achar algo no caminho: "{5}, procurar posto" (também restaurante, restaurante barato, lanche, café, padaria, pousada, hotel, oficina, pneu, farmácia, hospital, banco, mercado).\nFunciona com o mapa aberto na tela (use "Manter a tela ligada").', [voiceWakeDisplay, words, voiceWakeDisplay, voiceWakeDisplay, voiceWakeDisplay, voiceWakeDisplay]),
+              tr('Diga "{0}" e o alerta: {1}.\nExemplo: "{2}, radar". Para desfazer: "{3}, cancelar". Quando o app perguntar "ainda está lá?", responda "sim" ou "não".\nLocais salvos: "{4}, ir para casa" ou "... para o trabalho".\nPara achar algo no caminho: "{5}, procurar posto" (também restaurante, restaurante barato, lanche, café, padaria, pousada, hotel, oficina, pneu, farmácia, hospital, banco, mercado).\nFunciona com o mapa aberto. No Android Auto, também com o celular bloqueado: abra o mapa antes de bloquear.', [voiceWakeDisplay, words, voiceWakeDisplay, voiceWakeDisplay, voiceWakeDisplay, voiceWakeDisplay]),
               style: theme.textTheme.bodySmall,
             ),
           ),

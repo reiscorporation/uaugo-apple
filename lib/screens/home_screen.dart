@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../brand.dart';
+import '../logic/spoken_place.dart';
 import '../logic/shared_place.dart';
 import '../services/app_icon_service.dart';
 import '../services/app_version.dart';
@@ -978,13 +979,14 @@ class _HomeScreenState extends State<HomeScreen> {
     if (choice == 'remove') await SavedPlacesService.instance.remove(p.key);
   }
 
-  /// Lugar da busca por [q]: o único resultado ou, com [best], o primeiro
-  /// (o mais relevante e próximo). Null se não houver.
+  /// Lugar da busca por [q]: o único resultado ou, com [best], o que tem
+  /// o nome dito, perto daqui (pickSpoken). Null se não houver.
   Future<PickedPlace?> _matchFor(String q, Position me, {bool best = false}) async {
     final places = PlacesService();
     final r = await places.search(q, nearLat: me.latitude, nearLng: me.longitude);
     if (r.isEmpty || (r.length > 1 && !best)) return null;
-    final d = await places.details(r.first);
+    final d = await places.details(
+        r[pickSpoken(q, [for (final s in r) (title: s.title, meters: s.meters)])]);
     return d == null ? null : PickedPlace(d.name, d.address, d.lat, d.lng);
   }
 

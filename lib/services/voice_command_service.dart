@@ -235,7 +235,7 @@ class VoiceCommandService {
     // e com o iPhone bloqueado o iOS não deixa ligá-lo de novo. No CarPlay a
     // frase usa o mesmo microfone (o lado nativo pausa e retoma a escuta).
     final keep = _keepMic;
-    if (!keep) await stop();
+    if (!keep) await stop(phrase: true);
     _method.setMethodCallHandler((call) async {
       if (call.method == 'destPartial') destHeard.value = call.arguments as String;
     });
@@ -260,7 +260,7 @@ class VoiceCommandService {
     } finally {
       destListening.value = false;
       VoiceService.instance.hold.value = false;
-      if (wasListening && !keep) await start();
+      if (wasListening && !keep) await _resumeAfterPhrase();
     }
   }
 
@@ -292,7 +292,7 @@ class VoiceCommandService {
     // e com o iPhone bloqueado o iOS não deixa ligá-lo de novo. No CarPlay a
     // frase usa o mesmo microfone (o lado nativo pausa e retoma a escuta).
     final keep = _keepMic;
-    if (!keep) await stop();
+    if (!keep) await stop(phrase: true);
     _method.setMethodCallHandler((call) async {
       if (call.method == 'destPartial') destHeard.value = call.arguments as String;
       if (call.method == 'destListening') {
@@ -321,7 +321,7 @@ class VoiceCommandService {
     } finally {
       destListening.value = false;
       VoiceService.instance.hold.value = false;
-      if (wasListening && !keep) await start();
+      if (wasListening && !keep) await _resumeAfterPhrase();
     }
   }
 
@@ -364,15 +364,36 @@ class VoiceCommandService {
       bluetooth: helmetMic.value || CarService.instance.connected.value);
 
   /// Para de ouvir (mapa fechado, app minimizado ou função desligada).
-  Future<void> stop() async {
+  /// [phrase]: pausa só enquanto ouve uma frase livre (Android: o aviso do
+  /// microfone continua; com o celular bloqueado ele não poderia religar).
+  Future<void> stop({bool phrase = false}) async {
     debugPrint('Comandos de voz: stop (ouvindo=$_listening)');
-    if (!_listening) return;
+    if (!_listening) {
+      // Desligada no meio de uma frase: não religa quando a frase acabar.
+      if (!phrase) _stoppedInPhrase = true;
+      return;
+    }
+    if (phrase) _stoppedInPhrase = false;
     _listening = false;
     VoiceService.instance.speaking.removeListener(_onSpeaking);
     CarService.instance.connected.removeListener(_syncAudio);
     await VoiceService.instance.keepAudioOn(false);
     try {
-      await _method.invokeMethod('stop');
+      await _method.invokeMethod('stop', {'keepMic': phrase});
+    } catch (_) {}
+  }
+
+  bool _stoppedInPhrase = false;
+
+  /// Fim da frase livre: volta a ouvir o "UauGo". Se o mapa fechou ou a função
+  /// foi desligada enquanto isso, tira também o aviso do microfone.
+  Future<void> _resumeAfterPhrase() async {
+    if (!_stoppedInPhrase || mapOpen) {
+      await start();
+      if (_listening) return;
+    }
+    try {
+      await _method.invokeMethod('stop', {'keepMic': false});
     } catch (_) {}
   }
 
