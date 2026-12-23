@@ -8065,6 +8065,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Future<bool> _confirmNewRoute(String text) async {
     {
       _voice.reply(tr('Trocar a rota para {0}? Diga sim ou não.', [text]));
+      // 23/12: a pergunta só aparecia no celular; no carro não havia onde
+      // tocar e o "ir para" ficava parado nela.
+      final car = CarService.instance;
+      if (car.connected.value) {
+        car.ask(tr('Trocar a rota?'),
+            tr('Novo destino: "{0}".\nA rota atual será encerrada.', [text]),
+            yes: 'newroute:yes',
+            no: 'newroute:no',
+            yesLabel: tr('Trocar'),
+            noLabel: tr('Não'));
+      }
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) {
@@ -8084,6 +8095,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         },
       );
       _voiceConfirmCtx = null;
+      if (car.connected.value) car.closeAsk();
       return ok == true && mounted;
     }
   }
@@ -9209,6 +9221,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           no: 'leavego:no',
           yesLabel: tr('Sair e ir'),
           noLabel: tr('Ficar no comboio'));
+      return;
+    }
+    // "UauGo, ir para" navegando: resposta tocada na tela do carro.
+    if (a == 'newroute:yes' || a == 'newroute:no') {
+      final c = _voiceConfirmCtx;
+      if (c != null && c.mounted) Navigator.of(c).pop(a == 'newroute:yes');
       return;
     }
     if (a == 'leavego:no') {

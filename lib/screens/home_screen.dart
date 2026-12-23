@@ -36,6 +36,7 @@ import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../services/profile_service.dart';
 import '../services/user_service.dart';
+import '../services/voice_service.dart';
 import '../services/analytics_service.dart';
 import '../services/minimized_trip.dart';
 import '../models/trip.dart';
@@ -206,6 +207,25 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Esperando a tela inicial ficar livre para tratar um destino recebido.
   bool _sharedWaiting = false;
 
+  /// Pedido de destino falado em andamento: um mais novo cancela o anterior.
+  int _goal = 0;
+
+  /// 23/12 (Ricardo, Gemini no Android Auto): o destino era recusado com
+  /// "Termine o que está aberto no celular" quando havia algo por cima da
+  /// tela inicial (prévia, busca, aviso ou o mapa com um aviso aberto). Quem
+  /// está dirigindo não mexe no celular: o pedido falado fecha o que estiver
+  /// aberto e segue. Espera até 25 s a tela inicial ficar livre (GPS).
+  Future<void> _freeHomeForVoice() async {
+    for (var i = 0; i < 100 && mounted; i++) {
+      final home = ModalRoute.of(context);
+      if (home != null && !home.isCurrent) {
+        Navigator.of(context).popUntil((r) => r == home);
+      }
+      if (!_busy && (home?.isCurrent ?? true)) return;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+  }
+
   /// Endereço recebido de outro app ("Abrir com UauGo" / "Compartilhar"):
   /// vai direto para o "Para onde?" com o destino.
   Future<void> _onShared() async {
@@ -216,8 +236,17 @@ class _HomeScreenState extends State<HomeScreen> {
     // destino, mas a tela inicial ainda não estava na frente (animação de
     // saída) e o pedido era recusado ("Termine o que está aberto..."). Espera
     // até 4 s a tela ficar livre antes de recusar.
+    if (SharedPlaceService.instance.fromVoice) _goal++;
     if (_sharedWaiting) return;
-    if (!(ModalRoute.of(context)?.isCurrent ?? true) || _busy) {
+    if (SharedPlaceService.instance.fromVoice) {
+      _sharedWaiting = true;
+      try {
+        await _freeHomeForVoice();
+      } finally {
+        _sharedWaiting = false;
+      }
+      if (!mounted || SharedPlaceService.instance.pending.value == null) return;
+    } else if (!(ModalRoute.of(context)?.isCurrent ?? true) || _busy) {
       _sharedWaiting = true;
       try {
         for (var i = 0; i < 16; i++) {
@@ -588,6 +617,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// [byVoice]: destino falado — vai direto ao melhor resultado da busca.
   Future<void> _whereTo(
       {SharedPlace? shared, bool byVoice = false, List<RoutePoint> stops = const []}) async {
+    final goal = _goal;
     setState(() => _busy = true);
     final uid = await _prepareAlone();
     Position? me;
@@ -650,8 +680,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final single = shared != null && !shared.hasCoords && shared.query != null
         ? await _matchFor(shared.query!, me, best: byVoice)
         : null;
-    if (!mounted) return;
-    if (byVoice && single == null) {
+    if (!mounted || goal != _goal) return; // já pediram outro destino
+    // 23/12: no carro a lista de resultados abria só no celular, sem aviso
+    // nenhum na tela do carro, e ainda travava o pedido seguinte.
+    if (byVoice && single == null && shared != null && !shared.hasCoords &&
+        CarService.instance.connected.value) {
+      final msg = tr('Não encontrei {0}.', [shared.query ?? '']);
+      CarService.instance.toast(msg);
+      VoiceService.instance.reply(msg);
+      return;
+    }
+    if (byVoice && single == null && !(shared?.hasCoords ?? false)) {
       _snack(tr('Não encontrei "{0}". Escolha na lista.', [shared?.query]));
     }
     final picked = shared != null && shared.hasCoords
