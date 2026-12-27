@@ -19,8 +19,6 @@ import '../logic/speech.dart';
 import '../services/app_icon_service.dart';
 import '../services/app_settings.dart';
 import '../services/emergency_service.dart';
-import '../services/poi_service.dart';
-import '../services/speed_service.dart';
 import '../logic/voice_commands.dart';
 import '../services/voice_command_service.dart';
 import '../services/voice_service.dart';
@@ -29,108 +27,10 @@ import 'about_screen.dart';
 import 'admin_screen.dart';
 import '../services/club_service.dart';
 import 'login_screen.dart';
+import 'offline_screen.dart';
 import 'terms_screen.dart';
 import '../l10n/i18n.dart';
 import '../services/media_service.dart';
-
-/// Escolher estados e baixar os dados para usar sem internet.
-class _OfflineScreen extends StatefulWidget {
-  const _OfflineScreen();
-
-  @override
-  State<_OfflineScreen> createState() => _OfflineScreenState();
-}
-
-/// Estados disponíveis, já baixados e escolhidos.
-class _OfflineScreenState extends State<_OfflineScreen> {
-  List<String> _ufs = const [];
-  final Set<String> _stored = {};
-  final Set<String> _selected = {};
-  String? _busy;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _init();
-  }
-
-  /// Lista os estados e marca os já baixados.
-  Future<void> _init() async {
-    final ufs = await SpeedService.instance.availableUfs();
-    for (final uf in ufs) {
-      if (await SpeedService.instance.isStored(uf)) _stored.add(uf);
-    }
-    if (!mounted) return;
-    setState(() {
-      _ufs = ufs;
-      _loading = false;
-    });
-  }
-
-  /// Baixa os estados escolhidos (limites + lombadas/postos/pedágios).
-  Future<void> _download() async {
-    for (final uf in _selected.toList()..sort()) {
-      setState(() => _busy = uf);
-      final a = await SpeedService.instance.prefetch(uf);
-      await PoiService.instance.prefetch(uf);
-      if (!mounted) return;
-      setState(() {
-        if (a) _stored.add(uf);
-        _selected.remove(uf);
-      });
-    }
-    if (mounted) setState(() => _busy = null);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Usar sem internet'))),
-      body: SafeArea(
-        top: false,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(padding: const EdgeInsets.all(16), children: [
-                Text(
-                    tr('Escolha os estados por onde vai passar. Os dados ficam no celular e são usados mesmo sem sinal: limites de velocidade, lombadas e postos policiais. A rota calculada antes de sair, a narração e os radares também funcionam sem internet.\n\nO mapa ainda não é baixado aqui: sem sinal, ele mostra as áreas vistas recentemente.')),
-                const SizedBox(height: 16),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final uf in _ufs)
-                    FilterChip(
-                      avatar: _stored.contains(uf)
-                          ? const Icon(Icons.check_circle, size: 18)
-                          : null,
-                      label: Text(uf),
-                      selected: _selected.contains(uf),
-                      onSelected: _busy != null
-                          ? null
-                          : (v) => setState(() =>
-                              v ? _selected.add(uf) : _selected.remove(uf)),
-                    ),
-                ]),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed:
-                      _selected.isEmpty || _busy != null ? null : _download,
-                  icon: _busy != null
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.download),
-                  label: Text(_busy != null
-                      ? tr('Baixando {0}...', [_busy])
-                      : tr('Baixar {0} {1}', [_selected.length, _selected.length == 1 ? tr('estado') : tr('estados')])),
-                ),
-                const SizedBox(height: 8),
-                Text(tr('✓ = já baixado e atualizado'),
-                    style: TextStyle(fontSize: 12)),
-              ]),
-      ),
-    );
-  }
-}
 
 /// Conta: entrar (se anônima) ou ver a conta, confirmar o e-mail e sair.
 class _AccountTile extends StatelessWidget {
@@ -997,11 +897,11 @@ class SettingsScreen extends StatelessWidget {
           section(tr('Usar sem internet')),
           ListTile(
             leading: const Icon(Icons.download_for_offline),
-            title: Text(tr('Baixar dados dos estados da viagem')),
+            title: Text(tr('Mapa e rotas sem internet')),
             subtitle: Text(
-                tr('Limites de velocidade, lombadas e postos policiais ficam no celular. Radares já são baixados para o Brasil todo.')),
+                tr('Opcional: baixe os estados da viagem. Você vê o tamanho antes e apaga quando quiser.')),
             onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const _OfflineScreen())),
+                MaterialPageRoute(builder: (_) => const OfflineScreen())),
           ),
           section(tr('Voz')),
           ValueListenableBuilder<bool>(
