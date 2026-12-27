@@ -379,6 +379,18 @@ workflows:
     artifacts:
       - /tmp/xcodebuild_logs/*.log
 
+  ios-motor-2:
+    name: UauGo iOS - testar rota sem internet no simulador (conta 2)
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    environment:
+      xcode: latest
+    triggering:
+      events: []
+    scripts:
+      - name: Motor no iPhone simulado
+        script: bash tool/testar_motor_ios.sh SP
+
   ios-loja-2:
     name: UauGo iOS - enviar para revisão (conta 2)
     instance_type: mac_mini_m2
