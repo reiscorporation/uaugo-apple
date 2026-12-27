@@ -49,7 +49,24 @@ class _OfflineScreenState extends State<OfflineScreen> {
   @override
   void initState() {
     super.initState();
+    _dl.error.addListener(_showError);
     _init();
+  }
+
+  @override
+  void dispose() {
+    _dl.error.removeListener(_showError);
+    super.dispose();
+  }
+
+  /// O aviso no topo pode estar fora da vista: mostra embaixo também.
+  void _showError() {
+    final e = _dl.error.value;
+    if (e == null || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text(_errorText(e)), duration: const Duration(seconds: 8)));
   }
 
   Future<void> _init() async {

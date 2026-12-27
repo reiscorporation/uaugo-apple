@@ -63,7 +63,8 @@ class OfflineDownloadService {
   OfflineDownloadService._();
   static final instance = OfflineDownloadService._();
 
-  static const _base = 'https://motor.200-141-16-177.sslip.io/mapa/offline';
+  @visibleForTesting
+  String base = 'https://motor.200-141-16-177.sslip.io/mapa/offline';
 
   /// Estado baixando agora, os que esperam, o quanto já veio (0 a 1).
   final current = ValueNotifier<String?>(null);
@@ -78,7 +79,7 @@ class OfflineDownloadService {
   /// Lista do servidor. Lança se não houver internet.
   Future<List<OfflinePack>> available() async {
     final r = await http
-        .get(Uri.parse('$_base/pacotes.json'))
+        .get(Uri.parse('$base/pacotes.json'))
         .timeout(const Duration(seconds: 10));
     if (r.statusCode != 200) throw HttpException('pacotes ${r.statusCode}');
     final list = OfflinePack.parseAll(utf8.decode(r.bodyBytes));
@@ -164,7 +165,7 @@ class OfflineDownloadService {
     final part = File('${dir.path}/${f.name}.parte');
     for (var tries = 0;; tries++) {
       try {
-        await _resume(f, part, before, total);
+        await resume(f, part, before, total);
         break;
       } on FileSystemException {
         rethrow;
@@ -183,7 +184,10 @@ class OfflineDownloadService {
     return part.rename(done.path);
   }
 
-  Future<void> _resume(OfflineFile f, File part, int before, int total) async {
+  /// Baixa o que falta de [f] em [part]. Queda da conexão = lança, e o que
+  /// já veio continua no arquivo.
+  @visibleForTesting
+  Future<void> resume(OfflineFile f, File part, int before, int total) async {
     var have = await part.exists() ? await part.length() : 0;
     if (have > f.bytes) {
       await part.delete();
@@ -191,9 +195,11 @@ class OfflineDownloadService {
     }
     if (have == f.bytes) return;
     final c = _client = http.Client();
-    IOSink? out;
+    // Escrita direta (não IOSink): nele, a queda da conexão virava erro de
+    // arquivo e o app achava que faltava espaço (27/12).
+    RandomAccessFile? out;
     try {
-      final req = http.Request('GET', Uri.parse('$_base/${f.name}'));
+      final req = http.Request('GET', Uri.parse('$base/${f.name}'));
       if (have > 0) req.headers['Range'] = 'bytes=$have-';
       final r = await c.send(req).timeout(const Duration(seconds: 20));
       if (r.statusCode == 200) {
@@ -201,13 +207,12 @@ class OfflineDownloadService {
       } else if (r.statusCode != 206) {
         throw HttpException('${f.name} ${r.statusCode}');
       }
-      out = part.openWrite(mode: have > 0 ? FileMode.append : FileMode.write);
-      await out.addStream(r.stream.timeout(const Duration(seconds: 30)).map((b) {
+      out = await part.open(mode: have > 0 ? FileMode.append : FileMode.write);
+      await for (final b in r.stream.timeout(const Duration(seconds: 30))) {
+        await out.writeFrom(b);
         have += b.length;
         progress.value = (before + have) / total;
-        return b;
-      }));
-      await out.flush();
+      }
     } finally {
       await out?.close();
       c.close();
