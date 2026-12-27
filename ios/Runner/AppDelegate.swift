@@ -56,6 +56,10 @@ import UIKit
         }
       }
     }
+    // Rota calculada no aparelho, só sem internet. OfflineRouter.swift
+    if let reg = registry.registrar(forPlugin: "UauGoOfflineRoute") {
+      OfflineRouterIOS.shared.attach(reg.messenger())
+    }
     // Endereço recebido (menu Compartilhar, convite de clube, rota do site).
     if let reg = registry.registrar(forPlugin: "UauGoSharedPlace") {
       SharedPlaceBridgeIOS.shared.attach(reg.messenger())

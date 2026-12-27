@@ -29,6 +29,8 @@ object UauGoEngine {
         CarBridge(e.dartExecutor.binaryMessenger, ctx.applicationContext)
         // Voz e comunicador também sem a tela do celular (01/12).
         VoiceCommands.forCar = VoiceCommands(ctx.applicationContext, e.dartExecutor.binaryMessenger)
+        // Rota sem internet também com só o carro aberto. OfflineRouter.kt
+        OfflineRouter(e.dartExecutor.binaryMessenger)
         e.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         FlutterEngineCache.getInstance().put(ID, e)
     }

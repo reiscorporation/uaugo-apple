@@ -19,3 +19,9 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 -keepattributes JavascriptInterface
+
+# Motor de rotas no celular (JNI acha as classes pelo nome).
+-keep class com.valhalla.valhalla.** { *; }
+-dontwarn com.valhalla.**
+-dontwarn com.squareup.moshi.**
+-dontwarn com.osrm.**

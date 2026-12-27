@@ -91,4 +91,12 @@ dependencies {
     // Mapa próprio na tela do carro (CarMapView.kt, 08/12): o MESMO MapLibre
     // do plugin maplibre_gl (renderer opengl, mesma versão).
     implementation("org.maplibre.gl:android-sdk-opengl:13.7.1")
+    // Rota no celular sem internet (Valhalla, licença MIT): OfflineRouter.kt.
+    // Só o motor: os modelos prontos da biblioteca não são usados.
+    implementation("io.github.rallista:valhalla-mobile:0.6.6") {
+        exclude(group = "com.squareup.moshi")
+        exclude(group = "io.github.rallista", module = "valhalla-models")
+        exclude(group = "io.github.rallista", module = "valhalla-models-config")
+        exclude(group = "com.stadiamaps")
+    }
 }

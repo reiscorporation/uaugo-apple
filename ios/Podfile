@@ -1,5 +1,6 @@
-# Podfile do Comboio (iOS 15.0 ou superior, exigido pelo Google Maps SDK)
-platform :ios, '15.5'
+# Podfile do Comboio (iOS 16.4 ou superior, exigido pelo motor de rotas sem
+# internet; 27/12, com OK do Ricardo: iPhone 6s, 7 e SE 1 ficam na anterior)
+platform :ios, '16.4'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -31,6 +32,8 @@ target 'Runner' do
   use_frameworks!
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+  # Rota calculada no aparelho quando falta internet (OfflineRouter.swift).
+  pod 'ValhallaWrapper', :podspec => 'ValhallaWrapper.podspec'
   target 'RunnerTests' do
     inherit! :search_paths
   end

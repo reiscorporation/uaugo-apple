@@ -26,6 +26,7 @@ import '../logic/navigation.dart';
 import '../logic/radars.dart' show distanceMeters;
 import '../logic/risk_areas.dart';
 import 'directions_service.dart';
+import 'offline_route_service.dart';
 import 'profile_service.dart';
 import 'recent_places_service.dart';
 import 'saved_places_service.dart';
@@ -101,9 +102,11 @@ class RouteEngineService {
     try {
       final moto = (await ProfileService.load()).style.isMoto;
       final costing = moto ? 'motorcycle' : 'auto';
+      // 27/12: sem internet e com o estado baixado, calcula no celular.
+      final offline = await OfflineRouteService.shouldUse();
       // Destino encaixado na rua do endereço (não na rua mais próxima do
       // ponto do Google, que na esquina pode ser a outra).
-      if (points.length >= 2) {
+      if (points.length >= 2 && !offline) {
         final end = points.last;
         if (!AddressHints.isKnown(end.latitude, end.longitude)) {
           await _hintFromSaved(end.latitude, end.longitude);
@@ -143,6 +146,10 @@ class RouteEngineService {
       // 08/12: /rota = escolha por pontuação no servidor (até 1,5 min a
       // mais por avenida melhor, menos semáforos e risco; risco vira custo,
       // não proibição; faixas por manobra). Se falhar, o /route de antes.
+      if (offline) {
+        final j = await OfflineRouteService.route(body);
+        return j == null ? null : _result(j, alternatives);
+      }
       Future<http.Response> send([String path = 'rota']) => http
           .post(Uri.parse('$url/$path'),
               headers: {'Content-Type': 'application/json', ..._auth},
@@ -164,24 +171,29 @@ class RouteEngineService {
         return null;
       }
       final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      final trips = [
-        j['trip'] as Map<String, dynamic>,
-        for (final a in (j['alternates'] as List? ?? const []))
-          (a as Map)['trip'] as Map<String, dynamic>,
-      ];
-      final best = _parse(trips[0]);
-      if (best == null) return null;
-      lastUsed = true;
-      final alts = <RouteResult>[
-        for (var i = 1; i < trips.length; i++)
-          if (_parse(trips[i]) case final r?) r
-      ]..sort((a, b) => a.durationS.compareTo(b.durationS));
-      return RouteResult(best.polyline, best.legs, best.legSteps, 0,
-          best.hasToll, best.summary, alternatives ? alts : const []);
+      return _result(j, alternatives);
     } catch (e) {
       debugPrint('Motor: rota falhou: $e');
       return null;
     }
+  }
+
+  /// Resposta do motor (servidor ou celular) no formato do app.
+  static RouteResult? _result(Map<String, dynamic> j, bool alternatives) {
+    final trips = [
+      j['trip'] as Map<String, dynamic>,
+      for (final a in (j['alternates'] as List? ?? const []))
+        (a as Map)['trip'] as Map<String, dynamic>,
+    ];
+    final best = _parse(trips[0]);
+    if (best == null) return null;
+    lastUsed = true;
+    final alts = <RouteResult>[
+      for (var i = 1; i < trips.length; i++)
+        if (_parse(trips[i]) case final r?) r
+    ]..sort((a, b) => a.durationS.compareTo(b.durationS));
+    return RouteResult(best.polyline, best.legs, best.legSteps, 0,
+        best.hasToll, best.summary, alternatives ? alts : const []);
   }
 
   static final _snaps = <String, LatLng?>{};

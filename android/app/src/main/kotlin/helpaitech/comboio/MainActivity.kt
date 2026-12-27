@@ -38,6 +38,8 @@ class MainActivity : FlutterActivity() {
                     CarState.connected) CarState.updateConnected(false)
             }
         }
+        // Rota no celular, só sem internet (mapa offline). OfflineRouter.kt
+        OfflineRouter(flutterEngine.dartExecutor.binaryMessenger)
         // Controles da música que está tocando (mini player no mapa).
         MediaBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // Ícone do app (normal ou sazonal): liga um activity-alias e desliga os
