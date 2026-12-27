@@ -1019,13 +1019,17 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
             else if (t == null)
               // Sem rota (sinal caiu, troca de Wi-Fi para dados): sem Iniciar e
               // Simular, então oferece calcular de novo aqui mesmo.
-              Row(children: [
-                Expanded(child: Text(_fail ?? tr('Não foi possível calcular a rota. Confira a internet.'))),
+              // Botão embaixo: ao lado, o aviso ficava espremido e cortado.
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(_fail ?? tr('Não foi possível calcular a rota. Confira a internet.')),
                 if (!_outside)
-                  TextButton.icon(
-                    onPressed: _calc,
-                    icon: const Icon(Icons.refresh),
-                    label: Text(tr('Tentar de novo')),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton.icon(
+                      onPressed: _calc,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(tr('Tentar de novo')),
+                    ),
                   ),
               ])
             else ...[
