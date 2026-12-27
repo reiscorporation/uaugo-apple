@@ -64,8 +64,8 @@ android {
         }
         release {
             // Testar a versão otimizada como UauGo2 (nunca para a loja):
-            // ORG_GRADLE_PROJECT_uaugo2=1 flutter build apk --release ...
-            if (project.hasProperty("uaugo2")) {
+            // UAUGO2=1 flutter build apk --release ...
+            if (System.getenv("UAUGO2") == "1") {
                 applicationIdSuffix = ".v2"
                 manifestPlaceholders["appLabel"] = "UauGo2"
             }
