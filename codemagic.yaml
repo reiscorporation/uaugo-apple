@@ -389,7 +389,7 @@ workflows:
       events: []
     scripts:
       - name: Motor no iPhone simulado
-        script: bash tool/testar_motor_ios.sh SP
+        script: bash tool/testar_motor_ios.sh ${UF:-SP}
 
   ios-loja-2:
     name: UauGo iOS - enviar para revisão (conta 2)

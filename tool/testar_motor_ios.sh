@@ -34,4 +34,19 @@ if [ -n "$S" ]; then L=(-F "$(dirname "$S")" -framework "$(basename "$S" .framew
 xcrun --sdk iphonesimulator clang++ -arch arm64 -std=c++20 -fobjc-arc -mios-simulator-version-min=16.4 -I "$R/ios/Runner" t.mm "$R/ios/Runner/OfflineActor.mm" "${L[@]}" -framework Foundation -lz -lc++ -o t
 D=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot "$D" || true
 q() { echo "{\"locations\":[{\"lat\":$1,\"lon\":$2,\"type\":\"break\"},{\"lat\":$3,\"lon\":$4,\"type\":\"break\"}],\"costing\":\"auto\",\"costing_options\":{\"auto\":{\"use_distance\":0.1}},\"language\":\"pt-BR\",\"directions_options\":{\"units\":\"kilometers\"},\"alternates\":2}"; }
-xcrun simctl spawn "$D" "$W/t" "$W/motor.json" "$(q -21.1775 -47.8103 -22.0087 -47.8909)" "$(q -23.5505 -46.6333 -21.1775 -47.8103)"
+roda() { # nome, pasta dos quadros
+  echo "== $1"; sed "s#\"tile_dir\":\"[^\"]*\"#\"tile_dir\":\"$2\"#" motor.json > m2.json
+  xcrun simctl spawn "$D" "$W/t" "$W/m2.json" "${Q[@]}" || F=1; }
+if [ "$UF" = SE ]; then Q=("$(q -10.9472 -37.0731 -10.6850 -37.4250)"); else
+  Q=("$(q -21.1775 -47.8103 -22.0087 -47.8909)" "$(q -23.5505 -46.6333 -21.1775 -47.8103)"); fi
+F=0
+ls quadros quadros/2/000 | head
+roda "compactado, pasta com espaco" "$W/quadros"
+if [ "$UF" = SE ]; then
+  T=/tmp/quadros_se; rm -rf $T $T-aberto; cp -R quadros $T; cp -R quadros $T-aberto; find $T-aberto -name '*.gz' -exec gunzip {} +
+  roda "compactado, sem espaco" $T
+  roda "aberto, sem espaco" $T-aberto
+  mkdir -p "$W/aberto x"; cp -R $T-aberto/ "$W/aberto x/"
+  roda "aberto, com espaco" "$W/aberto x"
+fi
+exit $F
