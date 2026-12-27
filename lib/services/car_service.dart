@@ -507,8 +507,7 @@ class CarService {
     if (id.startsWith('coord:')) {
       final c = parseCoordinates(id.substring(6));
       if (c == null) return;
-      final a = 'navigate:geo:${c.lat},${c.lng}?q=${c.lat},${c.lng}';
-      _actions.hasListener ? _actions.add(a) : _handleWithoutMap(a);
+      _navigateTo(c.lat, c.lng, '${c.lat},${c.lng}');
       return;
     }
     final s = _found[id];
@@ -527,7 +526,9 @@ class CarService {
   void _navigateTo(double lat, double lng, String name) {
     final a = 'navigate:geo:$lat,$lng?q=${Uri.encodeComponent(name)}';
     if (_actions.hasListener) {
-      _actions.add(a);
+      // 27/12 (Ricardo): com rota aberta a busca trocava o destino; agora o
+      // mapa pergunta se é parada no caminho ou destino novo.
+      _actions.add('searchgo:$lat,$lng|$name');
     } else {
       _handleWithoutMap(a);
     }

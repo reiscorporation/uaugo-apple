@@ -284,4 +284,7 @@ const es6 = <String, String>{
   'Sem internet: não achei esse lugar nos estados baixados. Confira o nome ou tente só a cidade.': 'Sin internet: no encontré ese lugar en los estados descargados. Revisa el nombre o prueba solo con la ciudad.',
   '📵 Sem internet: usando o mapa baixado': '📵 Sin internet: usando el mapa descargado',
   'Sem internet, o 3D funciona nos estados baixados.': 'Sin internet, el 3D funciona en los estados descargados.',
+  'Novo destino': 'Nuevo destino',
+  'O destino atual continua': 'El destino actual sigue igual',
+  'Troca a rota atual': 'Cambia la ruta actual',
 };

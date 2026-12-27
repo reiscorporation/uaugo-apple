@@ -1500,7 +1500,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   func showResults(_ res: [(id: String, name: String, info: String)]) {
     guard let list = resultsList else { return }
     let dest = searchingDestination
-    let adding = dest ? tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…")
+    let adding = dest ? (session != nil ? tx("One moment…", "Um momento…", "Un momento…")
+                         : tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…"))
       : tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
     var items: [CPListItem] = res.map { r in
       let it = CPListItem(text: r.name, detailText: r.info.isEmpty ? nil : r.info)

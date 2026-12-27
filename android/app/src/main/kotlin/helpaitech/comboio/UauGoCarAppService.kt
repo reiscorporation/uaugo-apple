@@ -746,7 +746,9 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
                 } else {
                     sink("place:$id|$name")
                     CarToast.makeText(carContext,
-                        tx("Calculating route…", "Calculando a rota…"),
+                        // Navegando: o app pergunta se é parada ou destino novo.
+                        if (CarState.nav != null) tx("One moment…", "Um momento…", "Un momento…")
+                        else tx("Calculating route…", "Calculando a rota…"),
                         CarToast.LENGTH_SHORT).show()
                 }
                 CarState.onSearchResults = null
@@ -1178,7 +1180,8 @@ class FoundScreen(ctx: CarContext, private val q: CarState.Found) : Screen(ctx) 
             row.setOnClickListener {
                 if (sendToApp(carContext, "${q.pick}:$i")) {
                     CarToast.makeText(carContext,
-                        if (q.pick == "foundpick" && CarState.route.size >= 2) tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
+                        if (q.pick == "searchpick" && i == 0 || q.pick == "foundpick" && CarState.route.size >= 2) tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
+                        else if (q.pick == "arrivepick" && CarState.nav != null) tx("One moment…", "Um momento…", "Un momento…")
                         else tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…"),
                         CarToast.LENGTH_SHORT).show()
                 }

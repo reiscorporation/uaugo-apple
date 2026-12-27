@@ -9195,6 +9195,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// Botão da tela do carro.
+  /// Lugar escolhido na busca do carro ("lat,lng|nome"), à espera do toque.
+  String? _carSearchPick;
+
   Future<void> _onCarAction(String a) async {
     if (!mounted) return;
     // Parada no caminho pedida na tela do carro (12/11).
@@ -9205,6 +9208,38 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (a.startsWith('stopat:')) {
       await _carStopAt(a.substring(7));
       return;
+    }
+    // Lugar da busca do carro: navegando sozinho, pergunta se é parada no
+    // caminho ou destino novo (como nos locais salvos); senão, abre a rota.
+    if (a.startsWith('searchgo:')) {
+      _carSearchPick = a.substring(9);
+      if (_isExpedition || !_navigating || _trip == null || _me == null ||
+          _arrivedAtDestination) {
+        return _onCarAction('searchpick:1');
+      }
+      // Espera a tela da busca terminar de fechar no carro.
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      if (!mounted) return;
+      CarService.instance.found(
+          _carSearchPick!.substring(_carSearchPick!.indexOf('|') + 1),
+          [
+            (name: '📍 ${tr('Parada no caminho')}', info: tr('O destino atual continua')),
+            (name: '🏁 ${tr('Novo destino')}', info: tr('Troca a rota atual')),
+          ],
+          pick: 'searchpick');
+      return;
+    }
+    if (a.startsWith('searchpick:')) {
+      final p = _carSearchPick;
+      _carSearchPick = null;
+      if (p == null) return;
+      if (a == 'searchpick:0') {
+        _carStopType = StopType.waypoint;
+        return _carStopAt(p);
+      }
+      final i = p.indexOf('|');
+      return _onCarAction('navigate:geo:${p.substring(0, i)}'
+          '?q=${Uri.encodeComponent(p.substring(i + 1))}');
     }
     // Cancelar parada pela tela do carro (08/12): lista as que faltam e o
     // toque tira a escolhida (o destino continua).
