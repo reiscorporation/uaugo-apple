@@ -259,4 +259,5 @@ const es6 = <String, String>{
   '🌧️ {0} na sua região': '🌧️ {0} en tu zona',
   'Abrir o endereço recebido?': '¿Abrir la dirección recibida?',
   'O que está aberto no UauGo (mapa ou rota) será fechado.': 'Lo que está abierto en UauGo (mapa o ruta) se cerrará.',
+  'Sem o +, vale o código +{0}. De outro país: comece com +.': 'Sin el +, se usa el código +{0}. De otro país: empieza con +.',
 };

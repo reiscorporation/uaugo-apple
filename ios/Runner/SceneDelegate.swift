@@ -144,6 +144,8 @@ final class CarBridgeIOS {
   /// 08/12: contato de emergência (SOS por mensagem / ligar).
   private(set) var emergencyName: String?
   private(set) var emergencyPhone: String?
+  /// Números do SOS do país atual (número, nome), do servidor pelo Dart.
+  private(set) var emergencyNumbers: [(String, String)] = []
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     let ch = FlutterMethodChannel(name: "uaugo/car", binaryMessenger: messenger)
@@ -279,6 +281,9 @@ final class CarBridgeIOS {
       let m = call.arguments as? [String: Any]
       emergencyName = m?["name"] as? String
       emergencyPhone = m?["phone"] as? String
+      emergencyNumbers = (m?["numbers"] as? [[String]] ?? []).compactMap {
+        $0.count > 1 ? ($0[0], $0[1]) : nil
+      }
       result(nil)
     case "memberIcons":
       var icons: [String: UIImage] = [:]
@@ -1244,8 +1249,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       self?.backToMap()
       done()
     }
-    func call(_ num: String, _ en: String, _ pt: String) -> CPListItem {
-      let it = CPListItem(text: "📞 \(num) · \(tx(en, pt, en))", detailText: nil)
+    func call(_ num: String, _ label: String) -> CPListItem {
+      let it = CPListItem(text: "📞 \(num) · \(label)", detailText: nil)
       it.handler = { _, done in
         if let u = URL(string: "tel:\(num)") { UIApplication.shared.open(u) }
         done()
@@ -1261,16 +1266,18 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         : b.emergencyName!
       let callIt = CPListItem(text: "📞 \(tx("Call", "Ligar para", "Llamar a")) \(who)", detailText: nil)
       callIt.handler = { _, done in
-        let digits = ph.filter { $0.isNumber }
+        let digits = ph.filter { $0.isNumber || $0 == "+" }
         if let u = URL(string: "tel:\(digits)") { UIApplication.shared.open(u) }
         done()
       }
       mine.append(callIt)
     }
+    // Do país onde está (servidor); sem nada ainda, o 112 dos celulares.
+    let nums = b.emergencyNumbers.isEmpty
+      ? [("112", tx("Emergency", "Emergência", "Emergencias"))] : b.emergencyNumbers
     let list = CPListTemplate(title: tx("Emergency", "Emergência", "Emergencia"), sections: [
       CPListSection(items: mine),
-      CPListSection(items: [call("192", "Ambulance", "SAMU"), call("193", "Fire dept.", "Bombeiros"),
-                            call("190", "Police", "Polícia"), call("191", "Highway police", "PRF")]),
+      CPListSection(items: nums.map { call($0.0, $0.1) }),
     ])
     ic?.pushTemplate(list, animated: true, completion: cpDone)
   }

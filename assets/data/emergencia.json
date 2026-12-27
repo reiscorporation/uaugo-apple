@@ -1,0 +1,303 @@
+{
+ "padrao": {
+  "contato": "BR",
+  "numeros": [
+   {
+    "n": "112",
+    "pt": "Emergência",
+    "en": "Emergency",
+    "es": "Emergencias"
+   }
+  ]
+ },
+ "paises": {
+  "BR": {
+   "ddi": "55",
+   "digitos": 10,
+   "numeros": [
+    {
+     "n": "192",
+     "pt": "SAMU (ambulância)",
+     "en": "SAMU (ambulance)",
+     "es": "SAMU (ambulancia)"
+    },
+    {
+     "n": "193",
+     "pt": "Bombeiros (resgate)",
+     "en": "Fire and rescue",
+     "es": "Bomberos (rescate)"
+    },
+    {
+     "n": "191",
+     "pt": "PRF (rodovias federais)",
+     "en": "Federal Highway Police",
+     "es": "PRF (rutas federales)"
+    },
+    {
+     "n": "190",
+     "pt": "Polícia Militar",
+     "en": "Police",
+     "es": "Policía Militar"
+    }
+   ]
+  },
+  "AR": {
+   "ddi": "54",
+   "digitos": 10,
+   "numeros": [
+    {
+     "n": "911",
+     "pt": "Emergência",
+     "en": "Emergency",
+     "es": "Emergencias"
+    },
+    {
+     "n": "107",
+     "pt": "Ambulância",
+     "en": "Ambulance",
+     "es": "Ambulancia"
+    },
+    {
+     "n": "100",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    }
+   ]
+  },
+  "BO": {
+   "ddi": "591",
+   "digitos": 8,
+   "numeros": [
+    {
+     "n": "168",
+     "pt": "Ambulância",
+     "en": "Ambulance",
+     "es": "Ambulancia"
+    },
+    {
+     "n": "119",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    },
+    {
+     "n": "110",
+     "pt": "Polícia",
+     "en": "Police",
+     "es": "Policía"
+    }
+   ]
+  },
+  "CL": {
+   "ddi": "56",
+   "digitos": 9,
+   "numeros": [
+    {
+     "n": "131",
+     "pt": "SAMU (ambulância)",
+     "en": "SAMU (ambulance)",
+     "es": "SAMU (ambulancia)"
+    },
+    {
+     "n": "132",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    },
+    {
+     "n": "133",
+     "pt": "Carabineros (polícia)",
+     "en": "Carabineros (police)",
+     "es": "Carabineros"
+    }
+   ]
+  },
+  "CO": {
+   "ddi": "57",
+   "digitos": 10,
+   "numeros": [
+    {
+     "n": "123",
+     "pt": "Emergência",
+     "en": "Emergency",
+     "es": "Emergencias"
+    }
+   ]
+  },
+  "EC": {
+   "ddi": "593",
+   "digitos": 9,
+   "numeros": [
+    {
+     "n": "911",
+     "pt": "Emergência",
+     "en": "Emergency",
+     "es": "Emergencias"
+    }
+   ]
+  },
+  "GY": {
+   "ddi": "592",
+   "digitos": 7,
+   "numeros": [
+    {
+     "n": "913",
+     "pt": "Ambulância",
+     "en": "Ambulance",
+     "es": "Ambulancia"
+    },
+    {
+     "n": "912",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    },
+    {
+     "n": "911",
+     "pt": "Polícia",
+     "en": "Police",
+     "es": "Policía"
+    }
+   ]
+  },
+  "PY": {
+   "ddi": "595",
+   "digitos": 9,
+   "numeros": [
+    {
+     "n": "911",
+     "pt": "Emergência",
+     "en": "Emergency",
+     "es": "Emergencias"
+    },
+    {
+     "n": "141",
+     "pt": "SEME (ambulância)",
+     "en": "SEME (ambulance)",
+     "es": "SEME (ambulancia)"
+    },
+    {
+     "n": "132",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    }
+   ]
+  },
+  "PE": {
+   "ddi": "51",
+   "digitos": 9,
+   "numeros": [
+    {
+     "n": "106",
+     "pt": "SAMU (ambulância)",
+     "en": "SAMU (ambulance)",
+     "es": "SAMU (ambulancia)"
+    },
+    {
+     "n": "116",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    },
+    {
+     "n": "105",
+     "pt": "Polícia",
+     "en": "Police",
+     "es": "Policía"
+    }
+   ]
+  },
+  "SR": {
+   "ddi": "597",
+   "digitos": 7,
+   "numeros": [
+    {
+     "n": "113",
+     "pt": "Ambulância",
+     "en": "Ambulance",
+     "es": "Ambulancia"
+    },
+    {
+     "n": "110",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    },
+    {
+     "n": "115",
+     "pt": "Polícia",
+     "en": "Police",
+     "es": "Policía"
+    }
+   ]
+  },
+  "UY": {
+   "ddi": "598",
+   "digitos": 8,
+   "numeros": [
+    {
+     "n": "911",
+     "pt": "Emergência",
+     "en": "Emergency",
+     "es": "Emergencias"
+    },
+    {
+     "n": "105",
+     "pt": "SAME (ambulância)",
+     "en": "SAME (ambulance)",
+     "es": "SAME (ambulancia)"
+    },
+    {
+     "n": "104",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    }
+   ]
+  },
+  "VE": {
+   "ddi": "58",
+   "digitos": 10,
+   "numeros": [
+    {
+     "n": "911",
+     "pt": "Emergência",
+     "en": "Emergency",
+     "es": "Emergencias"
+    }
+   ]
+  },
+  "GF": {
+   "ddi": "594",
+   "digitos": 9,
+   "numeros": [
+    {
+     "n": "112",
+     "pt": "Emergência",
+     "en": "Emergency",
+     "es": "Emergencias"
+    },
+    {
+     "n": "15",
+     "pt": "SAMU (ambulância)",
+     "en": "SAMU (ambulance)",
+     "es": "SAMU (ambulancia)"
+    },
+    {
+     "n": "18",
+     "pt": "Bombeiros",
+     "en": "Fire department",
+     "es": "Bomberos"
+    },
+    {
+     "n": "17",
+     "pt": "Polícia",
+     "en": "Police",
+     "es": "Policía"
+    }
+   ]
+  }
+ }
+}

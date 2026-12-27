@@ -14,6 +14,7 @@
 import '../logic/coordinates.dart';
 import '../map/uau_map_style.dart' show uauMapStyle;
 import '../map/map_source.dart';
+import 'emergency_service.dart';
 import '../logic/open_status.dart';
 import 'dart:typed_data';
 import 'dart:async';
@@ -298,10 +299,14 @@ class CarService {
 
   /// Contato de emergência para o SOS da tela do carro (ligar pelo carro).
   void emergency(String? name, String? phone, {bool force = false}) {
-    final sig = '$name|$phone';
+    // Números do SOS do país atual (servidor), já no idioma do app.
+    final numbers = [
+      for (final (n, label) in EmergencyService.instance.numbers) [n, label],
+    ];
+    final sig = '$name|$phone|$numbers';
     if (sig == _emergencySig && !force) return;
     _emergencySig = sig;
-    _ch.invokeMethod('emergency', {'name': name, 'phone': phone})
+    _ch.invokeMethod('emergency', {'name': name, 'phone': phone, 'numbers': numbers})
         .catchError((_) => null);
   }
 

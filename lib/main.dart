@@ -42,6 +42,7 @@ import 'l10n/i18n.dart';
 import 'services/usage_service.dart';
 import 'services/siri_service.dart';
 import 'map/map_source.dart';
+import 'services/emergency_service.dart';
 import 'services/brand_service.dart';
 
 /// Paleta da marca: azul-marinho (confiança, segurança, tecnologia) como base,
@@ -181,6 +182,7 @@ Future<void> main() async {
   };
   // Mapa: endereço decidido no servidor (config.json); vale já o último salvo.
   await MapSource.load();
+  await EmergencyService.instance.load(); // números do SOS (servidor)
   await BrandService.load(); // nome/símbolo/logos da marca (servidor)
   MapSource.refresh(); // sem esperar: não atrasa a abertura
   await NotificationService.init();

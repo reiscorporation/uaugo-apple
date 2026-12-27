@@ -24,6 +24,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../map/uau_map.dart';
 import '../map/map_source.dart';
+import '../services/emergency_service.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8964,12 +8965,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Manda para a tela do carro a manobra, a chegada, o radar e a posição.
   void _sendToCar(Position p) {
+    if (_sim == null) EmergencyService.instance.update(p.latitude, p.longitude);
     // Próximos passos: a lista lateral do celular deitado (23/11) usa os
     // mesmos dados, então atualiza sempre, com ou sem o carro.
     _publishUpcoming(p);
     if (!CarService.instance.connected.value) return;
     final ec = AppSettings.instance.emergencyContact.value;
-    CarService.instance.emergency(ec?.$1, ec?.$2);
+    CarService.instance.emergency(ec?.$1, _sosPhone(ec?.$2));
     _sendVehicleToCar();
     _sendGroupToCar();
     final turn = _navigating || _sim != null ? _upcomingTurn(p) : null;
@@ -9149,7 +9151,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (!CarService.instance.connected.value) return;
     if (_routeRecs.length >= 2) CarService.instance.route(_carRoute, force: true);
     final ec = AppSettings.instance.emergencyContact.value;
-    CarService.instance.emergency(ec?.$1, ec?.$2, force: true);
+    CarService.instance.emergency(ec?.$1, _sosPhone(ec?.$2), force: true);
     _sendPoisToCar();
     _sendHazardsToCar();
     CarService.instance.offline(!_online3d, force: true);
@@ -11356,9 +11358,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     return ok;
   }
 
-  /// Contato de emergência com o 55 do Brasil (formato internacional).
-  String _sosNumber(String fone) =>
-      fone.startsWith('55') && fone.length >= 12 ? fone : '55$fone';
+  /// Contato de emergência em formato internacional, com o DDI do país dele.
+  String _sosNumber(String fone) => EmergencyService.instance
+      .international(fone, AppSettings.instance.emergencyCountry);
+
+  String? _sosPhone(String? fone) => fone == null ? null : '+${_sosNumber(fone)}';
 
   /// Segurou o SOS: pede ajuda direto, sem passar pelas opções.
   void _sosHold() {
@@ -11375,7 +11379,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Abre o SMS para o contato de emergência com a mensagem e a localização.
   /// false se não houver contato cadastrado. Se o SMS não abrir, mostra as
-  /// opções de emergência (190/192...).
+  /// opções de emergência (números do país, vindos do servidor).
   bool _sosToContact() {
     final contact = AppSettings.instance.emergencyContact.value;
     if (contact == null) return false;
@@ -11389,6 +11393,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _showEmergency({bool openChat = true}) {
     HapticFeedback.heavyImpact();
     if (openChat) _sosToContact();
+    final me = _me;
+    if (me != null) EmergencyService.instance.update(me.latitude, me.longitude);
     showSafeSheet(
       context: context,
       builder: (ctx) => SafeArea(
@@ -11422,16 +11428,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     ),
                   ),
           ),
-          for (final (num, label) in [
-            ('192', tr('SAMU (ambulância)')),
-            ('193', tr('Bombeiros (resgate)')),
-            ('191', tr('PRF (rodovias federais)')),
-            ('190', tr('Polícia Militar')),
-          ])
+          for (final (num, label) in EmergencyService.instance.numbers)
             ListTile(
               leading: const Icon(Icons.call),
               title: Text('$num · $label'),
-              onTap: () => launchUrl(Uri.parse('tel:$num')),
+              onTap: () => launchUrl(Uri.parse('tel:${Uri.encodeComponent(num)}')),
             ),
           // Contato de emergência (Configurações): um toque avisa por SMS.
           if (AppSettings.instance.emergencyContact.value != null)

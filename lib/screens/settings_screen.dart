@@ -18,6 +18,7 @@ import '../services/offline_voice_service.dart';
 import '../logic/speech.dart';
 import '../services/app_icon_service.dart';
 import '../services/app_settings.dart';
+import '../services/emergency_service.dart';
 import '../services/poi_service.dart';
 import '../services/speed_service.dart';
 import '../logic/voice_commands.dart';
@@ -455,6 +456,11 @@ class SettingsScreen extends StatelessWidget {
   Future<void> _editEmergency(BuildContext context, (String, String)? c) async {
     final name = TextEditingController(text: c?.$1 ?? '');
     final phone = TextEditingController(text: c?.$2 ?? '');
+    // Editar mantém o país do contato; contato novo usa o de onde está.
+    final country = c == null
+        ? EmergencyService.instance.contactCountry
+        : AppSettings.instance.emergencyCountry;
+    final ddi = EmergencyService.instance.ddi(country);
     final r = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -472,7 +478,11 @@ class SettingsScreen extends StatelessWidget {
             controller: phone,
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(
-                labelText: tr('Celular com DDD'), hintText: '(16) 99999-9999'),
+                labelText: tr('Celular com DDD'),
+                helperMaxLines: 2,
+                helperText: ddi.isEmpty
+                    ? null
+                    : tr('Sem o +, vale o código +{0}. De outro país: comece com +.', [ddi])),
           ),
           const SizedBox(height: 8),
           Text(tr('Fica só no seu celular. Usado apenas quando você toca no SOS.'),
@@ -500,14 +510,15 @@ class SettingsScreen extends StatelessWidget {
       await s.setEmergencyContact(null);
     } else if (r == 'salvar') {
       final digits = phone.text.replaceAll(RegExp(r'\D'), '');
-      if (name.text.trim().isEmpty || digits.length < 10) {
+      if (name.text.trim().isEmpty || !EmergencyService.instance.validPhone(phone.text, country)) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               content: Text(tr('Contato não salvo: informe o nome e o celular com DDD.'))));
         }
         return;
       }
-      await s.setEmergencyContact((name.text.trim(), digits));
+      final plus = phone.text.trim().startsWith('+') ? '+' : '';
+      await s.setEmergencyContact((name.text.trim(), '$plus$digits'), country: country);
     }
   }
 

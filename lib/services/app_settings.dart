@@ -337,6 +337,9 @@ class AppSettings {
   /// No SOS, "Avisar <nome> pelo WhatsApp" com a localização.
   final emergencyContact = ValueNotifier<(String, String)?>(null);
 
+  /// País do contato (DDI), gravado junto; null = salvo antes de 27/12.
+  String? emergencyCountry;
+
   /// Camada de trânsito do Google no mapa (vias em verde/laranja/vermelho).
   final showTraffic = ValueNotifier<bool>(true);
 
@@ -434,6 +437,7 @@ class AppSettings {
           0;
     } catch (_) {}
     final en = p.getString('emergencyName'), ep = p.getString('emergencyPhone');
+    emergencyCountry = p.getString('emergencyContactCountry');
     emergencyContact.value =
         en != null && ep != null && ep.isNotEmpty ? (en, ep) : null;
     showTraffic.value = p.getBool('showTraffic') ?? true;
@@ -542,9 +546,15 @@ class AppSettings {
   }
 
   /// Salva (ou apaga, com null) o contato de emergência.
-  Future<void> setEmergencyContact((String, String)? c) async {
+  Future<void> setEmergencyContact((String, String)? c, {String? country}) async {
+    emergencyCountry = c == null ? null : country;
     emergencyContact.value = c;
     final p = await SharedPreferences.getInstance();
+    if (emergencyCountry == null) {
+      await p.remove('emergencyContactCountry');
+    } else {
+      await p.setString('emergencyContactCountry', emergencyCountry!);
+    }
     if (c == null) {
       await p.remove('emergencyName');
       await p.remove('emergencyPhone');

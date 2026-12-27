@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../logic/weather.dart';
 import '../services/brand_service.dart';
 import '../services/car_service.dart';
+import '../services/emergency_service.dart';
 
 class MapSource {
   MapSource._();
@@ -74,6 +75,8 @@ class MapSource {
       final m = jsonDecode(r.body);
       if (m is Map) await _saveCar(m);
       if (m is Map) await _saveRain(m['chuva']);
+      // 27/12: números do SOS por país.
+      if (m is Map) EmergencyService.instance.apply(m['emergencia'], m['fronteiras']);
       if (m is Map) BrandService.apply(m['marca']); // marca do servidor (17/12)
       final u = m is Map ? m['mapa'] : null;
       if (u is! String || !valid(u)) return;

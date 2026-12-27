@@ -259,4 +259,5 @@ const en6 = <String, String>{
   '🌧️ {0} na sua região': '🌧️ {0} in your area',
   'Abrir o endereço recebido?': 'Open the address you received?',
   'O que está aberto no UauGo (mapa ou rota) será fechado.': 'What is open in UauGo (map or route) will be closed.',
+  'Sem o +, vale o código +{0}. De outro país: comece com +.': 'Without the +, code +{0} is used. Other country: start with +.',
 };

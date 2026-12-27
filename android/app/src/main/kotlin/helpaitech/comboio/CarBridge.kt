@@ -140,6 +140,8 @@ object CarState {
     /** Contato de emergência (Configurações do celular), para o SOS do carro. */
     @Volatile var emergencyName: String? = null
     @Volatile var emergencyPhone: String? = null
+    /** Números do SOS do país atual (número, nome), do servidor pelo Dart. */
+    @Volatile var emergencyNumbers: List<Pair<String, String>> = emptyList()
     /** Estrada em 3D no carro: 0 = só mapa, 1 = nas saídas, 2 = sempre. */
     @Volatile var mode3d = 0
     /** Celular sem internet (26/11): o mapa do Google sai e fica a estrada
@@ -402,6 +404,11 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     val m = call.arguments as? Map<*, *>
                     CarState.emergencyName = m?.get("name") as? String
                     CarState.emergencyPhone = m?.get("phone") as? String
+                    CarState.emergencyNumbers = (m?.get("numbers") as? List<*>).orEmpty().mapNotNull {
+                        val l = it as? List<*>
+                        val n = l?.getOrNull(0) as? String ?: return@mapNotNull null
+                        n to (l.getOrNull(1) as? String ?: "")
+                    }
                     result.success(null)
                 }
                 // 01/12: o teste de internet do Dart falha com o celular

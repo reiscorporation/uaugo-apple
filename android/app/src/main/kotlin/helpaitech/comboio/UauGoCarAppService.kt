@@ -975,7 +975,7 @@ class EmergencyScreen(ctx: CarContext) : Screen(ctx) {
         val list = ItemList.Builder()
         fun call(num: String) {
             runCatching {
-                carContext.startCarApp(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$num")))
+                carContext.startCarApp(Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", num, null)))
             }.onFailure {
                 CarToast.makeText(carContext, tx("Emergency: $num", "Emergência: $num", "Emergencia: $num"),
                     CarToast.LENGTH_LONG).show()
@@ -999,12 +999,11 @@ class EmergencyScreen(ctx: CarContext) : Screen(ctx) {
                 .addText(tx("Emergency contact", "Contato de emergência"))
                 .setOnClickListener { call(phone) }.build())
         }
-        for ((num, pt, enLabel) in listOf(
-            Triple("192", "SAMU (ambulância)", "Ambulance (SAMU)"),
-            Triple("193", "Bombeiros (resgate)", "Fire and rescue"),
-            Triple("191", "PRF (rodovias federais)", "Federal Highway Police"),
-            Triple("190", "Polícia Militar", "Police"))) {
-            list.addItem(Row.Builder().setTitle("$num · ${tx(enLabel, pt)}")
+        // Do país onde está (servidor); sem nada ainda, o 112 dos celulares.
+        // Telas do carro mostram no mínimo 6 linhas: 2 acima + 4 números.
+        for ((num, label) in CarState.emergencyNumbers.take(4).ifEmpty {
+            listOf("112" to tx("Emergency", "Emergência", "Emergencias")) }) {
+            list.addItem(Row.Builder().setTitle("$num · $label")
                 .setOnClickListener { call(num) }.build())
         }
         return ListTemplate.Builder()
