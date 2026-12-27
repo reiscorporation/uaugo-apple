@@ -10,21 +10,9 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/i18n.dart';
+import '../logic/offline_coverage.dart' show offlineStateName;
 import '../services/offline_download_service.dart';
 import '../services/offline_map_store.dart';
-
-const _names = {
-  'AC': 'Acre', 'AL': 'Alagoas', 'AM': 'Amazonas', 'AP': 'Amapá', 'BA': 'Bahia',
-  'CE': 'Ceará', 'DF': 'Distrito Federal', 'ES': 'Espírito Santo', 'GO': 'Goiás',
-  'MA': 'Maranhão', 'MG': 'Minas Gerais', 'MS': 'Mato Grosso do Sul',
-  'MT': 'Mato Grosso', 'PA': 'Pará', 'PB': 'Paraíba', 'PE': 'Pernambuco',
-  'PI': 'Piauí', 'PR': 'Paraná', 'RJ': 'Rio de Janeiro',
-  'RN': 'Rio Grande do Norte', 'RO': 'Rondônia', 'RR': 'Roraima',
-  'RS': 'Rio Grande do Sul', 'SC': 'Santa Catarina', 'SE': 'Sergipe',
-  'SP': 'São Paulo', 'TO': 'Tocantins',
-};
-
-String offlineStateName(String uf) => _names[uf] ?? uf;
 
 String offlineSize(int bytes) {
   final mb = bytes / (1024 * 1024);
@@ -102,12 +90,24 @@ class _OfflineScreenState extends State<OfflineScreen> {
       false;
 
   Future<void> _download(OfflinePack p) async {
-    if (await _ask(
-        tr('Baixar {0}?', [offlineStateName(p.uf)]),
-        tr('Vai ocupar {0} do seu aparelho. De preferência, use o Wi-Fi e deixe o app aberto até terminar.',
-            [offlineSize(p.bytes)]),
+    // Mapas de datas diferentes não se emendam na divisa: os estados já
+    // baixados e desatualizados vão junto.
+    final old = [
+      for (final o in _packs)
+        if (o.uf != p.uf &&
+            (_store?.states[o.uf]?.version ?? o.version) != o.version) o
+    ];
+    final bytes = [p, ...old].fold(0, (a, o) => a + o.bytes);
+    final text = tr('Vai ocupar {0} do seu aparelho. De preferência, use o Wi-Fi e deixe o app aberto até terminar.',
+        [offlineSize(bytes)]);
+    final also = old.isEmpty
+        ? ''
+        : '\n\n${tr('Também serão atualizados: {0}. Assim a rota passa de um estado para o outro.', [
+                old.map((o) => offlineStateName(o.uf)).join(', ')
+              ])}';
+    if (await _ask(tr('Baixar {0}?', [offlineStateName(p.uf)]), '$text$also',
         tr('Baixar'))) {
-      _dl.download([p.uf]);
+      _dl.download([p.uf, ...old.map((o) => o.uf)]);
     }
   }
 

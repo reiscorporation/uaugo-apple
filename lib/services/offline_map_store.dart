@@ -45,10 +45,18 @@ class OfflineMapStore {
 
   Map<String, OfflineState> get states => Map.unmodifiable(_states);
 
-  /// Versão usada nas rotas: a mais nova instalada.
+  /// Versão usada nas rotas: a que tem mais estados (empate: a mais nova).
+  /// Assim, no meio de uma atualização, o que já funcionava continua.
   String? get version {
-    final v = _states.values.map((s) => s.version).toList()..sort();
-    return v.isEmpty ? null : v.last;
+    final n = <String, int>{};
+    for (final s in _states.values) {
+      n[s.version] = (n[s.version] ?? 0) + 1;
+    }
+    String? best;
+    for (final v in n.keys.toList()..sort()) {
+      if (best == null || n[v]! >= n[best]!) best = v;
+    }
+    return best;
   }
 
   /// Estados que entram no cálculo (só os da mesma versão).

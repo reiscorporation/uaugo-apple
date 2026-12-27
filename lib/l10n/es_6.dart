@@ -277,4 +277,6 @@ const es6 = <String, String>{
   'Baixando: {0}%': 'Descargando: {0}%',
   'Na fila': 'En cola',
   'Há um mapa mais novo ({0})': 'Hay un mapa más nuevo ({0})',
+  'Também serão atualizados: {0}. Assim a rota passa de um estado para o outro.': 'También se actualizarán: {0}. Así la ruta pasa de un estado a otro.',
+  'Sem internet, só dá para traçar rotas dentro dos estados baixados. Falta baixar: {0}.': 'Sin internet, solo se pueden trazar rutas dentro de los estados descargados. Falta descargar: {0}.',
 };

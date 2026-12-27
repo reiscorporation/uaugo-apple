@@ -277,4 +277,6 @@ const en6 = <String, String>{
   'Baixando: {0}%': 'Downloading: {0}%',
   'Na fila': 'Queued',
   'Há um mapa mais novo ({0})': 'A newer map is available ({0})',
+  'Também serão atualizados: {0}. Assim a rota passa de um estado para o outro.': 'Also updating: {0}. This lets routes cross from one state to another.',
+  'Sem internet, só dá para traçar rotas dentro dos estados baixados. Falta baixar: {0}.': 'Without internet, routes only work within the downloaded states. Not downloaded: {0}.',
 };

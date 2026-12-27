@@ -24,6 +24,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../map/uau_map.dart';
 import '../map/map_source.dart';
+import '../services/offline_route_service.dart';
 import '../services/emergency_service.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -3866,7 +3867,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _rerouting = false);
     if (nt == null) {
-      _snack(tr('Não foi possível traçar a rota até {0}. Confira a internet.', [name]));
+      _snack(OfflineRouteService.missingText ??
+          tr('Não foi possível traçar a rota até {0}. Confira a internet.', [name]));
       return;
     }
     _helpTarget = (name: name, uid: uid, lat: lat, lng: lng);

@@ -31,6 +31,7 @@ import '../models/bike.dart';
 import '../models/expedition.dart' show StopType;
 import '../models/trip.dart';
 import 'place_search.dart';
+import '../services/offline_route_service.dart';
 import '../services/app_settings.dart';
 import '../services/car_service.dart';
 import '../services/profile_service.dart';
@@ -439,7 +440,8 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
       _tollCost = null;
       _loading = false;
       _fail = t == null
-          ? tr('Não foi possível calcular a rota. Confira a internet e tente de novo.')
+          ? OfflineRouteService.missingText ??
+              tr('Não foi possível calcular a rota. Confira a internet e tente de novo.')
           : null;
     });
     if (t == null) {

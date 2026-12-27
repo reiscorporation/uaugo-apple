@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import '../l10n/i18n.dart';
 import '../logic/emergency_config.dart' show CountryBorders;
 import '../logic/offline_coverage.dart';
 import 'offline_map_store.dart';
@@ -28,6 +29,12 @@ class OfflineRouteService {
 
   /// Estado que faltou no último pedido sem internet (para o aviso na tela).
   static String? missing;
+
+  /// "Sem internet, falta baixar Bahia...". Null = o motivo não foi esse.
+  static String? get missingText => missing == null
+      ? null
+      : tr('Sem internet, só dá para traçar rotas dentro dos estados baixados. Falta baixar: {0}.',
+          [offlineStateName(missing!)]);
 
   /// Qualquer resposta (até erro 500) prova que há internet. Dois endereços
   /// ao mesmo tempo, para a queda do nosso servidor não parecer falta dela.
@@ -59,6 +66,7 @@ class OfflineRouteService {
 
   /// Deve calcular aqui? Nada baixado = nem testa a internet.
   static Future<bool> shouldUse() async {
+    missing = null;
     final store = await OfflineMapStore.instance();
     return store.states.isNotEmpty && !await online();
   }
