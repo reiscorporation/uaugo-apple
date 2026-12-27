@@ -9130,6 +9130,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_sim == null && _bgGps != _keepGpsInBackground) _startGps();
     if (_routeRecs.length >= 2) CarService.instance.route(_carRoute);
     CarService.instance.toast(tr('Rota retomada'));
+    _lastPlaceToCar();
+  }
+
+  /// Parado, o GPS não manda posição nova e o mapa do carro ficava aberto no
+  /// continente, sem a rota (27/12): manda a última conhecida.
+  void _lastPlaceToCar() {
+    final p = _me;
+    if (p == null) return;
+    CarService.instance.updateNow();
+    _sendToCar(p);
   }
 
   void _onCarConnected() {
@@ -9192,6 +9202,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _sendVehicleToCar();
     _sim3d.resendToCar();
     _feed3d();
+    _lastPlaceToCar();
   }
 
   /// Botão da tela do carro.
