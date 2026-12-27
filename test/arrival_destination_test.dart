@@ -43,7 +43,52 @@ void main() {
     });
   });
 
+  group('27/12: rodovia paralela ao destino, sem acesso', () {
+    bool at(double offset, double kmh, {double straight = 30}) =>
+        hasArrivedDestination(
+            straight: straight, riderAlong: 1105, riderOffset: offset,
+            stopAlong: 1100, lastTurnAlong: 1000, speedKmh: kmh);
+
+    test('passando pela pista ao lado -> NÃO chegou', () {
+      expect(at(30, 80), isFalse);
+      expect(at(22, 80, straight: 22), isFalse);
+      expect(at(15, 80, straight: 15), isFalse);
+      expect(at(30, 25), isFalse);
+    });
+
+    test('na rua do destino -> chegou', () {
+      expect(at(5, 30, straight: 8), isTrue);
+      expect(at(15, 20, straight: 16), isTrue);
+    });
+
+    test('estacionou no local, ao lado da rua -> chegou', () {
+      expect(at(24, 3, straight: 24), isTrue);
+    });
+
+    test('sem traçado, passando rápido -> NÃO chegou', () {
+      expect(hasArrivedDestination(straight: 20, speedKmh: 80), isFalse);
+      expect(hasArrivedDestination(straight: 20, speedKmh: 10), isTrue);
+    });
+  });
+
   group('Rua do endereço', () {
+    test('27/12: rodovia não encaixa', () {
+      expect(streetOf('Rodovia Sp 344 1 - Logo Após a Ponte Entrar À Esq'), isNull);
+      expect(streetOf('SP-344, 1 - São João da Boa Vista'), isNull);
+      expect(streetOf('Rod. Anhanguera, 300 - Ribeirão Preto'), isNull);
+      expect(streetOf('Av. 13 de Maio, 100 - Centro'), 'Av. 13 de Maio');
+    });
+
+    test('27/12: número por extenso', () {
+      expect(sameStreet('Av. 13 de Maio', 'Avenida Treze de Maio'), isTrue);
+      expect(sameStreet('R. 7 de Setembro', 'Rua Sete de Setembro'), isTrue);
+      expect(sameStreet('R. 25 de Março', 'Rua Vinte e Cinco de Março'), isTrue);
+      expect(sameStreet('R. XV de Novembro', 'Rua Quinze de Novembro'), isTrue);
+      expect(sameStreet('R. 1º de Maio', 'Rua Primeiro de Maio'), isTrue);
+      expect(sameStreet('R. 20', 'Rua Vinte e Cinco'), isFalse);
+      expect(sameStreet('R. 13 de Maio', 'Rua Quinze de Maio'), isFalse);
+    });
+
     test('endereço do Google', () {
       expect(streetOf('R. São José, 2141 - Jardim Sumare, Ribeirão Preto - SP, 14025-180'),
           'R. São José');

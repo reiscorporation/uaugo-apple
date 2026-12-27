@@ -2248,7 +2248,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               riderAlong: pr?.along,
               riderOffset: pr?.offset,
               stopAlong: stopAlong,
-              lastTurnAlong: _lastTurnAlong())
+              lastTurnAlong: _lastTurnAlong(),
+              speedKmh: p.speed.isFinite && p.speed >= 0 ? p.speed * 3.6 : null)
           : hasArrived(
               straight: straight,
               riderAlong: pr?.along,

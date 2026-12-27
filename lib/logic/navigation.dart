@@ -648,6 +648,20 @@ const arriveDestPassedStraight = 45.0;
 /// Fora da rota (ou sem traçado): só bem perto, em linha reta.
 const arriveDestOffRoute = 25.0;
 
+// 27/12 (testador, São João da Boa Vista): passando pela rodovia ao lado do
+// destino, sem acesso, o app dizia "você chegou" e encerrava. Agora o carro
+// precisa estar NA via final; senão segue navegando e recalcula.
+
+/// Distância lateral máxima do traçado para valer como "na rua do destino".
+const arriveDestMaxOffset = 20.0;
+
+/// ...e passando rápido (a pista ao lado costuma ficar a 15-30 m).
+const arriveDestMaxOffsetFast = 12.0;
+const arriveDestFastKmh = 40.0;
+
+/// Fora do traçado, só quase parado (estacionou no local, ao lado da rua).
+const arriveDestParkedKmh = 10.0;
+
 /// Chegou no DESTINO FINAL? Pela rota, só depois da última curva (já na rua
 /// do endereço), a até 15 m do fim da rota e 30 m dele em linha reta
 /// ([straight] = até o fim da rota, que fica na rua do endereço).
@@ -657,15 +671,21 @@ bool hasArrivedDestination({
   double? riderOffset,
   double? stopAlong,
   double? lastTurnAlong,
+  double? speedKmh,
 }) {
+  final fast = speedKmh != null && speedKmh >= arriveDestFastKmh;
+  final parked = speedKmh == null || speedKmh <= arriveDestParkedKmh;
   final d = distanceToStop(
       straight: straight,
       riderAlong: riderAlong,
       riderOffset: riderOffset,
       stopAlong: stopAlong);
-  if (!d.byRoute) return straight <= arriveDestOffRoute;
+  if (!d.byRoute) return !fast && straight <= arriveDestOffRoute;
   final onLastStreet = lastTurnAlong == null || riderAlong! >= lastTurnAlong + 5;
   if (!onLastStreet) return false;
+  if (riderOffset! > (fast ? arriveDestMaxOffsetFast : arriveDestMaxOffset)) {
+    return parked && straight <= arriveDestOffRoute;
+  }
   return d.meters <= arriveDestRouteMeters &&
       straight <= (d.meters < 0 ? arriveDestPassedStraight : arriveDestStraight);
 }
