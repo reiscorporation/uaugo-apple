@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../map/offline_map.dart';
 import '../map/uau_map.dart';
 import '../map/map_source.dart';
 import '../services/offline_route_service.dart';
@@ -111,7 +112,7 @@ import '../services/directions_service.dart';
 import '../services/route_engine_service.dart';
 import '../services/minimized_trip.dart';
 import '../services/vias_service.dart';
-import '../services/mini_streets_service.dart';
+import '../services/mini_map_service.dart';
 import '../services/usage_service.dart';
 import '../widgets/expedition_minimap.dart';
 
@@ -635,6 +636,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    OfflineMap.active.addListener(_onOfflineMap);
     LiveSos.active.addListener(_onLiveSos);
     if (AppSettings.instance.mediaControls.value) MediaService.instance.start();
     if (_isExpedition) {
@@ -870,6 +872,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (widget.simulate && MinimizedTrip.trip.value == null) ActiveTrip.clear();
     _clearSimSaved();
     LiveSos.active.removeListener(_onLiveSos);
+    OfflineMap.active.removeListener(_onOfflineMap);
     _onlineTimer?.cancel();
     // 01/12: o teste de internet para com o mapa fechado; o último "sem
     // internet" não pode ficar preso na tela do carro.
@@ -6195,7 +6198,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Desenhamos a ESTRADA da rota embaixo da linha azul (a rota inteira,
     // inclusive o trecho já passado): a moto segue "na estrada" mesmo sem o
     // desenho do Google. É um desenho nosso, como a linha azul (16/11).
-    final road = !_online3d && _route.length >= 2;
+    // Com o estado baixado o mapa tem as ruas: não precisa.
+    final road = !_has3d && _route.length >= 2;
     return [
       if (road) ...[
         Polyline(
@@ -8169,17 +8173,30 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// pista com o veículo de cada um (_feedRiders3d).
   bool get _canShow3d =>
       _view == _MapView.solo && _routeRecs.length >= 2 && !_routeStraight &&
-      (_navigating || _sim != null) && _online3d;
+      (_navigating || _sim != null) && _has3d;
 
   /// Botão do 3D: onde ele já pode abrir e também na expedição com roteiro,
   /// mesmo na visão do comboio ou antes de iniciar a navegação (14/11: o 3D
   /// não aparecia na expedição). O toque passa para a visão solo e inicia.
   bool get _show3dButton =>
       _canShow3d ||
-      (_isExpedition && _sim == null && _routeRecs.length >= 2 && _online3d &&
+      (_isExpedition && _sim == null && _routeRecs.length >= 2 && _has3d &&
           _nav != null && !_show3d);
 
-  /// O 3D só funciona com internet. Duas falhas seguidas (30 s) para um
+  /// Sem internet, mas com o estado baixado: mapa, 3D e rota continuam (27/12).
+  bool get _offMap => OfflineMap.active.value != null;
+  bool get _has3d => _online3d || _offMap;
+
+  /// O mapa baixado entrou ou saiu (internet, divisa de estado).
+  void _onOfflineMap() {
+    if (!mounted) return;
+    _streets3dKey = null; // minimapa: agora sai do outro arquivo
+    setState(() {});
+    _sendMode3dToCar();
+    if (_has3d) WidgetsBinding.instance.addPostFrameCallback((_) => _feed3d());
+  }
+
+  /// Sem internet e sem o estado baixado, o 3D sai. Duas falhas seguidas (30 s) para um
   /// túnel curto não ficar trocando de tela.
   bool _online3d = true;
   int _offlineChecks = 0;
@@ -8221,11 +8238,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final on = ok || _offlineChecks < 2;
     CarService.instance.offline(!on);
     if (on == _online3d) return;
+    // Antes de tirar o 3D: há mapa baixado aqui?
+    if (!on) await OfflineMap.confirm();
+    if (!mounted) return;
     final showing = _show3d;
     setState(() => _online3d = on);
     _sendMode3dToCar();
     // Navegando com o carro: avisa na hora (antes só avisava se precisasse
     // recalcular ou se estivesse no 3D).
+    if (!on && _offMap) {
+      if (_navigating) _showTrafficBanner(tr('📵 Sem internet: usando o mapa baixado'));
+      return;
+    }
     if (!on && !showing && _navigating && CarService.instance.connected.value) {
       _showTrafficBanner(tr('📵 Sem internet: siga a rota azul. O mapa volta com a conexão.'));
     }
@@ -8248,7 +8272,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ListTile(
               title: Text(tr('Visão da navegação'), style: Theme.of(ctx).textTheme.titleMedium),
-              subtitle: Text(tr('O 3D só funciona com internet.')),
+              subtitle: Text(tr('Sem internet, o 3D funciona nos estados baixados.')),
             ),
             for (final x in _Mode3d.shown)
               ListTile(
@@ -8266,7 +8290,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _sendMode3dToCar() => CarService.instance.mode3d(switch (_mode3d) {
-        _ when !_online3d => 0,
+        _ when !_has3d => 0,
         _Mode3d.map => 0,
         _Mode3d.exits => 1,
         _Mode3d.always => 2,
@@ -8521,17 +8545,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }, onError: (_) => _roads3dBusy = false);
   }
 
-  /// Ruas do minimapa: os 9 quadrados em volta; troca quando o piloto muda
-  /// de quadrado (cada um tem ~2,2 km).
+  /// Minimapa (o mesmo mapa da tela grande): os 9 quadrados em volta; troca
+  /// quando o piloto muda de quadrado (cada um tem ~2,2 km).
   String? _streets3dKey;
   bool _streets3dBusy = false;
   void _feedStreets3d() {
     final p = _me;
     if (p == null || _streets3dBusy) return;
-    final key = MiniStreetsService.keyOf(p.latitude, p.longitude);
+    final key = MiniMapService.keyOf(p.latitude, p.longitude);
     if (key == _streets3dKey) return;
     _streets3dBusy = true;
-    MiniStreetsService.instance.nearJson(p.latitude, p.longitude).then((json) {
+    MiniMapService.instance.nearJson(p.latitude, p.longitude).then((json) {
       _streets3dBusy = false;
       if (!mounted || json == null) return;
       _streets3dKey = key;

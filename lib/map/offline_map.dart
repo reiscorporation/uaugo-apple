@@ -62,6 +62,17 @@ class OfflineMap {
     unawaited(check());
   }
 
+  /// Outra parte do app já confirmou que a internet caiu: não espera a
+  /// segunda falha.
+  static Future<void> confirm() async {
+    if (_timer == null || active.value != null) return;
+    for (var i = 0; _busy && i < 40; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    if (_fails == 0) _fails = 1;
+    await check();
+  }
+
   static Future<void> check() async {
     if (_busy) return;
     _busy = true;

@@ -158,7 +158,7 @@ class Sim3DController {
   String? _roadsJson;
   String? _streetsJson;
 
-  /// Todas as ruas em volta (MiniStreetsService), só para o minimapa.
+  /// Mapa em volta (MiniMapService): minimapa e ruas vizinhas da pista.
   void streets(String json) {
     _streetsJson = json;
     _run('sim3d.setStreets($_streetsJson)');

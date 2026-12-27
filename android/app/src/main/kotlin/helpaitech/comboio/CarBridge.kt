@@ -156,6 +156,8 @@ object CarState {
     val offline: Boolean get() = dartOffline && !netValidated
     /** O teste do celular (Dart, a cada 10 s) diz que está sem internet. */
     @Volatile var dartOffline = false
+    /** Sem internet, mas com o mapa do estado baixado: o fundo continua. */
+    @Volatile var offlineMap = false
     /** O Android diz que a rede do celular tem internet (rede validada). */
     @Volatile var netValidated = false
     private var netWatching = false
@@ -417,6 +419,11 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                 "netValidated" -> {
                     CarState.watchNetwork(ctx)
                     result.success(if (android.os.Build.VERSION.SDK_INT >= 24) CarState.netValidated else null)
+                }
+                "offlineMap" -> {
+                    CarState.offlineMap = call.arguments == true
+                    CarState.changed()
+                    result.success(null)
                 }
                 "offline" -> {
                     CarState.dartOffline = call.arguments == true

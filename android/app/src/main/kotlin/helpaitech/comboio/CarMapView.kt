@@ -626,8 +626,10 @@ class CarMapView(private val context: Context) {
         // Sem internet (26/11): o mapa do Google ficava com as ruas de outro
         // zoom (a rota "fora da rodovia") e nada avisava. Como no celular:
         // tira o mapa e desenha a estrada da rota embaixo da linha azul.
-        if (CarState.offline != offlineShown) {
-            offlineShown = CarState.offline
+        // Com o estado baixado (27/12) o mapa do celular já tem as ruas.
+        val hideMap = CarState.offline && !CarState.offlineMap
+        if (hideMap != offlineShown) {
+            offlineShown = hideMap
             routeSig = 0
         }
         if (st != null && sig != routeSig) {

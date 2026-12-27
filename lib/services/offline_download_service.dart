@@ -19,11 +19,13 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'mini_map_service.dart';
 import 'offline_map_store.dart';
 import 'offline_route_service.dart';
 import 'offline_search_service.dart';
 import 'poi_service.dart';
 import 'speed_service.dart';
+import 'vias_service.dart';
 
 class OfflineFile {
   const OfflineFile(this.name, this.bytes, this.sha);
@@ -114,6 +116,7 @@ class OfflineDownloadService {
   Future<void> remove(String uf) async {
     await OfflineRouteService.close();
     OfflineSearchService.close();
+    MiniMapService.instance.packsChanged();
     await (await OfflineMapStore.instance()).remove(uf);
   }
 
@@ -166,7 +169,9 @@ class OfflineDownloadService {
     // Limites, lombadas e postos do estado, como antes.
     await SpeedService.instance.prefetch(p.uf);
     await PoiService.instance.prefetch(p.uf);
+    await ViasService.instance.prefetch(p.uf); // faixas da pista 3D
     await OfflineRouteService.close();
+    MiniMapService.instance.packsChanged();
     await map.rename(store.mapFile(p.uf));
     await store.install(p.uf, p.version, routes);
     await routes.delete();
@@ -184,6 +189,9 @@ class OfflineDownloadService {
     try {
       final store = await OfflineMapStore.instance();
       if (store.states.isEmpty || current.value != null) return;
+      for (final uf in store.states.keys.toList()) {
+        await ViasService.instance.prefetch(uf);
+      }
       final packs = await available();
       final prefs = await SharedPreferences.getInstance();
       final dir = Directory('${(await getTemporaryDirectory()).path}/busca');

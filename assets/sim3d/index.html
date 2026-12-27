@@ -669,7 +669,7 @@ function streetsForMap(vias) {
   };
   const out = [];
   for (const st of MINI_STREETS) {
-    if (st.pts.length < 2 || !st.pts.some(q => nearRoute(q[0], q[1]))) continue;
+    if (st.cls > 5 || st.pts.length < 2 || !st.pts.some(q => nearRoute(q[0], q[1]))) continue;
     const pts = resample(st.pts, 4);
     let run = [];
     const flush = () => {
@@ -1836,23 +1836,73 @@ let lookInit = false;
 
 /* ---------- minimapa: mapa de cima, girando com o piloto ---------- */
 let MINI_ROADS = [], miniOn = true, miniAt = 0, miniPress = 0, miniLong = false;
-// todas as ruas em volta (quadrados do OpenStreetMap baixados pelo app), só
-// para o minimapa: [classe, lat0, lng0, dlat, dlng, ...] em 1e-5 grau (08/11)
-let MINI_STREETS = [], STREETS_RAW = null;
+// 27/12: o minimapa é o MESMO mapa da tela grande (o app tira do mesmo
+// arquivo): {w: ruas [tipo, lat0, lng0, dlat, dlng, ...] em 1e-5 grau, a:
+// fundo [1 parque | 2 água | 3 rio | 4 trilho, contorno, ...]}. tipo = grupo
+// da cor x 10 + classe (veja lib/logic/vector_tiles.dart).
+let MINI_STREETS = [], MINI_AREAS = [], STREETS_RAW = null, miniVer = 0;
+// Cores e larguras iguais às de lib/map/uau_map_style.dart (zoom 14).
+// Grupos: 1 rodovia, 2 primária/expressa, 3 secundária/terciária, 4 local.
+const MINI_PAL = {
+  day: { bg: '#F4F5F7', park: '#E7EEE8', water: '#D5E3EE', rail: '#E0E3E8',
+    edge: ['', '#F0A35E', '#E6C766', '#DCDFE4', '#DCDFE4'], road: ['', '#FFD8A8', '#FFF4C8', '#FFFFFF', '#FFFFFF'] },
+  night: { bg: '#0D1522', park: '#101B27', water: '#0F2134', rail: '#1A2534',
+    edge: ['', '#0A111B', '#0A111B', '#0A111B', '#0A111B'], road: ['', '#7A4A22', '#26354A', '#202D3F', '#1A2534'] },
+};
+const MINI_EDGE_W = [0, 12, 10, 7, 4], MINI_ROAD_W = [0, 9, 7.5, 5, 2.6];
 function setStreetsData(list) {
   STREETS_RAW = list;
-  const out = [];
-  for (const w of list || []) {
-    let la = w[1], lo = w[2];
-    const pts = [proj(la / 1e5, lo / 1e5)];
-    for (let i = 3; i + 1 < w.length; i += 2) { la += w[i]; lo += w[i + 1]; pts.push(proj(la / 1e5, lo / 1e5)); }
-    out.push({ cls: w[0], pts });
-  }
-  MINI_STREETS = out;
+  const line = (w, i) => {
+    let la = 0, lo = 0; const pts = [];
+    for (; i + 1 < w.length; i += 2) { la += w[i]; lo += w[i + 1]; pts.push(proj(la / 1e5, lo / 1e5)); }
+    return pts;
+  };
+  const d = list || {};
+  MINI_STREETS = (d.w || []).map(w => ({ g: Math.floor(w[0] / 10), cls: w[0] % 10, pts: line(w, 1) }));
+  MINI_AREAS = (d.a || []).map(a => ({ k: a[0], rings: a.slice(1).map(r => line(r, 0)) }));
+  miniVer++;
   miniAt = 0;
   if (hasRoute) setRoadsData(ROADS_RAW || []);
 }
-const STREET_W = [0, 3.2, 2.8, 2.4, 2.0, 1.4];
+// Fundo pronto (norte para cima): refeito só quando o piloto anda, muda o
+// tema ou chega mapa novo; a cada quadro só gira (celular fraco agradece).
+const MINI_RANGE = 260, MINI_SPARE = 120;
+let miniBase = null;
+function miniBaseMap(px, py, k, dpr) {
+  const dark = document.body.classList.contains('dark');
+  const key = miniVer + '|' + dark + '|' + k + '|' + dpr;
+  if (miniBase && miniBase.key === key && len(px, py, miniBase.x, miniBase.y) < MINI_SPARE * 0.7) return miniBase;
+  const m = MINI_RANGE + MINI_SPARE, h = m * k, cv = miniBase ? miniBase.cv : document.createElement('canvas');
+  cv.width = cv.height = Math.ceil(2 * h * dpr);
+  const g = cv.getContext('2d'), p = MINI_PAL[dark ? 'night' : 'day'];
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = p.bg; g.fillRect(0, 0, 2 * h, 2 * h);
+  g.lineCap = g.lineJoin = 'round';
+  const trace = pts => pts.forEach((q, i) => {
+    const x = (q[0] - px) * k + h, y = h - (q[1] - py) * k;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  const seen = pts => {
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    for (const q of pts) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); }
+    return a < px + m && b > px - m && c < py + m && d > py - m;
+  };
+  for (const kind of [1, 2, 3, 4]) for (const a of MINI_AREAS) {
+    if (a.k !== kind) continue;
+    const rings = a.rings.filter(seen);
+    if (!rings.length) continue;
+    g.beginPath(); rings.forEach(trace);
+    if (kind <= 2) { g.fillStyle = kind === 1 ? p.park : p.water; g.fill('evenodd'); }
+    else { g.strokeStyle = kind === 3 ? p.water : p.rail; g.lineWidth = 1.5; g.setLineDash(kind === 4 ? [3, 3] : []); g.stroke(); }
+  }
+  g.setLineDash([]);
+  const near = MINI_STREETS.filter(st => seen(st.pts));
+  for (const [w, c] of [[MINI_EDGE_W, p.edge], [MINI_ROAD_W, p.road]]) for (const grp of [4, 3, 2, 1]) {
+    g.beginPath(); for (const st of near) if (st.g === grp) trace(st.pts);
+    g.lineWidth = w[grp]; g.strokeStyle = c[grp]; g.stroke();
+  }
+  return miniBase = { key, cv, x: px, y: py, h };
+}
 const mini = document.getElementById('mini'), mg = mini.getContext('2d');
 // Celular deitado: altura livre entre o cartão verde e o velocímetro (05/12).
 let miniFit = 0;
@@ -1878,14 +1928,17 @@ function drawMini(now) {
   let px, py, dx, dy;
   if (offRoute && freePos) { px = freePos.x; py = freePos.y; dx = freeDir.x; dy = freeDir.y; }
   else { const p = posAt(s); px = p.x; py = p.y; dx = p.dx; dy = p.dy; }
-  const range = 260, k = r / range; // ~260 m do centro até a borda
+  const range = MINI_RANGE, k = r / range; // ~260 m do centro até a borda
   const ang = Math.atan2(dx, dy);    // gira para a frente ficar para cima
   const ca = Math.cos(ang), sa = Math.sin(ang);
   const tx = (x, y) => { const ex = x - px, ey = y - py; return [r + (ex * ca - ey * sa) * k, r - (ex * sa + ey * ca) * k]; };
   mg.setTransform(dpr, 0, 0, dpr, 0, 0);
   mg.clearRect(0, 0, d, d);
   mg.save(); mg.beginPath(); mg.arc(r, r, r - 1, 0, Math.PI * 2); mg.clip();
-  mg.fillStyle = document.body.classList.contains('dark') ? '#152231' : '#dfe8ee'; mg.fillRect(0, 0, d, d);
+  const base = miniBaseMap(px, py, k, dpr);
+  mg.save(); mg.translate(r, r); mg.rotate(-ang);
+  mg.drawImage(base.cv, (base.x - px) * k - base.h, (py - base.y) * k - base.h, 2 * base.h, 2 * base.h);
+  mg.restore();
   const near = (x, y) => Math.abs(x - px) < range * 1.6 && Math.abs(y - py) < range * 1.6;
   const line = (pts, w, c) => {
     mg.beginPath(); let on = false;
@@ -1896,9 +1949,6 @@ function drawMini(now) {
     mg.lineWidth = w; mg.strokeStyle = c; mg.lineCap = mg.lineJoin = 'round'; mg.stroke();
   };
   const dark = document.body.classList.contains('dark');
-  // 24/11: ruas em cinza médio (brancas no fundo claro quase sumiam).
-  for (const st of MINI_STREETS) line(st.pts, STREET_W[st.cls] || 1.4, dark ? (st.cls <= 2 ? '#8a96a3' : '#6c7884') : (st.cls <= 2 ? '#7f8890' : '#9aa2aa'));
-  for (const rd of MINI_ROADS) line(rd.pts, rd.cls <= 2 ? 2.5 : 1.5, dark ? '#8a96a3' : '#7f8890');
   // rota: de 300 m atrás até 1,5 km à frente
   const ahead = [];
   for (let q = Math.max(0, s - 300); q <= Math.min(TOTAL, s + 1500); q += 8) { const c = centerAt(q); ahead.push([c.x, c.y]); }
@@ -2060,7 +2110,7 @@ window.sim3d = {
   },
   setStreets(list) {
     if (typeof list === 'string') list = JSON.parse(list);
-    STREETS_RAW = list || [];
+    STREETS_RAW = list || {};
     if (hasRoute) setStreetsData(STREETS_RAW);
   },
   setAlerts(list) {

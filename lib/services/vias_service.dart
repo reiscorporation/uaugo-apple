@@ -74,6 +74,21 @@ class ViasService {
     }
   }
 
+  /// Guarda o pacote no aparelho (ao baixar o estado para usar sem internet).
+  Future<void> prefetch(String uf) async {
+    if (!_ufs.containsKey(uf)) return;
+    try {
+      final f = File('${(await getApplicationSupportDirectory()).path}/vias_$uf.json.gz');
+      if (await f.exists()) return;
+      final b = await FirebaseStorage.instance
+          .ref('public/vias/$uf.json.gz')
+          .getData(40 * 1024 * 1024);
+      if (b != null) await f.writeAsBytes(b, flush: true);
+    } catch (e) {
+      debugPrint('Vias $uf: ficam para depois ($e)');
+    }
+  }
+
   Future<void> _load(String uf) async {
     try {
       final dir = await getApplicationSupportDirectory();

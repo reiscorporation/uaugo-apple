@@ -282,4 +282,6 @@ const en6 = <String, String>{
   'Cidade': 'City',
   'Bairro': 'Neighborhood',
   'Sem internet: não achei esse lugar nos estados baixados. Confira o nome ou tente só a cidade.': 'No internet: I could not find this place in the downloaded states. Check the name or try just the city.',
+  '📵 Sem internet: usando o mapa baixado': '📵 No internet: using the downloaded map',
+  'Sem internet, o 3D funciona nos estados baixados.': 'Without internet, 3D works in the downloaded states.',
 };

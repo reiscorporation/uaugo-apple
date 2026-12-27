@@ -229,6 +229,8 @@ class CarService {
   /// com o mesmo estilo do celular (dia e noite). O carro guarda para abrir
   /// mesmo sem o app.
   void _sendMapStyle() {
+    // Com o mapa baixado o Android Auto não cobre o fundo (27/12).
+    _ch.invokeMethod('offlineMap', OfflineMap.active.value != null).catchError((_) => null);
     _ch.invokeMethod('mapStyle', {
       'day': uauMapStyle(dark: false, buildings: false, offline: OfflineMap.active.value),
       'night': uauMapStyle(dark: true, buildings: false, offline: OfflineMap.active.value),
