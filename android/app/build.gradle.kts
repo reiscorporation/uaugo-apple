@@ -63,6 +63,12 @@ android {
             manifestPlaceholders["appLabel"] = "UauGo2"
         }
         release {
+            // Testar a versão otimizada como UauGo2 (nunca para a loja):
+            // ORG_GRADLE_PROJECT_uaugo2=1 flutter build apk --release ...
+            if (project.hasProperty("uaugo2")) {
+                applicationIdSuffix = ".v2"
+                manifestPlaceholders["appLabel"] = "UauGo2"
+            }
             signingConfig = signingConfigs.findByName("upload")
                 ?: signingConfigs.getByName("debug")
             // Regras extras do R8 (Firebase App Check, voz offline).
