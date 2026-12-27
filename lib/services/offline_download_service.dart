@@ -17,9 +17,11 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'offline_map_store.dart';
 import 'offline_route_service.dart';
+import 'offline_search_service.dart';
 import 'poi_service.dart';
 import 'speed_service.dart';
 
@@ -33,10 +35,13 @@ class OfflineFile {
 }
 
 class OfflinePack {
-  const OfflinePack(this.uf, this.version, this.routes, this.map);
+  const OfflinePack(this.uf, this.version, this.routes, this.map, [this.search]);
   final String uf, version;
   final OfflineFile routes, map;
-  int get bytes => routes.bytes + map.bytes;
+
+  /// Busca por nome (27/12; listas antigas não têm).
+  final OfflineFile? search;
+  int get bytes => routes.bytes + map.bytes + (search?.bytes ?? 0);
 
   /// Nome de arquivo simples, nunca um caminho.
   static final _safe = RegExp(r'^[\w.-]+$');
@@ -47,10 +52,12 @@ class OfflinePack {
       for (final e in (j['ufs'] as Map).entries)
         OfflinePack('${e.key}', j['v'] as String,
             OfflineFile.parse(e.value['rotas'] as Map),
-            OfflineFile.parse(e.value['mapa'] as Map)),
+            OfflineFile.parse(e.value['mapa'] as Map),
+            e.value['busca'] is Map ? OfflineFile.parse(e.value['busca'] as Map) : null),
     ]..sort((a, b) => a.uf.compareTo(b.uf));
     if (!_safe.hasMatch(j['v'] as String) ||
-        out.any((p) => !_safe.hasMatch(p.routes.name) || !_safe.hasMatch(p.map.name))) {
+        out.any((p) => !_safe.hasMatch(p.routes.name) || !_safe.hasMatch(p.map.name) ||
+              (p.search != null && !_safe.hasMatch(p.search!.name)))) {
       throw const FormatException('pacotes.json');
     }
     return out;
@@ -106,6 +113,7 @@ class OfflineDownloadService {
 
   Future<void> remove(String uf) async {
     await OfflineRouteService.close();
+    OfflineSearchService.close();
     await (await OfflineMapStore.instance()).remove(uf);
   }
 
@@ -146,10 +154,15 @@ class OfflineDownloadService {
     // Sobras de versões antigas ou de outro estado cancelado.
     await for (final f in dir.list()) {
       final n = f.uri.pathSegments.last;
-      if (!n.startsWith(p.map.name) && !n.startsWith(p.routes.name)) await f.delete();
+      if (![p.map.name, p.routes.name, if (p.search != null) p.search!.name].any(n.startsWith)) {
+        await f.delete();
+      }
     }
     final map = await _fetch(p.map, dir, 0, p.bytes);
     final routes = await _fetch(p.routes, dir, p.map.bytes, p.bytes);
+    if (p.search case final s?) {
+      await _putSearch(p.uf, await _fetch(s, dir, p.map.bytes + p.routes.bytes, p.bytes), s);
+    }
     // Limites, lombadas e postos do estado, como antes.
     await SpeedService.instance.prefetch(p.uf);
     await PoiService.instance.prefetch(p.uf);
@@ -157,6 +170,41 @@ class OfflineDownloadService {
     await map.rename(store.mapFile(p.uf));
     await store.install(p.uf, p.version, routes);
     await routes.delete();
+  }
+
+  Future<void> _putSearch(String uf, File f, OfflineFile s) async {
+    OfflineSearchService.close();
+    await f.rename((await OfflineMapStore.instance()).searchFile(uf));
+    await (await SharedPreferences.getInstance()).setString('offlineBusca_$uf', s.name);
+  }
+
+  /// Quem baixou o estado antes de existir a busca por nome (ou tem uma
+  /// antiga) recebe só ela, que é pequena, sem baixar tudo de novo.
+  Future<void> topUpSearch() async {
+    try {
+      final store = await OfflineMapStore.instance();
+      if (store.states.isEmpty || current.value != null) return;
+      final packs = await available();
+      final prefs = await SharedPreferences.getInstance();
+      final dir = Directory('${(await getTemporaryDirectory()).path}/busca');
+      await dir.create(recursive: true);
+      for (final p in packs) {
+        final s = p.search;
+        if (s == null || !store.states.containsKey(p.uf) || current.value != null) continue;
+        if (prefs.getString('offlineBusca_${p.uf}') == s.name &&
+            await File(store.searchFile(p.uf)).exists()) {
+          continue;
+        }
+        final r = await http.get(Uri.parse('$base/${s.name}')).timeout(const Duration(minutes: 2));
+        if (r.statusCode != 200 || sha256.convert(r.bodyBytes).toString() != s.sha) continue;
+        final f = File('${dir.path}/${s.name}');
+        await f.writeAsBytes(r.bodyBytes, flush: true);
+        await _putSearch(p.uf, f, s);
+        debugPrint('Offline ${p.uf}: busca por nome atualizada');
+      }
+    } catch (e) {
+      debugPrint('Offline: busca por nome fica para depois ($e)');
+    }
   }
 
   Future<File> _fetch(OfflineFile f, Directory dir, int before, int total) async {

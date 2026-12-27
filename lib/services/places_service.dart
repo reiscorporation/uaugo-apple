@@ -19,6 +19,11 @@ import '../logic/address_abbrev.dart';
 import '../logic/find_places.dart';
 import '../l10n/i18n.dart';
 import '../logic/address_street.dart';
+import '../logic/offline_coverage.dart' show offlineStateName;
+import '../logic/offline_search.dart';
+import 'offline_map_store.dart';
+import 'offline_route_service.dart';
+import 'offline_search_service.dart';
 
 /// Sugestão da busca (ainda sem coordenadas).
 class PlaceSuggestion {
@@ -81,6 +86,7 @@ class PlacesService {
   String failMessage() {
     final c = lastErrorCode ?? '?';
     return switch (c) {
+      'sem-internet' => tr('Sem internet: não achei esse lugar nos estados baixados. Confira o nome ou tente só a cidade.'),
       'unauthenticated' || 'permission-denied' => tr(
           'O servidor não confirmou o app. Atualize o UauGo e o Google Play Services (ou o iPhone) e tente de novo. (código: {0})', [c]),
       'resource-exhausted' => tr('Limite diário de buscas atingido. Tente amanhã.'),
@@ -89,6 +95,88 @@ class PlacesService {
       _ => tr('📵 Não foi possível falar com o servidor da busca.\nOs destinos recentes acima funcionam sem internet. Os avisos de radar e velocidade continuam funcionando. (código: {0})', [c]),
     };
   }
+
+  static DateTime? _offlineAt;
+
+  /// Sem internet e com estado baixado: a busca é feita no celular. Guarda
+  /// o "sem internet" por 15 s, para não testar a cada letra.
+  static Future<bool> _offline() async {
+    final t = _offlineAt;
+    if (t != null && DateTime.now().difference(t).inSeconds.abs() < 15) return true;
+    try {
+      if ((await OfflineMapStore.instance()).states.isEmpty) return false;
+      final off = !await OfflineRouteService.online();
+      _offlineAt = off ? DateTime.now() : null;
+      return off;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static String _kindLabel(String k) => switch (k) {
+        'C' => tr('Cidade'),
+        'B' => tr('Bairro'),
+        _ => '',
+      };
+
+  static PlaceSuggestion _fromOffline(OfflineHit h) => PlaceSuggestion(
+        'off:${h.lat},${h.lng}',
+        h.name,
+        [
+          _kindLabel(h.kind),
+          if (h.kind != 'C') h.city,
+          offlineStateName(h.uf),
+        ].where((x) => x.isNotEmpty).join(' · '),
+        h.meters,
+      );
+
+  Future<List<PlaceSuggestion>> _searchOffline(
+      String text, double? lat, double? lng) async {
+    try {
+      final r = await OfflineSearchService.search(expandAddressAbbrev(text),
+          lat: lat, lng: lng);
+      if (r.isNotEmpty) {
+        lastErrorCode = null;
+        return [for (final h in r) _fromOffline(h)];
+      }
+    } catch (e) {
+      debugPrint('Busca sem internet falhou: $e');
+    }
+    lastFailed = true;
+    lastErrorCode = 'sem-internet';
+    return const [];
+  }
+
+  /// "Procurar posto" sem internet: os mais perto, nos estados baixados.
+  static Future<List<FoundPlace>> _findOffline(String what, double lat, double lng) async {
+    final r = await OfflineSearchService.search(what, lat: lat, lng: lng, nearest: true);
+    return [
+      for (final h in r)
+        FoundPlace(name: h.name, address: h.city, lat: h.lat, lng: h.lng, meters: 0),
+    ];
+  }
+
+  static String _offlineQuery(FindCategory? c, String? text) => switch (c) {
+        null => text ?? '',
+        FindCategory.fuel => 'posto',
+        FindCategory.food => 'restaurante',
+        FindCategory.snack => 'lanchonete',
+        FindCategory.cafe => 'cafe',
+        FindCategory.bakery => 'padaria',
+        FindCategory.lodging => 'hotel',
+        FindCategory.mechanic => 'oficina',
+        FindCategory.tire => 'borracharia',
+        FindCategory.pharmacy => 'farmacia',
+        FindCategory.atm => 'banco',
+        FindCategory.market => 'mercado',
+        FindCategory.parking => 'estacionamento',
+        FindCategory.pizza => 'pizzaria',
+        FindCategory.bbq => 'churrascaria',
+        FindCategory.icecream => 'sorveteria',
+        FindCategory.burger => 'burger',
+        FindCategory.carwash => 'lava',
+        _ => c.name,
+      };
 
   /// Falha passageira (rede, servidor ocupado): vale tentar de novo.
   static bool _transient(Object e) =>
@@ -133,6 +221,7 @@ class PlacesService {
       {double? nearLat, double? nearLng}) async {
     if (text.trim().length < 3) return const [];
     lastFailed = false;
+    if (await _offline()) return _searchOffline(text, nearLat, nearLng);
     // "av. aparecido savegnago" não achava "Avenida Aparecido Savegnago":
     // com abreviação, busca também por extenso e junta (por extenso primeiro).
     final full = expandAddressAbbrev(text);
@@ -202,6 +291,16 @@ class PlacesService {
     required double lng,
     String? polyline,
   }) async {
+    if (await _offline()) {
+      try {
+        return (
+          places: await _findOffline(_offlineQuery(category, text), lat, lng),
+          limit: false
+        );
+      } catch (_) {
+        return (places: const <FoundPlace>[], limit: false);
+      }
+    }
     try {
       final d = await _call({
         'action': 'find',
@@ -263,6 +362,10 @@ class PlacesService {
 
   /// Posição e nome do lugar escolhido (encerra a sessão de busca).
   Future<PlaceDetails?> details(PlaceSuggestion s) async {
+    if (s.placeId.startsWith('off:')) {
+      final p = s.placeId.substring(4).split(',');
+      return PlaceDetails(s.title, s.subtitle, double.parse(p[0]), double.parse(p[1]));
+    }
     try {
       final d = await _call({
         'action': 'details',

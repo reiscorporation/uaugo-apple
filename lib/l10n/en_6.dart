@@ -279,4 +279,7 @@ const en6 = <String, String>{
   'Há um mapa mais novo ({0})': 'A newer map is available ({0})',
   'Também serão atualizados: {0}. Assim a rota passa de um estado para o outro.': 'Also updating: {0}. This lets routes cross from one state to another.',
   'Sem internet, só dá para traçar rotas dentro dos estados baixados. Falta baixar: {0}.': 'Without internet, routes only work within the downloaded states. Not downloaded: {0}.',
+  'Cidade': 'City',
+  'Bairro': 'Neighborhood',
+  'Sem internet: não achei esse lugar nos estados baixados. Confira o nome ou tente só a cidade.': 'No internet: I could not find this place in the downloaded states. Check the name or try just the city.',
 };

@@ -15,6 +15,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import '../l10n/i18n.dart';
 import '../logic/emergency_config.dart' show CountryBorders;
@@ -107,8 +108,34 @@ class OfflineRouteService {
     } catch (_) {}
   }
 
+  static bool _zonesOk = false;
+
+  /// iPhone: o motor só calcula com a tabela de fusos em Library/tzdata (no
+  /// Android ela é do sistema). Sem isto, NENHUMA rota sem internet saía no
+  /// iPhone (27/12, 1.2.96 build 29). Teste: tool/testar_motor_ios.sh.
+  static Future<void> _timeZones() async {
+    if (_zonesOk || !Platform.isIOS) return;
+    final d = await rootBundle.load('assets/data/fusos.json.gz');
+    await writeTimeZones('${(await getLibraryDirectory()).path}/tzdata',
+        d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes));
+    _zonesOk = true;
+  }
+
+  @visibleForTesting
+  static Future<void> writeTimeZones(String dir, List<int> packed) async {
+    await Directory(dir).create(recursive: true);
+    final files = jsonDecode(utf8.decode(gzip.decode(packed))) as Map<String, dynamic>;
+    for (final e in files.entries) {
+      final f = File('$dir/${e.key}');
+      final b = utf8.encode(e.value as String);
+      if (await f.exists() && await f.length() == b.length) continue;
+      await f.writeAsBytes(b, flush: true);
+    }
+  }
+
   /// Escreve a configuração apontando para a pasta dos quadros.
   static Future<String> _config() async {
+    await _timeZones();
     final store = await OfflineMapStore.instance();
     final v = store.version!;
     final f = File('${store.tilesDir(v)}/motor.json');

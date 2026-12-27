@@ -28,6 +28,7 @@ import 'widgets/upcoming_steps.dart';
 import 'logic/itinerary.dart' show formatDistance;
 import 'screens/startup_gate.dart';
 import 'screens/terms_screen.dart';
+import 'services/offline_download_service.dart';
 import 'services/voice_command_service.dart';
 import 'services/app_settings.dart';
 import 'services/auth_service.dart';
@@ -187,6 +188,8 @@ Future<void> main() async {
   await BrandService.load(); // nome/símbolo/logos da marca (servidor)
   MapSource.refresh(); // sem esperar: não atrasa a abertura
   OfflineMap.start(); // idem (só age se houver estado baixado)
+  // Busca por nome dos estados já baixados (pequena); só com internet.
+  Future<void>.delayed(const Duration(seconds: 20), OfflineDownloadService.instance.topUpSearch);
   await NotificationService.init();
   await SharedPlaceService.instance.init();
   SiriService.init(); // iPhone: "navegar até X com o UauGo" etc.

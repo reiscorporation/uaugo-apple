@@ -33,6 +33,11 @@ M
 if [ -n "$S" ]; then L=(-F "$(dirname "$S")" -framework "$(basename "$S" .framework)" -Wl,-rpath,"$W/$(dirname "$S")"); else L=("$A"); fi
 xcrun --sdk iphonesimulator clang++ -arch arm64 -std=c++20 -fobjc-arc -mios-simulator-version-min=16.4 -I "$R/ios/Runner" t.mm "$R/ios/Runner/OfflineActor.mm" "${L[@]}" -framework Foundation -lz -lc++ -o t
 D=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot "$D" || true
+python3 - "$HOME/Library/Developer/CoreSimulator/Devices/$D/data/Library/tzdata" "$R/assets/data/fusos.json.gz" <<'PY'
+import sys,os,json,gzip  # igual a OfflineRouteService.writeTimeZones
+os.makedirs(sys.argv[1],exist_ok=True)
+for k,v in json.load(gzip.open(sys.argv[2])).items(): open(f'{sys.argv[1]}/{k}','w',encoding='utf8').write(v)
+PY
 q() { echo "{\"locations\":[{\"lat\":$1,\"lon\":$2,\"type\":\"break\"},{\"lat\":$3,\"lon\":$4,\"type\":\"break\"}],\"costing\":\"auto\",\"costing_options\":{\"auto\":{\"use_distance\":0.1}},\"language\":\"pt-BR\",\"directions_options\":{\"units\":\"kilometers\"},\"alternates\":2}"; }
 roda() { # nome, pasta dos quadros
   echo "== $1"; sed "s#\"tile_dir\":\"[^\"]*\"#\"tile_dir\":\"$2\"#" motor.json > m2.json

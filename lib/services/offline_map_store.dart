@@ -65,6 +65,9 @@ class OfflineMapStore {
 
   String tilesDir(String version) => '$_root/rotas/$version';
   String mapFile(String uf) => '$_root/mapa-$uf.pmtiles';
+
+  /// Busca por nome sem internet (cidades, ruas, lugares).
+  String searchFile(String uf) => '$_root/busca-$uf.tsv.gz';
   File get _index => File('$_root/estados.json');
 
   Future<OfflineMapStore> load() async {
@@ -112,6 +115,8 @@ class OfflineMapStore {
     await _sweep(old);
     final map = File(mapFile(uf));
     if (await map.exists()) await map.delete();
+    final names = File(searchFile(uf));
+    if (await names.exists()) await names.delete();
   }
 
   Future<void> _sweep(OfflineState old) async {

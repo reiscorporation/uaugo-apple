@@ -7,6 +7,8 @@
 // Onde mexer: downloads em services/offline_download_service.dart.
 // ============================================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/i18n.dart';
@@ -72,6 +74,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
       _packs = packs;
       _loading = false;
     });
+    if (packs.isNotEmpty) unawaited(_dl.topUpSearch());
   }
 
   Future<bool> _ask(String title, String text, String yes) async =>
