@@ -12,6 +12,7 @@
 // ============================================================================
 
 import '../logic/coordinates.dart';
+import '../map/offline_map.dart';
 import '../map/uau_map_style.dart' show uauMapStyle;
 import '../map/map_source.dart';
 import 'emergency_service.dart';
@@ -181,6 +182,10 @@ class CarService {
     },
         onError: (_) {});
     connected.addListener(_onConnected);
+    // Internet caiu ou voltou: o mapa do carro troca junto.
+    OfflineMap.active.addListener(() {
+      if (connected.value) _sendMapStyle();
+    });
     _ch.invokeMethod<bool>('visible').then((v) => onCarScreen.value = v == true,
         onError: (_) {});
     // Segurança (23/11): com a trava na tela, confere a cada 5 s se o carro
@@ -225,8 +230,8 @@ class CarService {
   /// mesmo sem o app.
   void _sendMapStyle() {
     _ch.invokeMethod('mapStyle', {
-      'day': uauMapStyle(dark: false, buildings: false),
-      'night': uauMapStyle(dark: true, buildings: false),
+      'day': uauMapStyle(dark: false, buildings: false, offline: OfflineMap.active.value),
+      'night': uauMapStyle(dark: true, buildings: false, offline: OfflineMap.active.value),
     }).catchError((_) => null);
   }
 

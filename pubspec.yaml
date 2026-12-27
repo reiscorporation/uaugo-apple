@@ -68,6 +68,7 @@ flutter:
     - assets/vehicles/
     - assets/sounds/
     - assets/data/
+    - assets/letras/
 
 # Ícone do app (gerar com: dart run flutter_launcher_icons)
 flutter_launcher_icons:

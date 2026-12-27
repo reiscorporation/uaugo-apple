@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart' as g;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
+import 'offline_map.dart';
 import 'uau_map_style.dart';
 
 double _zIn(double googleZoom) => googleZoom - 1;
@@ -211,19 +212,34 @@ class _UauMapState extends State<UauMap> {
     return h >= 18 || h < 6;
   }
 
-  late String _styleJson =
-      uauMapStyle(dark: _dark, buildings: widget.buildingsEnabled);
+  String _style() => uauMapStyle(
+      dark: _dark,
+      buildings: widget.buildingsEnabled,
+      offline: OfflineMap.active.value);
+
+  late String _styleJson = _style();
+
+  /// Troca o estilo se mudou (dia/noite, internet caiu ou voltou).
+  bool _restyle() {
+    final s = _style();
+    if (s == _styleJson) return false;
+    _styleJson = s;
+    _styleReady = false;
+    _c?.setStyle(s);
+    return true;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    OfflineMap.active.addListener(_restyle);
+  }
 
   @override
   void didUpdateWidget(UauMap old) {
     super.didUpdateWidget(old);
-    final s = uauMapStyle(dark: _dark, buildings: widget.buildingsEnabled);
-    if (s != _styleJson) {
-      _styleJson = s;
-      _styleReady = false;
-      _c?.setStyle(s);
-      return; // o estilo novo chama _onStyle, que redesenha tudo
-    }
+    // O estilo novo chama _onStyle, que redesenha tudo.
+    if (_restyle()) return;
     if (old.padding != widget.padding) _applyPadding();
     if (!setEquals(old.markers, widget.markers) ||
         !setEquals(old.polylines, widget.polylines)) {
@@ -557,6 +573,7 @@ class _UauMapState extends State<UauMap> {
 
   @override
   void dispose() {
+    OfflineMap.active.removeListener(_restyle);
     _c?.onFeatureTapped.remove(_onFeatureTap);
     _c?.onFeatureDrag.remove(_onFeatureDrag);
     super.dispose();

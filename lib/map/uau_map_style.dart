@@ -13,6 +13,7 @@
 import 'dart:convert';
 
 import 'map_source.dart';
+import 'offline_map.dart';
 
 /// Letras dos nomes de ruas e cidades (fonte livre do OpenFreeMap).
 const _glyphs = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
@@ -39,7 +40,9 @@ List<Object> _w(List<num> stops) =>
 List<Object> _cls(List<String> c) => ['in', ['get', 'class'], ['literal', c]];
 
 /// Estilo do mapa. [dark] = noite; [buildings] = prédios em 3D baixos.
-String uauMapStyle({required bool dark, bool buildings = true}) {
+/// [offline] = arquivos do celular; null = mapa da internet.
+String uauMapStyle(
+    {required bool dark, bool buildings = true, OfflineMapFiles? offline}) {
   final t = dark ? _night : _day;
   const notTunnel = ['!=', ['get', 'brunnel'], 'tunnel'];
   Map<String, Object> road(String id, Object filter, String color, Object w,
@@ -125,14 +128,25 @@ String uauMapStyle({required bool dark, bool buildings = true}) {
   ];
   return jsonEncode({
     'version': 8,
-    'glyphs': _glyphs,
+    'glyphs': offline?.glyphs ?? _glyphs,
     'sources': {
-      'omt': {
-        'type': 'vector',
-        'url': 'pmtiles://${MapSource.url}',
-        'attribution': '© OpenMapTiles © OpenStreetMap',
-      },
+      for (final (i, u)
+          in (offline?.maps ?? ['pmtiles://${MapSource.url}']).indexed)
+        i == 0 ? 'omt' : 'omt$i': {
+          'type': 'vector',
+          'url': u,
+          'attribution': '© OpenMapTiles © OpenStreetMap',
+        },
     },
-    'layers': layers,
+    'layers': [
+      // Perto da divisa: as mesmas camadas para cada estado baixado. Camada
+      // por camada (e não estado por estado), para os nomes ficarem em cima.
+      for (final l in layers) ...[
+        l,
+        if (l['source'] != null)
+          for (var i = 1; i < (offline?.maps.length ?? 1); i++)
+            {...l, 'id': '${l['id']}-$i', 'source': 'omt$i'},
+      ],
+    ],
   });
 }

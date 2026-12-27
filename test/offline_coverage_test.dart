@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:comboio/logic/emergency_config.dart';
 import 'package:comboio/logic/offline_coverage.dart';
+import 'package:comboio/map/offline_map.dart';
+import 'package:comboio/map/uau_map_style.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -73,5 +75,27 @@ void main() {
     expect(com({'SP'}).reach(uberaba, campinas).kind, OfflineReachKind.originOutside);
     expect(com({'SP'}).reach(uberaba, campinas).missing, 'MG');
     expect(com({}).reach(ribeirao, campinas).canRoute, isFalse);
+  });
+
+  test('mapa perto da divisa mostra os dois estados baixados', () {
+    List<String> perto(Set<String> s, (double, double) p) =>
+        OfflineMap.nearStates(com(s), s, p.$1, p.$2);
+    expect(perto({'SP', 'MG'}, igarapava), ['SP', 'MG']);
+    expect(perto({'SP', 'MG'}, campinas), ['SP']);
+    expect(perto({'SP'}, uberaba), ['SP']);
+  });
+
+  test('estilo: camadas de cada estado, sem repetir nome', () {
+    final on = jsonDecode(uauMapStyle(dark: false)) as Map;
+    final off = jsonDecode(uauMapStyle(
+        dark: false,
+        offline: const OfflineMapFiles(
+            ['pmtiles://file:///a', 'pmtiles://file:///b'], 'file:///l/{range}.pbf'))) as Map;
+    expect((on['sources'] as Map).keys, ['omt']);
+    expect((off['sources'] as Map).keys, ['omt', 'omt1']);
+    expect(off['glyphs'], 'file:///l/{range}.pbf');
+    final ids = [for (final l in off['layers'] as List) (l as Map)['id']];
+    expect(ids.toSet().length, ids.length);
+    expect(ids.length, (on['layers'] as List).length * 2 - 1);
   });
 }

@@ -42,6 +42,7 @@ import 'l10n/i18n.dart';
 import 'services/usage_service.dart';
 import 'services/siri_service.dart';
 import 'map/map_source.dart';
+import 'map/offline_map.dart';
 import 'services/emergency_service.dart';
 import 'services/brand_service.dart';
 
@@ -185,6 +186,7 @@ Future<void> main() async {
   await EmergencyService.instance.load(); // números do SOS (servidor)
   await BrandService.load(); // nome/símbolo/logos da marca (servidor)
   MapSource.refresh(); // sem esperar: não atrasa a abertura
+  OfflineMap.start(); // idem (só age se houver estado baixado)
   await NotificationService.init();
   await SharedPlaceService.instance.init();
   SiriService.init(); // iPhone: "navegar até X com o UauGo" etc.
