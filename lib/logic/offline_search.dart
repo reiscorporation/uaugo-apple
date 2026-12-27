@@ -158,11 +158,12 @@ class OfflineSearchIndex {
     hits.sort((a, b) => nearest
         ? (a.meters ?? 0).compareTo(b.meters ?? 0)
         : a.score.compareTo(b.score));
-    // A mesma rua ou o mesmo nome na mesma cidade aparece uma vez.
+    // A mesma rua na cidade, ou o mesmo lugar a ~1 km (o mapa às vezes tem
+    // o prédio e o ponto), aparece uma vez.
     final names = <String>{};
     return [
       for (final h in hits)
-        if (names.add('${h.kind[0]}|${plainText(h.name)}|${h.city}|${h.kind[0] == 'P' ? '${h.lat},${h.lng}' : ''}')) h
+        if (names.add('${h.kind[0]}|${plainText(h.name)}|${h.city}|${h.kind[0] == 'P' ? '${h.lat.toStringAsFixed(2)},${h.lng.toStringAsFixed(2)}' : ''}')) h
     ].take(max).toList();
   }
 
