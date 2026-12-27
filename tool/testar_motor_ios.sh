@@ -43,11 +43,13 @@ roda() { # nome, pasta dos quadros
   echo "== $1"; sed "s#\"tile_dir\":\"[^\"]*\"#\"tile_dir\":\"$2\"#" motor.json > m2.json
   xcrun simctl spawn "$D" "$W/t" "$W/m2.json" "${Q[@]}" || F=1; }
 if [ "$UF" = SE ]; then Q=("$(q -10.9472 -37.0731 -10.6850 -37.4250)"); else
-  Q=("$(q -21.1775 -47.8103 -22.0087 -47.8909)" "$(q -23.5505 -46.6333 -21.1775 -47.8103)"); fi
+  Q=("$(q -21.1775 -47.8103 -22.0087 -47.8909)" "$(q -23.5505 -46.6333 -21.1775 -47.8103)"
+     "$(q -21.18 -47.80 -21.20 -47.82)" "$(q -22.0087 -47.8909 -22.02 -47.90)" "$(q -23.5505 -46.6333 -23.56 -46.65)" "$(q -20.5386 -47.4008 -20.55 -47.41)"); fi
 F=0
-ls quadros quadros/2/000 | head
+echo "$(find quadros -name '*.gph.gz' | wc -l) quadros de $(tar tf r.tar | wc -l)"; ls -la quadros/2/000/396/528.gph.gz 2>/dev/null || true
+find quadros -name '*.gz' -print0 | xargs -0 -n 50 gzip -t && echo "arquivos inteiros"
 roda "compactado, pasta com espaco" "$W/quadros"
-if [ "$UF" = SE ]; then
+if [ "$F" = 1 ] || [ "$UF" = SE ]; then
   T=/tmp/quadros_se; rm -rf $T $T-aberto; cp -R quadros $T; cp -R quadros $T-aberto; find $T-aberto -name '*.gz' -exec gunzip {} +
   roda "compactado, sem espaco" $T
   roda "aberto, sem espaco" $T-aberto
