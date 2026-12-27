@@ -8,12 +8,15 @@
 
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../logic/geo.dart' show decodePolyline;
+import '../logic/geo.dart' show decodePolyline, encodePolyline;
 import '../logic/navigation.dart';
+import '../logic/offline_coverage.dart';
 import '../logic/radars.dart' show distanceMeters, nearestOnLine;
+import '../logic/simulation.dart' show RouteWalker;
 import '../models/expedition.dart';
 import '../models/trip.dart';
 import 'directions_service.dart';
+import 'offline_route_service.dart';
 import '../l10n/i18n.dart';
 
 /// Um ponto da viagem sozinho (saída, parada ou destino).
@@ -140,6 +143,95 @@ class TripService {
     ];
   }
 
+  /// 27/12: sem internet e com destino (ou parada) num estado não baixado:
+  /// calcula até voltar à rota já traçada, no último ponto antes de sair dos
+  /// estados baixados, e continua com o resto dela, que já está no celular.
+  /// Null = tudo coberto (cálculo normal) ou não dá para voltar à rota.
+  static Future<Trip?> _rejoin(Trip trip, List<Stop> rest, OfflineCoverage cov,
+      double lat, double lng) async {
+    if (rest.every((s) => cov.covers(s.lat, s.lng))) return null;
+    final w = RouteWalker([
+      for (final p in decodePolyline(trip.plan.polyline)) (p.latitude, p.longitude)
+    ]);
+    if (w.points.length < 2) return null;
+    final me = w.project(lat, lng).along;
+    final last = rest.last;
+    final reach = cov.reach((lat, lng), (last.lat, last.lng),
+        route: w.pointsAfter(me));
+    // Destino coberto, mas parada não: também para antes do que falta.
+    final target = reach.kind == OfflineReachKind.partial ? reach.target : null;
+    if (target == null) return null;
+    final join = w.project(target.$1, target.$2).along;
+    if (join < me + minRejoinM) return null;
+    final before = [
+      for (final s in rest)
+        if (w.project(s.lat, s.lng).along < join && cov.covers(s.lat, s.lng)) s
+    ];
+    if (before.length == rest.length) return null;
+    final part = await build(
+      title: trip.title,
+      points: [
+        TripPoint(tr('Sua posição'), lat, lng, type: StopType.meet),
+        for (final s in before) TripPoint(s.name, s.lat, s.lng, type: s.type),
+        TripPoint('', target.$1, target.$2),
+      ],
+      avoidTolls: trip.plan.avoidTolls,
+      avoidHighways: trip.plan.avoidHighways,
+    );
+    return part == null
+        ? null
+        : splice(trip, w, part, rest.skip(before.length).toList(), join);
+  }
+
+  /// Mais perto que isto da divisa, voltar à rota não ajuda.
+  static const minRejoinM = 500.0;
+
+  /// Emenda [part] (posição atual -> ponto de volta) com o resto da rota
+  /// [old] a partir de [join] metros. [after] = paradas depois da emenda.
+  static Trip splice(
+      Trip old, RouteWalker w, Trip part, List<Stop> after, double join) {
+    Stop copy(Stop s, int order, int d, int t, List<NavStep> steps) => Stop(
+        id: 'p$order', name: s.name, lat: s.lat, lng: s.lng, order: order,
+        createdBy: '', type: s.type, legDistanceM: d, legDurationS: t,
+        steps: steps);
+    final head = part.stops.sublist(0, part.stops.length - 1);
+    final end = part.stops.last;
+    final stops = [...head];
+    for (final (i, s) in after.indexed) {
+      if (i > 0) {
+        stops.add(copy(s, stops.length, s.legDistanceM, s.legDurationS, s.steps));
+        continue;
+      }
+      final left = (w.project(s.lat, s.lng).along - join).clamp(0.0, w.length);
+      final share = s.legDistanceM <= 0
+          ? 0.0
+          : (left / s.legDistanceM).clamp(0.0, 1.0);
+      stops.add(copy(s, stops.length, end.legDistanceM + left.round(),
+          end.legDurationS + (s.legDurationS * share).round(), [
+        // Sem o "você chegou" do ponto de volta: a viagem continua.
+        for (final st in end.steps)
+          if (distanceMeters(st.lat, st.lng, end.lat, end.lng) > 15) st,
+        for (final st in s.steps)
+          if (w.project(st.lat, st.lng).along > join + 5) st,
+      ]));
+    }
+    return Trip(
+      title: old.title,
+      plan: TripPlan(
+        polyline: encodePolyline([
+          ...decodePolyline(part.plan.polyline),
+          for (final (la, lo) in w.pointsAfter(join)) LatLng(la, lo),
+        ]),
+        avoidTolls: old.plan.avoidTolls,
+        avoidHighways: old.plan.avoidHighways,
+        routeVersion: TripPlan.currentRouteVersion,
+      ),
+      stops: stops,
+      hasToll: old.hasToll,
+      summary: old.summary,
+    );
+  }
+
   /// Monta a viagem a partir de uma rota calculada.
   static Trip _fromRoute(RouteResult r, String title, List<TripPoint> points,
       bool avoidTolls, bool avoidHighways, List<Trip> alternatives,
@@ -185,8 +277,13 @@ class TripService {
     required double lat,
     required double lng,
     required int nextStopIndex,
-  }) {
+  }) async {
     final rest = trip.stops.skip(nextStopIndex.clamp(1, trip.stops.length - 1));
+    if (await OfflineRouteService.shouldUse()) {
+      final cov = await OfflineRouteService.coverage();
+      final t = cov == null ? null : await _rejoin(trip, rest.toList(), cov, lat, lng);
+      if (t != null) return t;
+    }
     return build(
       title: trip.title,
       points: [
