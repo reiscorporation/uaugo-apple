@@ -46,6 +46,12 @@ const voiceAlertWords = <String, HazardType>{
 /// Confiança mínima (0 a 1) para aceitar. "Sim"/"não" exigem mais, porque
 /// são palavras curtas que o barulho imita mais fácil.
 const voiceMinConfidence = 0.6;
+
+/// 27/12 (Ricardo: "ir para" não era ouvido no Android Auto): quem fala
+/// "uá-go" sai do Vosk como "go ir para" ou com o "uau" em 50%. Se o COMANDO
+/// veio claro, o nome pode vir com menos certeza.
+const voiceMinWakeConfidence = 0.35;
+const voiceMinSwallowedConfidence = 0.8;
 const voiceMinConfidenceYesNo = 0.85;
 
 /// Os comandos, sem a palavra de ativação ("radar", "procurar posto"...).
@@ -204,6 +210,16 @@ ReportCommand? lenientAlert(String raw, {VoiceContext? context}) {
   return type == null ? null : ReportCommand(type);
 }
 
+bool _swallowedGoTo(List result) {
+  if (result.length < 3) return false;
+  final w = [for (final x in result.take(3)) x as Map];
+  if ([for (final x in w) x['word']].join(' ') != 'go ir para') return false;
+  double n(Map x, String k) => (x[k] as num?)?.toDouble() ?? double.nan;
+  return w.every((x) => n(x, 'conf') >= voiceMinSwallowedConfidence) &&
+      n(w[0], 'end') - n(w[0], 'start') >= 0.18 &&
+      n(w[1], 'start') - n(w[0], 'end') <= 0.15;
+}
+
 VoiceCommand? _parseStrict(String json, {VoiceContext? context}) {
   final Map<String, dynamic> r;
   try {
@@ -233,6 +249,26 @@ VoiceCommand? _parseStrict(String json, {VoiceContext? context}) {
   // Depois de "UauGo, procurar" + pausa, uma palavra fora da lista: pergunta.
   if (words.isEmpty) {
     return context == VoiceContext.find && hadUnk ? const FindCommand(null) : null;
+  }
+  // Nome engolido: "go ir para". Só para PERGUNTAR o destino: conversa também
+  // soa assim, e não pode marcar alerta nem abrir rota. O tempo separa: em
+  // "amigo ir para" o "go" é curto; em "logo vamos ir para" há um vão.
+  if (_swallowedGoTo((r['result'] as List?) ?? const [])) {
+    return const GoToCommand();
+  }
+  // Nome pouco claro, com o comando claro.
+  final at = words.length > 1 && words[0].word == 'uau' && words[1].word == 'go'
+      ? 2
+      : 0;
+  // Comando claro = as palavras antes do que está fora da lista ("ir para ?").
+  final said = words.skip(at).takeWhile((w) => w.word != '[unk]').toList();
+  if (at > 0 &&
+      said.isNotEmpty &&
+      said.every((w) => w.conf >= voiceMinConfidence) &&
+      words.take(at).every((w) => w.conf >= voiceMinWakeConfidence)) {
+    words.replaceRange(0, at, [
+      for (final w in ['uau', 'go']) (word: w, conf: 1.0),
+    ]);
   }
   final sure = words.every((w) => w.conf >= voiceMinConfidence);
   final plain = words.map((w) => w.word).join(' ');

@@ -118,6 +118,7 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
             "listenDestination" -> listenDestination(
                 call.argument<String>("language") ?: "pt-BR",
                 call.argument<Boolean>("helmet") ?: false, result)
+            "micState" -> result.success(micState())
             "beep" -> {
                 beep()
                 result.success(true)
@@ -188,6 +189,24 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
         // Antes de abrir o microfone: vale também com o celular bloqueado.
         VoiceMicService.start(app)
         service = SpeechService(rec, SAMPLE_RATE).also { it.startListening(this) }
+    }
+
+    /** "ok", "parado" (sem gravação) ou "mudo" (o Android calou o microfone). */
+    private fun micState(): String {
+        val s = service ?: return "parado"
+        if (Build.VERSION.SDK_INT < 29) return "ok"
+        // O gravador do Vosk é privado: acha pelo tipo (o nome muda no R8).
+        val rec = runCatching {
+            SpeechService::class.java.declaredFields
+                .first { it.type == android.media.AudioRecord::class.java }
+                .apply { isAccessible = true }.get(s) as android.media.AudioRecord
+        }.getOrNull() ?: return "ok"
+        val cfg = rec.activeRecordingConfiguration
+        return when {
+            cfg == null -> "parado"
+            cfg.isClientSilenced -> "mudo"
+            else -> "ok"
+        }.also { if (it != "ok") android.util.Log.w("UauGoVoz", "microfone $it (aviso fixo=${VoiceMicService.active})") }
     }
 
     private fun stop() {

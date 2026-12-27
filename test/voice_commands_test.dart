@@ -131,4 +131,45 @@ void main() {
       expect(parseVoiceResult('isto não é json'), isNull);
     });
   });
+
+  group('nome dito "uá-go" (27/12)', () {
+    String vosk(List<(String, double, double, double)> w) => jsonEncode({
+          'text': w.map((x) => x.$1).join(' '),
+          'result': [
+            for (final x in w)
+              {'word': x.$1, 'conf': x.$2, 'start': x.$3, 'end': x.$4}
+          ],
+        });
+    test('"go ir para" (engoliu o "uau") pergunta o destino', () {
+      final c = parseVoiceResult(vosk([
+        ('go', 1.0, .94, 1.17), ('ir', .97, 1.17, 1.3), ('para', .96, 1.3, 1.6),
+        ('[unk]', .6, 1.6, 2.2),
+      ]));
+      expect(c, isA<GoToCommand>());
+      expect((c as GoToCommand).saved, isNull);
+    });
+    test('conversa parecida não conta', () {
+      // "amigo, ir para casa" (go curto) e "logo vamos ir para casa" (vão).
+      expect(parseVoiceResult(vosk([
+        ('go', .89, 1.05, 1.14), ('ir', .97, 1.14, 1.3), ('para', .96, 1.3, 1.6),
+        ('casa', .99, 1.6, 2.0),
+      ])), isNull);
+      expect(parseVoiceResult(vosk([
+        ('go', .99, .77, 1.05), ('ir', .97, 1.26, 1.3), ('para', .96, 1.3, 1.6),
+        ('casa', .99, 1.6, 2.0),
+      ])), isNull);
+    });
+    test('"go radar" não marca alerta', () {
+      expect(parseVoiceResult(vosk([('go', 1.0, .9, 1.2), ('radar', 1.0, 1.2, 1.7)])), isNull);
+    });
+    test('nome em 50% com comando claro vale; comando duvidoso não', () {
+      expect(parseVoiceResult(vosk([
+        ('uau', .5, .8, .95), ('go', 1.0, .95, 1.17), ('ir', .97, 1.17, 1.3),
+        ('para', .96, 1.3, 1.6), ('[unk]', .6, 1.6, 2.2),
+      ])), isA<GoToCommand>());
+      expect(parseVoiceResult(vosk([
+        ('uau', 1.0, .8, .95), ('go', 1.0, .95, 1.17), ('radar', .4, 1.17, 1.6),
+      ])), isNull);
+    });
+  });
 }

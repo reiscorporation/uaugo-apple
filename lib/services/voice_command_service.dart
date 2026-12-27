@@ -101,6 +101,42 @@ class VoiceCommandService {
   StreamSubscription? _results;
   bool _listening = false;
 
+  /// O mapa quer a escuta ligada (mesmo que o microfone tenha falhado).
+  bool _wanted = false;
+  Timer? _watch;
+  int _silentChecks = 0;
+  bool _checking = false;
+
+  /// 27/12 (Ricardo: "funciona quando quer"): se o microfone falhava ou outro
+  /// app o tomava, a escuta morria até reabrir o mapa. Agora confere a cada
+  /// 8 s e religa sozinha.
+  void _startWatch() {
+    _watch ??= Timer.periodic(const Duration(seconds: 8), (_) => _check());
+  }
+
+  Future<void> _check() async {
+    if (_checking || !_wanted || destListening.value) return;
+    _checking = true;
+    try {
+      if (!_listening) {
+        await start();
+        return;
+      }
+      final st = await _method.invokeMethod<String>('micState');
+      // 'mudo' = o Android calou o nosso microfone (outro app usando, ou o
+      // celular bloqueado sem o aviso fixo). Duas vezes seguidas: religa.
+      _silentChecks = st == 'ok' ? 0 : _silentChecks + 1;
+      if (st == 'parado' || _silentChecks == 2) {
+        debugPrint('Comandos de voz: microfone $st, religando');
+        await stop(phrase: true);
+        if (_wanted) await start();
+      }
+    } catch (_) {
+    } finally {
+      _checking = false;
+    }
+  }
+
   /// "UauGo" sozinho: os próximos segundos valem como o resto do comando.
   VoiceContext? _wakeCtx;
   DateTime _wakeUntil = DateTime(2000);
@@ -335,11 +371,18 @@ class VoiceCommandService {
   /// Começa a ouvir (chamado pelo MapScreen ao abrir / voltar ao app).
   Future<void> start() async {
     debugPrint('Comandos de voz: start (ligado=${enabled.value}, ouvindo=$_listening)');
-    if (!alwaysListen || !enabled.value || _listening) return;
+    if (!alwaysListen || !enabled.value) return;
+    _wanted = true;
+    _startWatch();
+    if (_listening) return;
     if (_needsModel && !await _modelReady()) return;
     if (!(await _method.invokeMethod<bool>('hasMic') ?? false)) return;
     _results ??= _events.receiveBroadcastStream().listen(_onResult,
-        onError: (e) => debugPrint('Comandos de voz: $e'));
+        onError: (e) {
+      // O leitor do microfone parou: a vigia religa.
+      debugPrint('Comandos de voz: $e');
+      if (_listening) unawaited(stop(phrase: true));
+    });
     try {
       await _method.invokeMethod('start', {
         'modelDir': '${await _modelDir()}/$_modelName',
@@ -368,6 +411,12 @@ class VoiceCommandService {
   /// microfone continua; com o celular bloqueado ele não poderia religar).
   Future<void> stop({bool phrase = false}) async {
     debugPrint('Comandos de voz: stop (ouvindo=$_listening)');
+    if (!phrase) {
+      _wanted = false;
+      _watch?.cancel();
+      _watch = null;
+      _silentChecks = 0;
+    }
     if (!_listening) {
       // Desligada no meio de uma frase: não religa quando a frase acabar.
       if (!phrase) _stoppedInPhrase = true;
