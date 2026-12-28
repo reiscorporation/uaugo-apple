@@ -543,16 +543,32 @@ class CarService {
       return;
     }
     final s = _found[id];
-    if (s == null) return;
+    if (s == null) return _pickFailed();
     final d = await _places.details(s);
     if (d == null) {
       toast(tr('Não foi possível abrir este lugar. Tente de novo.'));
       return;
     }
-    final name = s.title.replaceAll('(', ' ').replaceAll(')', ' ');
-    // Shopping, hospital, aeroporto...: pergunta a entrada, igual ao celular.
-    if (await _askArrival(name, d.lat, d.lng)) return;
-    _navigateTo(d.lat, d.lng, name);
+    await goToPlace(s.title, d.lat, d.lng);
+  }
+
+  /// Lugar tocado numa lista do carro. Shopping, hospital, aeroporto...:
+  /// pergunta a entrada, igual ao celular; senão, já abre a rota.
+  Future<void> goToPlace(String title, double lat, double lng) async {
+    final name = title.replaceAll('(', ' ').replaceAll(')', ' ');
+    if (await _askArrival(name, lat, lng)) return;
+    _navigateTo(lat, lng, name);
+  }
+
+  /// 28/12: toque que não achou mais o lugar nunca fica mudo.
+  void _pickFailed() => toast(tr('Não foi possível abrir este lugar. Tente de novo.'));
+
+  /// Opção tocada na lista da busca por voz feita sem o mapa aberto.
+  Future<void> pickVoiceFound(int i) async {
+    if (i < 0 || i >= _voiceFound.length) return _pickFailed();
+    final s = _voiceFound[i];
+    _found[s.placeId] = s;
+    return _placeFromCar('${s.placeId}|${s.title}');
   }
 
   void _navigateTo(double lat, double lng, String name) {
@@ -602,7 +618,7 @@ class CarService {
   void _arrivePick(int i) {
     final a = _arrival;
     _arrival = null;
-    if (a == null || i < 0 || i >= a.opts.length) return;
+    if (a == null || i < 0 || i >= a.opts.length) return _pickFailed();
     final o = a.opts[i];
     if (o.label == null) return _navigateTo(o.lat, o.lng, a.name);
     // Entrada escolhida: a chegada é nela, sem puxar para a rua do endereço.
@@ -832,11 +848,7 @@ class CarService {
       return;
     }
     if (a.startsWith('foundpick:')) {
-      final i = int.tryParse(a.substring(10)) ?? -1;
-      if (i < 0 || i >= _voiceFound.length) return;
-      final s = _voiceFound[i];
-      _found[s.placeId] = s;
-      return _placeFromCar('${s.placeId}|${s.title}');
+      return pickVoiceFound(int.tryParse(a.substring(10)) ?? -1);
     }
     // 08/12 (Play: "End Navigation does not stop"): sem o mapa aberto o
     // Encerrar também apaga a viagem e limpa o carro.

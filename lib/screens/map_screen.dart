@@ -7531,6 +7531,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// Resultados oferecidos agora (até 3) e qual está sendo perguntado.
   List<FoundPlace> _found = [];
+
+  /// 28/12 (Ricardo, shopping no Android Auto): a lista que está na tela do
+  /// carro. O toque vale por ela: [_found] é da conversa por voz e some no
+  /// "não" (ou quando o microfone entende um "não"), e o toque ficava mudo.
+  /// free = busca livre (shopping, hotel...), não uma categoria de parada.
+  ({List<FoundPlace> list, bool free}) _carFound = (list: const [], free: false);
   int _foundIdx = 0;
 
   /// Procura o lugar: navegando, ao longo da rota e só o que está à frente;
@@ -7612,6 +7618,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _foundIdx = 0;
     });
     // 01/12: no carro, as opções também aparecem na tela (antes só a voz).
+    _carFound = (list: List.of(_found), free: cat == null);
     CarService.instance.found(tr('Encontrei: {0}', [what]), [
       for (final f in _found)
         (
@@ -9301,10 +9308,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Opção da busca por voz tocada na tela do carro = "sim" para ela.
     if (a.startsWith('foundpick:')) {
       final i = int.tryParse(a.substring(10)) ?? -1;
-      if (i < 0 || i >= _found.length) return;
+      final (:list, :free) = _carFound;
+      _carFound = (list: const [], free: false);
+      // Lista feita antes de o mapa abrir: quem sabe os lugares é o serviço.
+      if (list.isEmpty) return CarService.instance.pickVoiceFound(i);
+      if (i < 0 || i >= list.length) return;
       await _voice.stop();
       if (!mounted) return;
-      await _addFoundStop(_found[i]);
+      if (free && !_isExpedition) {
+        // Como na busca digitada: entrada do lugar e, com rota aberta,
+        // "parada no caminho" ou "novo destino".
+        setState(() => _found = []);
+        await CarService.instance.goToPlace(list[i].name, list[i].lat, list[i].lng);
+        return;
+      }
+      await _addFoundStop(list[i]);
       return;
     }
     // Destino pedido ao Assistente/Gemini no carro: rota nova, inicia sozinha.
