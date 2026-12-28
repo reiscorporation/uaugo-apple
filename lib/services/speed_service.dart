@@ -7,6 +7,7 @@
 // Onde mexer: Arquivos: public/limites/UF.json.gz (functions/speedlimits.js).
 // ============================================================================
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../logic/radars.dart' show distanceMeters;
 import '../logic/speed.dart';
 import '../logic/tolls.dart';
+import 'keep_trying.dart';
 import 'speed_fix_service.dart';
 import 'toll_service.dart';
 
@@ -65,12 +67,28 @@ class SpeedService {
   final ready = ValueNotifier<int>(0);
 
   /// Lê o índice meta/limits (estados disponíveis, versão de cada arquivo).
+  /// 28/12: sem internet na hora, usa o índice guardado e tenta de novo
+  /// (antes uma falha deixava a viagem toda sem estes dados).
+  bool _metaFresh = false;
   Future<void> _loadMeta() async {
+    final prefs = await SharedPreferences.getInstance();
     try {
-      final doc = await FirebaseFirestore.instance.doc('meta/limits').get();
-      _meta = (doc.data()?['ufs'] as Map?)?.cast<String, dynamic>();
+      final doc = await FirebaseFirestore.instance
+          .doc('meta/limits')
+          .get()
+          .timeout(const Duration(seconds: 15));
+      final m = (doc.data()?['ufs'] as Map?)?.cast<String, dynamic>();
+      if (m == null) throw StateError('índice vazio');
+      _meta = m;
+      _metaFresh = true;
+      await prefs.setString('limitsMeta', jsonEncode(m, toEncodable: (_) => null));
     } catch (e) {
-      debugPrint('Limites: sem índice ($e)');
+      debugPrint('Limites: índice guardado ($e)');
+      if (_meta == null) {
+        final raw = prefs.getString('limitsMeta');
+        if (raw != null) _meta = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      }
+      _metaFuture = null; // a próxima chamada pergunta de novo
     }
   }
 
@@ -94,12 +112,25 @@ class SpeedService {
 
   /// Garante os dados do estado onde o piloto está (baixa uma vez e guarda).
   Future<void> ensureFor(double lat, double lng) async {
-    _metaFuture ??= _loadMeta();
-    await _metaFuture;
-    for (final uf in _ufsAt(lat, lng)) {
-      if (_loaded.containsKey(uf) || !_loading.add(uf)) continue;
-      _load(uf).whenComplete(() => _loading.remove(uf));
-    }
+    _at = (lat, lng);
+    unawaited(keepTrying('Limites', _ensure));
+  }
+
+  /// Última posição pedida (as novas tentativas usam a de agora).
+  (double, double) _at = (0, 0);
+
+  /// Carrega o que falta em [_at]; true = tudo pronto e conferido.
+  Future<bool> _ensure() async {
+    final at = _at;
+    await (_metaFuture ??= _loadMeta());
+    if (_meta == null) return false;
+    final ufs = _ufsAt(at.$1, at.$2);
+    await Future.wait([
+      for (final uf in ufs)
+        if (!_loaded.containsKey(uf) && _loading.add(uf))
+          _load(uf).whenComplete(() => _loading.remove(uf)),
+    ]);
+    return _metaFresh && ufs.every(_loaded.containsKey) && _at == at;
   }
 
   /// Baixa (se a versão mudou) ou lê do celular o arquivo do estado.
@@ -113,12 +144,19 @@ class SpeedService {
       if (await file.exists() && prefs.getInt('limitsVersion_$uf') == version) {
         bytes = await file.readAsBytes();
       } else {
-        bytes = await FirebaseStorage.instance
-            .ref('public/limites/$uf.json.gz')
-            .getData(30 * 1024 * 1024);
-        if (bytes == null) return;
-        await file.writeAsBytes(bytes, flush: true);
-        if (version != null) await prefs.setInt('limitsVersion_$uf', version);
+        try {
+          bytes = await FirebaseStorage.instance
+              .ref('public/limites/$uf.json.gz')
+              .getData(30 * 1024 * 1024)
+              .timeout(const Duration(minutes: 3));
+          if (bytes == null) return;
+          await file.writeAsBytes(bytes, flush: true);
+          if (version != null) await prefs.setInt('limitsVersion_$uf', version);
+        } catch (_) {
+          // Sem internet para a versão nova: vale a que já está no celular.
+          if (!await file.exists()) rethrow;
+          bytes = await file.readAsBytes();
+        }
       }
       _loaded[uf] = await compute(_parse, bytes);
       ready.value++;

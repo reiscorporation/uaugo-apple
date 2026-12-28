@@ -11,6 +11,7 @@
 //   functions/pois.js).
 // ============================================================================
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/pois.dart';
 import 'app_settings.dart';
+import 'keep_trying.dart';
 
 /// Postos policiais, pedágios, lombadas e semáforos (OpenStreetMap),
 /// baixados por estado sob demanda e guardados no celular: rodando, não
@@ -34,7 +36,7 @@ class PoiService {
   final Map<String, PoiIndex> _loaded = {};
   final Set<String> _loading = {};
 
-  /// Arquivos que falharam nesta versão (não tenta de novo a cada GPS).
+  /// Arquivos que falharam na última tentativa.
   final Map<String, int?> _failed = {};
   Map<String, dynamic>? _meta;
   Future<void>? _metaFuture;
@@ -44,12 +46,28 @@ class PoiService {
   final loaded = ValueNotifier<int>(0);
 
   /// Lê o índice meta/pois (estados disponíveis, versão de cada arquivo).
+  /// 28/12: sem internet na hora, usa o índice guardado e tenta de novo
+  /// (antes uma falha deixava a viagem toda sem estes dados).
+  bool _metaFresh = false;
   Future<void> _loadMeta() async {
+    final prefs = await SharedPreferences.getInstance();
     try {
-      final doc = await FirebaseFirestore.instance.doc('meta/pois').get();
-      _meta = (doc.data()?['ufs'] as Map?)?.cast<String, dynamic>();
+      final doc = await FirebaseFirestore.instance
+          .doc('meta/pois')
+          .get()
+          .timeout(const Duration(seconds: 15));
+      final m = (doc.data()?['ufs'] as Map?)?.cast<String, dynamic>();
+      if (m == null) throw StateError('índice vazio');
+      _meta = m;
+      _metaFresh = true;
+      await prefs.setString('poisMeta', jsonEncode(m, toEncodable: (_) => null));
     } catch (e) {
-      debugPrint('Lombadas/postos: sem índice ($e)');
+      debugPrint('Lombadas/postos: índice guardado ($e)');
+      if (_meta == null) {
+        final raw = prefs.getString('poisMeta');
+        if (raw != null) _meta = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      }
+      _metaFuture = null; // a próxima chamada pergunta de novo
     }
   }
 
@@ -74,10 +92,21 @@ class PoiService {
 
   /// Garante os dados do estado onde o piloto está (baixa uma vez e guarda).
   Future<void> ensureFor(double lat, double lng) async {
-    _metaFuture ??= _loadMeta();
-    await _metaFuture;
+    _at = (lat, lng);
+    unawaited(keepTrying('Lombadas/postos', _ensure));
+  }
+
+  /// Última posição pedida (as novas tentativas usam a de agora).
+  (double, double) _at = (0, 0);
+
+  /// Carrega o que falta em [_at]; true = tudo pronto e conferido.
+  Future<bool> _ensure() async {
+    final (lat, lng) = _at;
+    await (_metaFuture ??= _loadMeta());
     final m = _meta;
-    if (m == null) return;
+    if (m == null) return false;
+    final jobs = <Future<void>>[];
+    var ok = true;
     // Aviso desligado: tira da memória o que não é mais usado.
     final a = AppSettings.instance.alerts.value;
     _loaded.removeWhere((k, _) =>
@@ -91,11 +120,16 @@ class PoiService {
       for (final folder in _folders(info)) {
         final key = '$folder/${e.key}';
         if (_loaded.containsKey(key)) continue;
-        if (_failed.containsKey(key) && _failed[key] == version) continue;
-        if (!_loading.add(key)) continue;
-        _load(folder, e.key, version).whenComplete(() => _loading.remove(key));
+        if (!_loading.add(key)) {
+          ok = false;
+          continue;
+        }
+        jobs.add(_load(folder, e.key, version).whenComplete(() => _loading.remove(key)));
       }
     }
+    _failed.clear();
+    await Future.wait(jobs);
+    return ok && _failed.isEmpty && _metaFresh && _at == (lat, lng);
   }
 
   /// Arquivo do estado no celular, baixando se a versão mudou.
@@ -107,9 +141,17 @@ class PoiService {
     if (await file.exists() && prefs.getInt(kVersion) == version) {
       return file.readAsBytes();
     }
-    final bytes = await FirebaseStorage.instance
-        .ref('public/$folder/$uf.json.gz')
-        .getData(10 * 1024 * 1024);
+    Uint8List? bytes;
+    try {
+      bytes = await FirebaseStorage.instance
+          .ref('public/$folder/$uf.json.gz')
+          .getData(10 * 1024 * 1024)
+          .timeout(const Duration(seconds: 90));
+    } catch (_) {
+      // Sem internet para a versão nova: vale a que já está no celular.
+      if (await file.exists()) return file.readAsBytes();
+      rethrow;
+    }
     if (bytes == null) return null;
     await file.writeAsBytes(bytes, flush: true);
     if (version != null) await prefs.setInt(kVersion, version);
@@ -121,7 +163,7 @@ class PoiService {
     final key = '$folder/$uf';
     try {
       final bytes = await _bytes(folder, uf, version);
-      if (bytes == null) return;
+      if (bytes == null) throw StateError('arquivo vazio');
       final base = _nextId;
       _nextId += 10000000;
       _loaded[key] = await compute(_parse, (bytes, base));

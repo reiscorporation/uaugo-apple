@@ -307,6 +307,12 @@ double? radarAheadOnRoute(
   return ahead;
 }
 
+/// O ponto já ficou para trás NA ROTA? Nulo = o ponto não está na rota (aí
+/// vale a direção do veículo). 28/12: só pela direção, uma curva ou um rumo
+/// errado do GPS por um instante apagava a faixa do radar antes da hora.
+bool? passedOnRoute(double pointAlong, double pointOffset, double riderAlong) =>
+    pointOffset > 60 ? null : riderAlong - pointAlong > 30;
+
 /// Trecho de uma via do pacote de vias, com os pontos na ordem do sentido
 /// de tráfego quando [oneway] (o gerar-vias.py já vira as "oneway=-1").
 class RoadPart {

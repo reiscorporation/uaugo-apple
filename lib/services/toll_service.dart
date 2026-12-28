@@ -7,6 +7,7 @@
 // Onde mexer: Arquivo gerado por functions/tolls.js (todo dia 5).
 // ============================================================================
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,6 +20,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/tolls.dart';
+import 'keep_trying.dart';
 
 /// Praças de pedágio do Brasil (~poucas dezenas de KB). Fica no celular e só
 /// é baixada de novo quando a versão em meta/tolls muda.
@@ -96,9 +98,7 @@ class TollService {
       // versão de novo a cada 30 min, sem segurar quem pediu a tabela.
       if (DateTime.now().difference(_checkedAt) > const Duration(minutes: 30)) {
         _checkedAt = DateTime.now();
-        getApplicationSupportDirectory()
-            .then((d) => _refresh(File('${d.path}/$_file')))
-            .catchError((_) {});
+        unawaited(keepTrying('Pedágios', _refreshNow));
       }
       return Future.value(_table);
     }
@@ -118,31 +118,56 @@ class TollService {
       await _loadMine();
       final dir = await getApplicationSupportDirectory();
       final cache = File('${dir.path}/$_file');
-      if (await cache.exists()) {
-        _table = _withMine(await compute(_parse, await cache.readAsBytes()));
+      try {
+        if (await cache.exists()) {
+          _table = _withMine(await compute(_parse, await cache.readAsBytes()));
+        }
+      } catch (e) {
+        debugPrint('Pedágios guardados ilegíveis: $e');
       }
-      await _refresh(cache);
+      // 28/12: sem tabela baixada, vale a que vem dentro do app.
+      if (_table == null) {
+        final b = await rootBundle.load('assets/data/$_file');
+        _table = _withMine(await compute(
+            _parse, b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes)));
+        _bundled = true;
+      }
     } catch (e) {
       debugPrint('Pedágios indisponíveis: $e');
     }
+    // A versão nova chega depois: a rota não espera a internet (com sinal
+    // ruim o pedágio da rota demorava minutos ou nem saía).
+    unawaited(keepTrying('Pedágios', _refreshNow));
     return _table;
   }
 
+  /// Usando a tabela que vem dentro do app (nenhuma baixada ainda).
+  bool _bundled = false;
+
+  Future<bool> _refreshNow() async =>
+      _refresh(File('${(await getApplicationSupportDirectory()).path}/$_file'));
+
   /// Baixa a tabela nova (se a versão mudou).
-  Future<void> _refresh(File cache) async {
-    final meta = await FirebaseFirestore.instance.doc('meta/tolls').get();
+  Future<bool> _refresh(File cache) async {
+    final meta = await FirebaseFirestore.instance
+        .doc('meta/tolls')
+        .get()
+        .timeout(const Duration(seconds: 20));
     final version = (meta.data()?['version'] as num?)?.toInt();
-    if (version == null) return;
+    if (version == null) return false;
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getInt(_kVersion) == version && _table != null) return;
+    if (prefs.getInt(_kVersion) == version && _table != null && !_bundled) return true;
     final bytes = await FirebaseStorage.instance
         .ref('public/$_file')
-        .getData(5 * 1024 * 1024);
-    if (bytes == null) return;
+        .getData(5 * 1024 * 1024)
+        .timeout(const Duration(seconds: 60));
+    if (bytes == null) return false;
     final parsed = await compute(_parse, bytes);
     await cache.writeAsBytes(bytes, flush: true);
     await prefs.setInt(_kVersion, version);
     _table = _withMine(parsed);
+    _bundled = false;
+    return true;
   }
 
   /// O piloto informa (ou confirma) o valor de uma praça: carro e moto em

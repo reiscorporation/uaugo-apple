@@ -1223,6 +1223,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         .listen((list) {
       setState(() => _hazards = list);
       _sendHazardsToCar();
+    }, onError: (Object e) {
+      // 28/12: a escuta caía com um erro e os alertas da comunidade só
+      // voltavam na próxima célula (~11 km). Liga de novo em 15 s.
+      debugPrint('Alertas da comunidade: $e');
+      Future.delayed(const Duration(seconds: 15), () {
+        if (mounted && _hazardCell == key) _hazardCell = null;
+      });
     });
   }
 
@@ -2291,6 +2298,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _passedPoint(Position p, double lat, double lng) {
     if (distanceMeters(p.latitude, p.longitude, lat, lng) <= 30) return false;
     if (_speedMs < 2) return false;
+    final path = _alertPath();
+    if (path != null) {
+      final pr = path.$1.project(lat, lng, around: path.$2);
+      final done = passedOnRoute(pr.along, pr.offset, path.$2);
+      if (done != null) return done;
+    }
     final a = signedAngle(
         _bearing, bearingBetween(p.latitude, p.longitude, lat, lng));
     return a.abs() > 100;
@@ -8542,7 +8555,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _roads3dAt = (p.latitude, p.longitude);
       _roads3dSig = sig;
       _sim3d.roads(json);
-    }, onError: (_) => _roads3dBusy = false);
+    }, onError: (_) { _roads3dBusy = false; });
   }
 
   /// Minimapa (o mesmo mapa da tela grande): os 9 quadrados em volta; troca
@@ -8560,7 +8573,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (!mounted || json == null) return;
       _streets3dKey = key;
       _sim3d.streets(json);
-    }, onError: (_) => _streets3dBusy = false);
+    }, onError: (_) { _streets3dBusy = false; });
   }
 
   /// v2: o painel do 3D substitui o velocímetro e a faixa da próxima curva.
@@ -10702,7 +10715,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       'turn-slight-right' || 'ramp-right' || 'keep-right' => Icons.turn_slight_right,
       'turn-sharp-left' => Icons.turn_sharp_left,
       'turn-sharp-right' => Icons.turn_sharp_right,
-      'fork-left' || 'fork-right' => Icons.fork_right,
+      'fork-left' => Icons.fork_left,
+      'fork-right' => Icons.fork_right,
       'uturn-left' => Icons.u_turn_left,
       'uturn-right' => Icons.u_turn_right,
       'roundabout-left' => Icons.roundabout_left,

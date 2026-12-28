@@ -229,4 +229,11 @@ void main() {
     expect(prfStretchSpeech(s, 20),
         startsWith('Atenção: pode haver radar móvel da polícia rodoviária na B R 101'));
   });
+
+  test('faixa do radar só some depois de passar por ele na rota', () {
+    expect(passedOnRoute(1000, 5, 460), isFalse); // a 540 m, mesmo em curva
+    expect(passedOnRoute(1000, 5, 1010), isFalse);
+    expect(passedOnRoute(1000, 5, 1040), isTrue);
+    expect(passedOnRoute(1000, 200, 1040), isNull); // fora da rota
+  });
 }

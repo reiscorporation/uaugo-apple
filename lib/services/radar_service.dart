@@ -7,16 +7,19 @@
 // Onde mexer: Arquivo gerado por functions/radars.js.
 // ============================================================================
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/radars.dart';
+import 'keep_trying.dart';
 
 /// Radares fixos do Brasil + trechos de radar portátil da PRF.
 ///
@@ -33,40 +36,64 @@ class RadarService {
   static const _kVersion = 'radarsVersion';
   static const _file = 'radares.json.gz';
 
-  /// Lê a base do celular e confere se há versão nova no servidor.
+  /// Usando a lista que vem dentro do app (nenhuma baixada ainda).
+  bool _bundled = false;
+
+  /// Lê a base do celular (ou a que vem dentro do app) e confere, tentando
+  /// até conseguir, se há versão nova no servidor.
   Future<void> init() async {
     if (_started) return;
     _started = true;
+    File? cache;
     try {
-      final dir = await getApplicationSupportDirectory();
-      final cache = File('${dir.path}/$_file');
+      cache = File('${(await getApplicationSupportDirectory()).path}/$_file');
       if (await cache.exists()) {
         index.value = await compute(_parse, await cache.readAsBytes());
       }
-      await _refresh(cache);
     } catch (e) {
-      debugPrint('Radares indisponíveis: $e');
-      _started = false; // tenta de novo na próxima vez
+      debugPrint('Radares guardados ilegíveis: $e');
     }
+    // 28/12: sem lista baixada, os radares nunca ficam vazios.
+    if (index.value == null) {
+      try {
+        final b = await rootBundle.load('assets/data/$_file');
+        index.value = await compute(_parse, b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes));
+        _bundled = true;
+      } catch (e) {
+        debugPrint('Radares do app: $e');
+      }
+    }
+    final c = cache;
+    if (c == null) {
+      _started = false;
+      return;
+    }
+    unawaited(keepTrying('Radares', () => _refresh(c)));
   }
 
   /// Baixa a base nova (se a versão mudou) e troca a que está em uso.
-  Future<void> _refresh(File cache) async {
-    final meta = await FirebaseFirestore.instance.doc('meta/radars').get();
+  Future<bool> _refresh(File cache) async {
+    final meta = await FirebaseFirestore.instance
+        .doc('meta/radars')
+        .get()
+        .timeout(const Duration(seconds: 20));
     final version = (meta.data()?['version'] as num?)?.toInt();
-    if (version == null) return;
+    if (version == null) return false;
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getInt(_kVersion) == version && index.value != null) return;
+    if (prefs.getInt(_kVersion) == version && index.value != null && !_bundled) return true;
     final bytes = await FirebaseStorage.instance
         .ref('public/$_file')
-        .getData(20 * 1024 * 1024);
-    if (bytes == null) return;
+        .getData(20 * 1024 * 1024)
+        .timeout(const Duration(seconds: 90));
+    if (bytes == null) return false;
     final parsed = await compute(_parse, bytes);
     await cache.writeAsBytes(bytes, flush: true);
     await prefs.setInt(_kVersion, version);
     index.value = parsed;
+    _bundled = false;
     debugPrint('Radares atualizados: ${parsed.radarCount} fixos, '
         '${parsed.stretchCount} trechos PRF');
+    return true;
   }
 }
 

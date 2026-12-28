@@ -70,7 +70,10 @@ class ViasService {
       final b = e.value;
       if (lat < b[0] || lat > b[2] || lng < b[1] || lng > b[3]) continue;
       if (_loaded.containsKey(e.key) || !_loading.add(e.key)) continue;
-      _load(e.key).whenComplete(() => _loading.remove(e.key));
+      // Falhou: espera 30 s para tentar de novo (chamado a cada GPS).
+      _load(e.key).whenComplete(() => _loaded.containsKey(e.key)
+          ? _loading.remove(e.key)
+          : Future.delayed(const Duration(seconds: 30), () => _loading.remove(e.key)));
     }
   }
 

@@ -304,8 +304,8 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private fun maneuverOf(m: String): Maneuver {
         val (type, res) = when {
             m.startsWith("uturn") -> Maneuver.TYPE_U_TURN_LEFT to R.drawable.car_uturn
-            m.startsWith("roundabout-left") -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW to R.drawable.car_turn_left
-            m.startsWith("roundabout") -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW to R.drawable.car_turn_right
+            m.startsWith("roundabout-left") -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW to R.drawable.car_turn_left
+            m.startsWith("roundabout") -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW to R.drawable.car_turn_right
             m == "turn-sharp-left" -> Maneuver.TYPE_TURN_SHARP_LEFT to R.drawable.car_turn_left
             m == "turn-sharp-right" -> Maneuver.TYPE_TURN_SHARP_RIGHT to R.drawable.car_turn_right
             m == "turn-slight-left" -> Maneuver.TYPE_TURN_SLIGHT_LEFT to R.drawable.car_slight_left
