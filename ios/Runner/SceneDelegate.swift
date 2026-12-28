@@ -961,9 +961,15 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   private static func money(_ c: Int) -> String { String(format: "R$ %d,%02d", c / 100, c % 100) }
 
   /// Corrigir o valor do pedágio (sem digitar): "tollpick:<centavos>".
-  func showTollEdit(title: String, cents: Int, page: Int = 0) {
-    let steps = [10, 20, 30, 50, 100, 200]
+  /// Primeiro os reais (1 menores, 2 maiores), depois os centavos (3), igual ao
+  /// Android Auto (28/12: antes só ia até R$ 2,00 do valor atual).
+  func showTollEdit(title: String, cents: Int, page: Int = 0, reais: Int = 0) {
     var rows: [CPListItem] = []
+    func reaisRow(_ v: Int) -> CPListItem {
+      row(tx("R$ \(v).__", "R$ \(v),__", "R$ \(v),__")) { [weak self] in
+        self?.showTollEdit(title: title, cents: cents, page: 3, reais: v)
+      }
+    }
     switch page {
     case 0:
       if cents > 0 {
@@ -981,12 +987,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         self?.pick("tollpick:0")
       })
     case 1:
-      for st in steps where cents - st > 0 {
-        rows.append(row(Self.money(cents - st)) { [weak self] in self?.pick("tollpick:\(cents - st)") })
-      }
+      let top = cents / 100
+      for v in stride(from: top, through: max(0, top - 9), by: -1) { rows.append(reaisRow(v)) }
+    case 2:
+      for v in (cents / 100)..<(cents / 100 + 10) { rows.append(reaisRow(v)) }
     default:
-      for st in steps {
-        rows.append(row(Self.money(cents + st)) { [weak self] in self?.pick("tollpick:\(cents + st)") })
+      // 0,00 é "Isento", na primeira página.
+      for c in (0..<10).map({ reais * 100 + $0 * 10 }) where c > 0 {
+        rows.append(row(Self.money(c)) { [weak self] in self?.pick("tollpick:\(c)") })
       }
     }
     let t = page == 0 ? (title.isEmpty ? tx("Toll", "Pedágio", "Peaje") : title)

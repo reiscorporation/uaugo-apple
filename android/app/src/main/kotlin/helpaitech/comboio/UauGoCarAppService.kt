@@ -932,10 +932,12 @@ class SpeedEditScreen(ctx: CarContext, private val q: SpeedEdit,
 }
 
 /** Corrigir o valor do pedágio na tela do carro (23/11): o motorista não
- *  digita dirigindo, então escolhe entre valores perto do atual (páginas de
- *  até 6 linhas, limite do Android Auto). Resposta: "tollpick:<centavos>". */
+ *  digita dirigindo, então escolhe primeiro os reais e depois os centavos
+ *  (28/12: antes só ia até R$ 2,00 do valor atual). O carro mostra no mínimo
+ *  6 linhas e aceita poucas telas seguidas: aqui são no máximo 4.
+ *  page: 0 início, 1 reais menores, 2 reais maiores, 3 centavos, 4 mais centavos. Resposta: "tollpick:<centavos>". */
 class TollEditScreen(ctx: CarContext, private val q: TollEdit,
-                     private val page: Int = 0) : Screen(ctx) {
+                     private val page: Int = 0, private val reais: Int = 0) : Screen(ctx) {
     private fun pick(cents: Int) {
         CarState.actionSink?.invoke("tollpick:$cents")
         screenManager.popToRoot()
@@ -948,7 +950,16 @@ class TollEditScreen(ctx: CarContext, private val q: TollEdit,
         fun row(t: String, click: () -> Unit) =
             list.addItem(Row.Builder().setTitle(t).setOnClickListener(click).build())
         val cur = q.currentCents
-        val steps = listOf(10, 20, 30, 50, 100, 200)
+        val max = runCatching {
+            carContext.getCarService(androidx.car.app.constraints.ConstraintManager::class.java)
+                .getContentLimit(androidx.car.app.constraints.ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
+        }.getOrDefault(6).coerceAtLeast(6)
+        fun reaisRow(v: Int) = row(tx("R\$ $v.__", "R\$ $v,__", "R\$ $v,__")) {
+            screenManager.push(TollEditScreen(carContext, q, 3, v))
+        }
+        // 0,00 é "Isento", na primeira página.
+        val cents = (0..9).map { reais * 100 + it * 10 }.filter { it > 0 }
+        val split = cents.size > max
         when (page) {
             0 -> {
                 if (cur > 0) row(tx("✅ Confirm ${money(cur)}", "✅ Confirmar ${money(cur)}", "✅ Confirmar ${money(cur)}")) { pick(cur) }
@@ -956,8 +967,15 @@ class TollEditScreen(ctx: CarContext, private val q: TollEdit,
                 row(tx("Higher value", "Valor maior", "Valor mayor")) { screenManager.push(TollEditScreen(carContext, q, 2)) }
                 row(tx("Free (exempt)", "Isento (grátis)", "Exento (gratis)")) { pick(0) }
             }
-            1 -> for (s in steps) if (cur - s > 0) row(money(cur - s)) { pick(cur - s) }
-            else -> for (s in steps) row(money(cur + s)) { pick(cur + s) }
+            1 -> for (v in (cur / 100 downTo 0).take(max)) reaisRow(v)
+            2 -> for (v in cur / 100 until cur / 100 + minOf(max, 30)) reaisRow(v)
+            3 -> {
+                for (c in if (split) cents.take(5) else cents) row(money(c)) { pick(c) }
+                if (split) row(tx("More cents", "Mais centavos", "Más centavos")) {
+                    screenManager.push(TollEditScreen(carContext, q, 4, reais))
+                }
+            }
+            else -> for (c in cents.drop(5)) row(money(c)) { pick(c) }
         }
         return ListTemplate.Builder()
             .setTitle(if (page == 0) q.title else tx("Correct toll", "Corrigir pedágio", "Corregir peaje"))
