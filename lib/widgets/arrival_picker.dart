@@ -24,6 +24,8 @@ Future<ArrivalPoint?> chooseArrival(
   if (v == null || !context.mounted) return (lat: lat, lng: lng, label: null);
   final opts = entranceOptions(v);
   if (opts.isEmpty) return (lat: lat, lng: lng, label: null);
+  // 28/12 (foto do Ricardo): o teclado da busca ficava por cima das opções.
+  FocusManager.instance.primaryFocus?.unfocus();
   final choice = await showModalBottomSheet<Object>(
     context: context,
     showDragHandle: true,
