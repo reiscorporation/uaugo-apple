@@ -12,7 +12,8 @@
 import 'dart:math';
 
 import '../models/bike.dart';
-import 'radars.dart' show distanceMeters;
+import 'geo.dart' show angleDiff, bearingBetween;
+import 'radars.dart' show RoadPart, distanceMeters;
 import '../l10n/i18n.dart';
 
 /// Uma praça de pedágio.
@@ -207,10 +208,15 @@ class TollTable {
         for (var i = -1; i <= 1 && best < 0; i++) {
           for (var j = -1; j <= 1 && best < 0; j++) {
             for (final s in grid[key(la + i, lo + j)] ?? const <int>[]) {
-              if (_segmentMeters(lat, lng, line[s - 1], line[s]) <= p.radius) {
-                best = s;
-                break;
-              }
+              final d = _segmentMeters(lat, lng, line[s - 1], line[s]);
+              if (d > p.radius) continue;
+              // 28/12 (Ricardo: "reportou um pedágio do outro lado da
+              // pista", Anhanguera em Valinhos, a 37 m): na pista da rota a
+              // praça fica a menos de ~12 m (medido em 150 praças); a do
+              // sentido oposto, à ESQUERDA, de 20 a 40 m. Essa não é da rota.
+              if (d > ownSideMeters && _onLeft(lat, lng, line[s - 1], line[s])) continue;
+              best = s;
+              break;
             }
           }
         }
@@ -221,6 +227,34 @@ class TollTable {
     hits.sort((a, b) => a.$1.compareTo(b.$1));
     return [for (final h in hits) h.$2];
   }
+}
+
+/// Até esta distância a praça é da pista da rota, de qualquer lado.
+const ownSideMeters = 15.0;
+
+/// O ponto fica à esquerda de quem anda de a para b?
+bool _onLeft(double lat, double lng, (double, double) a, (double, double) b) {
+  final kx = cos(lat * pi / 180);
+  return (b.$2 - a.$2) * kx * (lat - a.$1) - (b.$1 - a.$1) * (lng - a.$2) * kx > 0;
+}
+
+/// A praça em ([lat], [lng]) é só do sentido oposto ao de quem anda com o
+/// rumo [heading]? [roads]: vias onde ela está. Na dúvida, não.
+bool tollOppositeSide(List<RoadPart> roads, double lat, double lng, double heading) {
+  if (roads.isEmpty || !heading.isFinite) return false;
+  for (final r in roads) {
+    if (!r.oneway || r.pts.length < 2) return false;
+    var best = double.infinity, bearing = 0.0;
+    for (var i = 1; i < r.pts.length; i++) {
+      final d = _segmentMeters(lat, lng, r.pts[i - 1], r.pts[i]);
+      if (d < best && r.pts[i - 1] != r.pts[i]) {
+        best = d;
+        bearing = bearingBetween(r.pts[i - 1].$1, r.pts[i - 1].$2, r.pts[i].$1, r.pts[i].$2);
+      }
+    }
+    if (best.isInfinite || angleDiff(bearing, heading) < 120) return false;
+  }
+  return true;
 }
 
 /// Distância (m) do ponto ao trecho a-b (projeção plana local).

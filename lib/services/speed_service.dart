@@ -17,12 +17,13 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../logic/radars.dart' show distanceMeters;
+import '../logic/radars.dart' show RoadPart, distanceMeters;
 import '../logic/speed.dart';
 import '../logic/tolls.dart';
 import 'keep_trying.dart';
 import 'speed_fix_service.dart';
 import 'toll_service.dart';
+import 'vias_service.dart';
 
 /// Limites de velocidade das vias (baixados por estado, sob demanda) e a
 /// configuração dos alertas de velocidade do piloto.
@@ -230,7 +231,7 @@ class SpeedService {
     // Praça de pedágio: a velocidade cai em degraus, como nas placas da
     // rodovia (110 -> 90 -> 80 -> 60 -> 40 nas cabines), e não de uma vez
     // (Ricardo, 06/11). Só vale se for menor que a da via.
-    final staged = tollStage(lat, lng);
+    final staged = tollStage(lat, lng, heading: speed > 3 ? heading : null);
     if (staged != null && (road == null || staged.kmh < road.kmh)) return staged;
     return road;
   }
@@ -240,8 +241,10 @@ class SpeedService {
 
   /// Limite do degrau do pedágio neste ponto (null = longe de praça).
   /// O degrau das cabines usa a velocidade da praça (40, salvo correção).
-  RoadLimit? tollStage(double lat, double lng) {
-    final hit = tollNearDist(lat, lng, radius: tollSteps.last.$1);
+  /// [heading]: com o rumo, a praça da pista do sentido oposto não vale
+  /// (28/12: a 40 no velocímetro ao passar ao lado dela, em Valinhos).
+  RoadLimit? tollStage(double lat, double lng, {double? heading}) {
+    final hit = tollNearDist(lat, lng, radius: tollSteps.last.$1, heading: heading);
     if (hit == null) return null;
     final (plaza, d) = hit;
     for (final (max, kmh) in tollSteps) {
@@ -260,7 +263,8 @@ extension TollNear on SpeedService {
       tollNearDist(lat, lng, radius: radius)?.$1;
 
   /// Praça mais próxima a até [radius] m e a distância até a cabine.
-  (TollPlaza, double)? tollNearDist(double lat, double lng, {double radius = 120}) {
+  (TollPlaza, double)? tollNearDist(double lat, double lng,
+      {double radius = 120, double? heading}) {
     final t = TollService.instance.cached;
     if (t == null) return null;
     final box = radius / 90000 + 0.001;
@@ -269,11 +273,26 @@ extension TollNear on SpeedService {
       for (final (la, lo) in p.pts) {
         if ((la - lat).abs() > box || (lo - lng).abs() > box) continue;
         final d = distanceMeters(lat, lng, la, lo);
-        if (d <= radius && (best == null || d < best.$2)) best = (p, d);
+        if (d > radius || (best != null && d >= best.$2)) continue;
+        if (heading != null && tollOppositeSide(_tollRoads(la, lo), la, lo, heading)) continue;
+        best = (p, d);
       }
     }
     return best;
   }
+}
+
+final _tollRoadsAt = <(double, double), List<RoadPart>>{};
+
+/// Vias onde a cabine está (guardadas: o limite é conferido a cada leitura).
+List<RoadPart> _tollRoads(double lat, double lng) {
+  final k = (lat, lng);
+  final known = _tollRoadsAt[k];
+  if (known != null) return known;
+  final r = ViasService.instance.roadsAt(lat, lng);
+  // Vazio = as vias daqui ainda não chegaram: pergunta de novo depois.
+  if (r.isNotEmpty) _tollRoadsAt[k] = r;
+  return r;
 }
 
 /// Descompacta e monta o índice (roda fora da tela, em compute).
