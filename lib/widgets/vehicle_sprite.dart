@@ -53,13 +53,6 @@ int screenDir(double heading, double mapBearing) =>
 final Map<String, ui.Image> _cache = {};
 final Map<String, Future<(Uint8List, Uint8List, int, int)>> _raw = {};
 
-/// Joga fora os desenhos guardados (ficam na memória de vídeo): o próximo
-/// uso refaz tudo a partir do arquivo do app.
-void clearVehicleSprites() {
-  _cache.clear();
-  _raw.clear();
-}
-
 /// A imagem saiu estragada? 28/12 (foto do Ricardo): depois de trocar entre
 /// 3D, mapa e tela dividida, a memória de vídeo devolveu pontos embaralhados
 /// no lugar do carro. Um veículo ou foto muda entre "vazio" e "cheio" poucas
@@ -95,6 +88,18 @@ Future<(Uint8List, Uint8List, int, int)> _load(String kind, int view) {
     final (m, _, _) = await _decode('assets/vehicles/${kind}_${view}_m.png');
     return (px, m, w, h);
   }();
+}
+
+/// Arquivos (imagem e máscara da pintura) do veículo visto de trás.
+Future<(Uint8List, Uint8List)?> vehicleSpriteFiles(BikeStyle style) async {
+  final kind = _kinds[style];
+  if (kind == null) return null;
+  Future<Uint8List> file(String n) async {
+    final d = await rootBundle.load('assets/vehicles/$n.png');
+    return d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes);
+  }
+
+  return (await file('${kind}_0'), await file('${kind}_0_m'));
 }
 
 /// Veículo do tipo [style] na vista [view] (0-3) pintado na cor [color]

@@ -106,6 +106,7 @@ class CarService {
     if (_started) return;
     _started = true;
     _ch.setMethodCallHandler((c) async {
+      if (c.method != 'gps') keepScreensMoving();
       if (c.method == 'action') {
         final a = c.arguments as String;
         // Busca de destino feita no carro: o app procura e responde (com o
@@ -221,11 +222,28 @@ class CarService {
     // o CarPlay ativo ele pode não chegar). Dois relógios ao mesmo tempo
     // atrapalhavam um ao outro.
     if (defaultTargetPlatform == TargetPlatform.iOS) return;
+    keepScreensMoving();
     _frames = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) return;
+      final now = DateTime.now();
+      if (now.isAfter(_busyUntil) &&
+          now.difference(_lastFrame) < const Duration(seconds: 5)) {
+        return;
+      }
+      _lastFrame = now;
       SchedulerBinding.instance.scheduleForcedFrame();
     });
   }
+
+  DateTime _busyUntil = DateTime(2000);
+  DateTime _lastFrame = DateTime(2000);
+
+  /// Pedido no carro (toque ou voz): as telas do celular apagado andam
+  /// rápido por 20 s, para a rota abrir logo. 28/12 (Ricardo: celular quente
+  /// com a tela apagada): fora disso, um quadro a cada 5 s basta (antes a
+  /// tela inteira era refeita 2 vezes por segundo, sem ninguém ver).
+  void keepScreensMoving() =>
+      _busyUntil = DateTime.now().add(const Duration(seconds: 20));
 
   /// O 2D do CarPlay (07/12) e do Android Auto (08/12) usa o mapa próprio,
   /// com o mesmo estilo do celular (dia e noite). O carro guarda para abrir

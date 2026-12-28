@@ -10,12 +10,14 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/bike.dart';
 import '../l10n/i18n.dart';
+import 'car_badge.dart';
 import 'vehicle_sprite.dart';
 
 final Map<String, ui.Image> _photoCache = {};
@@ -155,11 +157,22 @@ Future<Uint8List> bikeBadgePng(BikeProfile bike) async {
   return bytes!.buffer.asUint8List();
 }
 
-/// [bikeBadgePng] conferida, para a tela do carro: o desenho é refeito do
-/// zero (sem o que ficou na memória de vídeo) e, se sair estragado, devolve
-/// null para tentar de novo.
+/// O desenho do veículo para a tela do carro, montado sem a placa de vídeo
+/// (ver car_badge.dart). null = não deu agora: tentar de novo.
 Future<Uint8List?> carBadgePng(BikeProfile bike) async {
-  clearVehicleSprites();
+  final url = bike.photoUrl;
+  if (url != null && BikeProfile.safePhotoUrl(url) != null) {
+    final file = _carPhoto?.$1 == url ? _carPhoto!.$2 : await _photoFile(url);
+    if (file == null) return null;
+    _carPhoto = (url, file);
+    return compute(cpuPhotoBadge, file);
+  }
+  final f = await vehicleSpriteFiles(bike.style);
+  if (f != null) {
+    return compute(
+        cpuSpriteBadge, (sprite: f.$1, mask: f.$2, color: bike.color));
+  }
+  // Tipo ainda sem desenho (só o ícone no círculo): caminho antigo, conferido.
   final png = await bikeBadgePng(bike);
   final codec = await ui.instantiateImageCodec(png);
   final img = (await codec.getNextFrame()).image;
@@ -167,8 +180,20 @@ Future<Uint8List?> carBadgePng(BikeProfile bike) async {
   final bad = raw == null ||
       brokenBadge(raw.buffer.asUint8List(), img.width, img.height);
   img.dispose();
-  if (bad) debugPrint('Veículo do carro saiu estragado: refazendo');
   return bad ? null : png;
+}
+
+(String, Uint8List)? _carPhoto;
+
+Future<Uint8List?> _photoFile(String url) async {
+  try {
+    final res =
+        await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
+    final ok = res.statusCode == 200 && res.bodyBytes.length <= _maxPhotoBytes;
+    return ok ? res.bodyBytes : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Círculo com a foto do veículo; sem foto, o veículo "3D" do tipo na cor

@@ -703,7 +703,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _loadHazardIcons();
     _voice.init();
     // Comandos de voz (opcional, Configurações → Acessibilidade).
-    _subs.add(_voiceCmd.commands.listen(_onVoiceCommand));
+    _subs.add(_voiceCmd.commands.listen((c) {
+      CarService.instance.keepScreensMoving();
+      _onVoiceCommand(c);
+    }));
     // Botões da tela do carro (Android Auto).
     _subs.add(CarService.instance.actions.listen(_onCarAction));
     _subs.add(CarService.instance.carGps.listen(_onCarGps));

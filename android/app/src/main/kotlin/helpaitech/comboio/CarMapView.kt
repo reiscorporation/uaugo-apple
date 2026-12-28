@@ -402,8 +402,8 @@ class CarMapView(private val context: Context) {
     private fun redrawIcons(all: Boolean) {
         if (view3d != null) return
         vehicleBmp?.let { b ->
-            meView?.setImageBitmap(b.copy(Bitmap.Config.ARGB_8888, false))
-            me?.setIcon(b.copy(Bitmap.Config.ARGB_8888, false))
+            meView?.setImageBitmap(screenBitmap(b))
+            me?.setIcon(b, renew = true)
         }
         if (!all) return
         poiIcons.clear(); poiSig = 0
@@ -764,7 +764,7 @@ class CarMapView(private val context: Context) {
         }
         if (me == null || meViewIcon != iconKey || vehicleBmp == null) vehicleBmp = myVehicle(img)
         val bmp = vehicleBmp ?: return
-        me = me ?: addPin(bmp.copy(Bitmap.Config.ARGB_8888, false), shownPos ?: pos, 0.5f, 0.5f, 5f)?.also { it.isVisible = false; placePin(it) }
+        me = me ?: addPin(bmp, shownPos ?: pos, 0.5f, 0.5f, 5f)?.also { it.isVisible = false; placePin(it) }
         if (meViewIcon != iconKey) {
             meViewIcon = iconKey
             meView?.let { iv ->
@@ -772,7 +772,7 @@ class CarMapView(private val context: Context) {
                 if (iv.layoutParams.width != px) {
                     iv.layoutParams = iv.layoutParams.apply { width = px; height = px }
                 }
-                iv.setImageBitmap(bmp.copy(Bitmap.Config.ARGB_8888, false))
+                iv.setImageBitmap(screenBitmap(bmp))
             }
         }
         // Ícone em pé (o mapa gira com o piloto).
@@ -928,8 +928,27 @@ class CarMapView(private val context: Context) {
                     .bearing(shownBearing.toDouble())
                     .tilt(if (CarState.northUp) 0.0 else CarLayout.tilt.toDouble())
                     .padding(pad).build()))
-            if (t < 1f) ticker.postDelayed(this, 50)
+            if (t < 1f) ticker.postDelayed(this, if (hot()) 125 else 50)
         }
+    }
+
+    private var hotAt = 0L
+    private var isHot = false
+
+    /** 28/12 (Ricardo: celular quente): o Android diz que o aparelho está
+     *  aquecendo -> o mapa do carro anda a 8 quadros/s em vez de 20 até
+     *  esfriar. Confere a cada 10 s. */
+    private fun hot(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 29) return false
+        val now = android.os.SystemClock.uptimeMillis()
+        if (hotAt == 0L || now - hotAt > 10_000) {
+            hotAt = now
+            isHot = runCatching {
+                (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                    .currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE
+            }.getOrDefault(false)
+        }
+        return isHot
     }
 
     private var paddedNorthUp = false
@@ -1150,13 +1169,52 @@ class CarMapView(private val context: Context) {
     }
 }
 
+/** Cópia da figura para a tela do carro, já na memória de vídeo e CONFERIDA:
+ *  lê de volta e compara com a original (28/12: o veículo aparecia com as
+ *  metades trocadas ou em pontos). Não bateu em 3 tentativas ou Android
+ *  antigo: cópia comum nova. */
+fun screenBitmap(b: Bitmap): Bitmap {
+    if (android.os.Build.VERSION.SDK_INT >= 26) {
+        val want = pixelsOf(b)
+        repeat(3) {
+            val hw = runCatching { b.copy(Bitmap.Config.HARDWARE, false) }.getOrNull()
+            val back = hw?.let { h -> runCatching { h.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
+            if (hw != null && back != null && samePicture(want, pixelsOf(back))) return hw
+            android.util.Log.w("UauGoCar", "Figura do carro saiu estragada: refazendo")
+        }
+    }
+    return b.copy(Bitmap.Config.ARGB_8888, false) ?: b
+}
+
+private fun pixelsOf(b: Bitmap) = IntArray(b.width * b.height).also {
+    b.getPixels(it, 0, b.width, 0, 0, b.width, b.height)
+}
+
+/** Iguais, com folga para arredondamento (até 1% dos pontos diferentes). */
+private fun samePicture(a: IntArray, b: IntArray): Boolean {
+    if (a.size != b.size) return false
+    var bad = 0
+    for (i in a.indices) {
+        val x = a[i]; val y = b[i]
+        val ax = x ushr 24; val ay = y ushr 24
+        if (Math.abs(ax - ay) > 8) { bad++; continue }
+        if (ax < 128) continue // quase transparente: a cor arredonda muito
+        if (Math.abs((x shr 16 and 255) - (y shr 16 and 255)) > 12 ||
+            Math.abs((x shr 8 and 255) - (y shr 8 and 255)) > 12 ||
+            Math.abs((x and 255) - (y and 255)) > 12) bad++
+    }
+    return bad <= a.size / 100
+}
+
 /** Ícone desenhado pelo UauGo sobre o mapa do carro (26/11). A posição na
  *  tela vem da projeção do próprio mapa. */
 class CarPin(val view: android.widget.ImageView, var position: LatLng,
              private val ax: Float, private val ay: Float) {
     var isVisible = true
-    fun setIcon(b: Bitmap) {
-        view.setImageBitmap(b)
+    private var shown: Bitmap? = null
+    fun setIcon(b: Bitmap, renew: Boolean = false) {
+        if (renew || shown !== b) view.setImageBitmap(screenBitmap(b))
+        shown = b
         val lp = view.layoutParams
         if (lp != null && (lp.width != b.width || lp.height != b.height)) {
             lp.width = b.width; lp.height = b.height; view.layoutParams = lp
