@@ -504,6 +504,14 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                 b.setDestinationTravelEstimate(TravelEstimate.Builder(distance(n.remainingM), eta)
                     .setRemainingTimeSeconds(((etaMs - System.currentTimeMillis()) / 1000).coerceAtLeast(0))
                     .setRemainingTimeColor(androidx.car.app.model.CarColor.GREEN)
+                    .apply {
+                        // 28/12 (Ricardo): próxima parada também no carro.
+                        val stop = n.nextStop
+                        if (stop != null && carContext.carAppApiLevel >= 5) {
+                            setTripText(androidx.car.app.model.CarText.Builder(stop)
+                                .addVariant(n.nextStopShort ?: stop).build())
+                        }
+                    }
                     .build())
             }
         }

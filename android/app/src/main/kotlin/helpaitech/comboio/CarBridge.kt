@@ -24,6 +24,8 @@ object CarState {
         val remainingM: Double, // até o destino
         val etaMillis: Long,    // hora de chegada
         val alert: String?,     // "📸 80 em 450 m"
+        val nextStop: String? = null, // "Próxima parada em 10,9 km ~ 16 min"
+        val nextStopShort: String? = null,
     )
 
     @Volatile var nav: Nav? = null
@@ -321,6 +323,8 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                             remainingM = (a["remainingM"] as? Number)?.toDouble() ?: 0.0,
                             etaMillis = (a["eta"] as? Number)?.toLong() ?: 0L,
                             alert = a["alert"] as? String,
+                            nextStop = a["nextStop"] as? String,
+                            nextStopShort = a["nextStopShort"] as? String,
                         )
                         CarState.changed()
                     }

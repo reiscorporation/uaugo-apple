@@ -1752,6 +1752,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     } else if let mv = maneuver {
       s.updateEstimates(est, for: mv)
     }
+    mapVC.setNextStop(m["nextStop"] as? String)
     mapTemplate.updateEstimates(
       CPTravelEstimates(distanceRemaining: Self.dist(remaining),
                         timeRemaining: left),
@@ -1772,6 +1773,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // apagava). Some junto, com o pisca do radar.
     mapVC.setBanner(nil, alert: nil)
     mapVC.setOver(speed: false, radar: false)
+    mapVC.setNextStop(nil)
   }
 
   /// Só o nome da via ("Curva acentuada à esquerda para permanecer na Avenida
@@ -2281,6 +2283,25 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
       miniView.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -10),
       miniW,
       miniH,
+    ])
+    // 28/12 (Ricardo): próxima parada, como no celular. O cartão da chegada é
+    // do CarPlay e não aceita texto: vai numa faixa branca ao lado dele,
+    // embaixo, sem encostar no velocímetro.
+    nextStopLabel.translatesAutoresizingMaskIntoConstraints = false
+    nextStopLabel.backgroundColor = .white
+    nextStopLabel.textColor = .black
+    nextStopLabel.font = .systemFont(ofSize: 14, weight: .bold)
+    nextStopLabel.numberOfLines = 2
+    nextStopLabel.layer.cornerRadius = 10
+    nextStopLabel.clipsToBounds = true
+    nextStopLabel.isHidden = true
+    view.addSubview(nextStopLabel)
+    nextStopLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    nextStopBottom = nextStopLabel.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -10)
+    NSLayoutConstraint.activate([
+      nextStopLabel.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 10),
+      nextStopBottom,
+      nextStopLabel.trailingAnchor.constraint(lessThanOrEqualTo: limitLabel.leadingAnchor, constant: -8),
     ])
     setHint("Iniciando o UauGo…")
     applyStyle()
@@ -2992,6 +3013,19 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     toastTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
       self?.toastLabel.isHidden = true
     }
+  }
+
+  private let nextStopLabel = PaddedLabel()
+  private var nextStopBottom: NSLayoutConstraint!
+
+  /// "Próxima parada em 10,9 km ~ 16 min" (nil = sem parada no caminho).
+  func setNextStop(_ t: String?) {
+    guard isViewLoaded else { return }
+    nextStopLabel.text = t
+    nextStopLabel.isHidden = (t ?? "").isEmpty
+    nextStopLabel.font = .systemFont(ofSize: max(11, (14 * Self.ui).rounded()), weight: .bold)
+    // Minimapa do 2D no mesmo canto: a faixa sobe para cima dele.
+    nextStopBottom.constant = miniView.isHidden ? -10 : -(miniH.constant + 18)
   }
 
   func setBanner(_ banner: String?, alert: String?) {

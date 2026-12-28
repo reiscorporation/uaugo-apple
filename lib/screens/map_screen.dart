@@ -9070,6 +9070,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       maneuver: turn?.step.maneuver ?? '',
       meters: turn?.meters ?? 0,
       remainingM: left,
+      nextStop: _nextStopParts(),
       eta: DateTime.now().add(Duration(seconds: (left / speed).round())),
       // A faixa do radar já leva a distância: sem pílula repetida.
       // 01/12: sem radar, a velocidade reduzida à frente (igual ao celular).

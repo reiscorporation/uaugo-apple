@@ -21,17 +21,6 @@ void main() {
     expect(ids.length, 1024);
   });
 
-  test('minimapa usa as mesmas cores do mapa grande', () {
-    final page = File('assets/sim3d/index.html').readAsStringSync();
-    final style = File('lib/map/uau_map_style.dart').readAsStringSync();
-    final pal = page.substring(page.indexOf('const MINI_PAL'), page.indexOf('const MINI_EDGE_W'));
-    final cores = RegExp('#[0-9A-F]{6}').allMatches(pal).map((m) => m[0]!).toSet();
-    expect(cores.length, greaterThan(12));
-    for (final c in cores) {
-      expect(style, contains(c));
-    }
-  });
-
   test('tira as ruas do arquivo real', () async {
     final f = File(_path!).openSync();
     Future<Uint8List> read(int o, int n) async {

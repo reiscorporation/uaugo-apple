@@ -1840,16 +1840,16 @@ let MINI_ROADS = [], miniOn = true, miniAt = 0, miniPress = 0, miniLong = false;
 // arquivo): {w: ruas [tipo, lat0, lng0, dlat, dlng, ...] em 1e-5 grau, a:
 // fundo [1 parque | 2 água | 3 rio | 4 trilho, contorno, ...]}. tipo = grupo
 // da cor x 10 + classe (veja lib/logic/vector_tiles.dart).
-let MINI_STREETS = [], MINI_AREAS = [], STREETS_RAW = null, miniVer = 0;
-// Cores e larguras iguais às de lib/map/uau_map_style.dart (zoom 14).
-// Grupos: 1 rodovia, 2 primária/expressa, 3 secundária/terciária, 4 local.
+let MINI_STREETS = [], STREETS_RAW = null, miniVer = 0;
+// 28/12 (Ricardo: "pode voltar o minimapa como estava antes"): o MAPA continua
+// saindo do mesmo arquivo da tela grande (funciona sem internet), mas o
+// DESENHO voltou a ser o limpo de antes: fundo liso e ruas finas em cinza.
+// Com as cores e larguras da tela grande, o trevo virava uma mancha laranja.
 const MINI_PAL = {
-  day: { bg: '#F4F5F7', park: '#E7EEE8', water: '#D5E3EE', rail: '#E0E3E8',
-    edge: ['', '#F0A35E', '#E6C766', '#DCDFE4', '#DCDFE4'], road: ['', '#FFD8A8', '#FFF4C8', '#FFFFFF', '#FFFFFF'] },
-  night: { bg: '#0D1522', park: '#101B27', water: '#0F2134', rail: '#1A2534',
-    edge: ['', '#0A111B', '#0A111B', '#0A111B', '#0A111B'], road: ['', '#7A4A22', '#26354A', '#202D3F', '#1A2534'] },
+  day: { bg: '#dfe8ee', main: '#7f8890', local: '#9aa2aa' },
+  night: { bg: '#152231', main: '#8a96a3', local: '#6c7884' },
 };
-const MINI_EDGE_W = [0, 12, 10, 7, 4], MINI_ROAD_W = [0, 9, 7.5, 5, 2.6];
+const STREET_W = [0, 3.2, 2.8, 2.4, 2.0, 1.4];
 function setStreetsData(list) {
   STREETS_RAW = list;
   const line = (w, i) => {
@@ -1859,7 +1859,6 @@ function setStreetsData(list) {
   };
   const d = list || {};
   MINI_STREETS = (d.w || []).map(w => ({ g: Math.floor(w[0] / 10), cls: w[0] % 10, pts: line(w, 1) }));
-  MINI_AREAS = (d.a || []).map(a => ({ k: a[0], rings: a.slice(1).map(r => line(r, 0)) }));
   miniVer++;
   miniAt = 0;
   if (hasRoute) setRoadsData(ROADS_RAW || []);
@@ -1887,19 +1886,10 @@ function miniBaseMap(px, py, k, dpr) {
     for (const q of pts) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); }
     return a < px + m && b > px - m && c < py + m && d > py - m;
   };
-  for (const kind of [1, 2, 3, 4]) for (const a of MINI_AREAS) {
-    if (a.k !== kind) continue;
-    const rings = a.rings.filter(seen);
-    if (!rings.length) continue;
-    g.beginPath(); rings.forEach(trace);
-    if (kind <= 2) { g.fillStyle = kind === 1 ? p.park : p.water; g.fill('evenodd'); }
-    else { g.strokeStyle = kind === 3 ? p.water : p.rail; g.lineWidth = 1.5; g.setLineDash(kind === 4 ? [3, 3] : []); g.stroke(); }
-  }
-  g.setLineDash([]);
-  const near = MINI_STREETS.filter(st => seen(st.pts));
-  for (const [w, c] of [[MINI_EDGE_W, p.edge], [MINI_ROAD_W, p.road]]) for (const grp of [4, 3, 2, 1]) {
-    g.beginPath(); for (const st of near) if (st.g === grp) trace(st.pts);
-    g.lineWidth = w[grp]; g.strokeStyle = c[grp]; g.stroke();
+  for (let cls = 5; cls >= 1; cls--) {
+    g.beginPath();
+    for (const st of MINI_STREETS) if (st.cls === cls && seen(st.pts)) trace(st.pts);
+    g.lineWidth = STREET_W[cls]; g.strokeStyle = cls <= 2 ? p.main : p.local; g.stroke();
   }
   return miniBase = { key, cv, x: px, y: py, h };
 }
@@ -2021,7 +2011,10 @@ window.sim3d = {
     h.style.padding = '0';
     // minimapa: à direita da coluna de botões quando ela fica em cima (deitado)
     // Guidão/capô acima da barra do Android (ela cobre a base da página).
-    document.getElementById('cockpit').style.bottom = (d.ib || 0) + 'px';
+    const ck = document.getElementById('cockpit');
+    ck.style.bottom = (d.ib || 0) + 'px';
+    // 28/12: a estrada aparecia embaixo do capô (faixa da barra do iPhone).
+    ck.style.boxShadow = d.ib && document.body.dataset.vehicle !== 'moto' ? '0 ' + d.ib + 'px 0 #0b0f15' : '';
     // 23/11: sempre no canto de cima à esquerda (deitado ficava no meio da
     // estrada, à direita da coluna do velocímetro).
     // 02/12: no carro vale a posição mandada pelo próprio carro (mr/mt); o

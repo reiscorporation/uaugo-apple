@@ -906,6 +906,7 @@ class CarService {
     bool onRoute = false,
     bool watchGroup = false,
     bool miniMap = false,
+    ({String km, String time})? nextStop,
   }) {
     final now = DateTime.now();
     if (now.difference(_last) < const Duration(milliseconds: 900)) return;
@@ -951,6 +952,12 @@ class CarService {
         'meters': meters,
         'remainingM': remainingM,
         'eta': eta?.millisecondsSinceEpoch ?? 0,
+        // 28/12 (Ricardo): próxima parada no cartão da chegada do carro, como
+        // no celular. A curta é para a tela em que a frase não cabe.
+        if (nextStop != null) ...{
+          'nextStop': tr('Próxima parada em {0} ~ {1}', [nextStop.km, nextStop.time]),
+          'nextStopShort': '📍 ${nextStop.km} ~ ${nextStop.time}',
+        },
       },
     }).catchError((_) => null);
   }

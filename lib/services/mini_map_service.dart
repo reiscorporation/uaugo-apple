@@ -9,7 +9,7 @@
 //   Guarda no celular o que já baixou (vale 30 dias).
 // Quem usa: MapScreen (_feedStreets3d) -> Sim3DController.streets.
 // Onde mexer: o que entra em lib/logic/vector_tiles.dart; cores e larguras em
-//   assets/sim3d/index.html (MINI_PAL), iguais às de uau_map_style.dart.
+//   assets/sim3d/index.html (MINI_PAL).
 // ============================================================================
 
 import 'dart:async';
