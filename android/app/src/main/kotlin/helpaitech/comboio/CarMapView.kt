@@ -319,6 +319,13 @@ class CarMapView(private val context: Context) {
             val v = Car3DView(ctx3d ?: return)
             v.area = visible?.let { Rect(it.left, it.top, mapRight(it), it.bottom) }
             v.onMap = { onMode?.invoke(0) }
+            v.onGone = {
+                if (view3d === v) {
+                    no3dUntil = android.os.SystemClock.uptimeMillis() + 60_000
+                    set3d(false)
+                    update()
+                }
+            }
             v.dark = dark
             view3d = v
             // Entre o mapa e os avisos do carro. Invisível até a cena carregar
@@ -336,12 +343,10 @@ class CarMapView(private val context: Context) {
             overlay?.in3d = true
         } else {
             overlay?.in3d = false
-            view3d?.let {
-                root.removeView(it.view)
-                runCatching { it.destroy() }
-            }
+            runCatching { view3d?.destroy() }
             view3d = null
             runCatching { mapView?.onResume() }
+            healIcons()
         }
     }
 
@@ -366,9 +371,50 @@ class CarMapView(private val context: Context) {
             }
         }
         // 08/12: visão Comboio (você e os colegas, de cima) é no 2D.
-        set3d(on && !(CarState.convoyView && CarState.groupOn))
-        overlay?.hud3d = on && !(CarState.convoyView && CarState.groupOn)
+        // 28/12: a cena caiu há pouco: 1 min no mapa antes de tentar de novo.
+        val show = on && !(CarState.convoyView && CarState.groupOn) &&
+            android.os.SystemClock.uptimeMillis() >= no3dUntil
+        set3d(show)
+        overlay?.hud3d = show
     }
+    private var no3dUntil = 0L
+
+    /** 28/12 (foto do Ricardo: o carro virou pontos embaralhados depois do 3D
+     *  e da tela dividida). Refaz as figuras de cima do mapa, para a tela
+     *  usar uma cópia nova na memória de vídeo: ao voltar do 3D, quando a
+     *  tela do carro muda e, por garantia, o veículo a cada 20 s. */
+    private val heal = Runnable { redrawIcons(true) }
+    private val healLoop = object : Runnable {
+        override fun run() {
+            if (map == null) return
+            redrawIcons(false)
+            ticker.postDelayed(this, 20_000)
+        }
+    }
+
+    private fun healIcons() {
+        ticker.removeCallbacks(heal)
+        ticker.removeCallbacks(healLoop)
+        ticker.postDelayed(heal, 600)
+        ticker.postDelayed(healLoop, 3_000)
+    }
+
+    private fun redrawIcons(all: Boolean) {
+        if (view3d != null) return
+        vehicleBmp?.let { b ->
+            meView?.setImageBitmap(b.copy(Bitmap.Config.ARGB_8888, false))
+            me?.setIcon(b.copy(Bitmap.Config.ARGB_8888, false))
+        }
+        if (!all) return
+        poiIcons.clear(); poiSig = 0
+        hazardIcons.clear(); hazardSig = 0
+        memberIcons.clear()
+        update()
+    }
+
+    /** Desenho do veículo em uso (memória comum, nunca vai direto à tela). */
+    private var vehicleBmp: Bitmap? = null
+
     private var meIcon = ""
     private var visible: Rect? = null
     /** Área livre do Android Auto antes das margens do servidor. */
@@ -444,6 +490,7 @@ class CarMapView(private val context: Context) {
             }
             applyStyle()
             update()
+            healIcons()
         }
         presentation = p
         mapView = mv
@@ -569,7 +616,16 @@ class CarMapView(private val context: Context) {
     /** A superfície foi embora (carro desligou, outra tela...). */
     fun stop() {
         ticker.removeCallbacks(glide)
+        ticker.removeCallbacks(heal)
+        ticker.removeCallbacks(healLoop)
         shownPos = null
+        // A cena 3D sai ANTES da tela (tela dividida, 28/12).
+        runCatching { view3d?.destroy() }
+        view3d = null
+        // Os colegas também eram da tela antiga: sumiam depois da troca.
+        memberMarkers.clear()
+        memberIconSig = ""
+        vehicleBmp = null
         runCatching { mapView?.onPause(); mapView?.onStop(); mapView?.onDestroy() }
         runCatching { presentation?.dismiss() }
         runCatching { display?.release() }
@@ -590,8 +646,6 @@ class CarMapView(private val context: Context) {
         me = null
         pinLayer = null
         overlay = null
-        runCatching { view3d?.destroy() }
-        view3d = null
         root3d = null
         ctx3d = null
         meView = null
@@ -708,7 +762,9 @@ class CarMapView(private val context: Context) {
             me = null
             meIcon = iconKey
         }
-        me = me ?: addPin(myVehicle(img), shownPos ?: pos, 0.5f, 0.5f, 5f)?.also { it.isVisible = false; placePin(it) }
+        if (me == null || meViewIcon != iconKey || vehicleBmp == null) vehicleBmp = myVehicle(img)
+        val bmp = vehicleBmp ?: return
+        me = me ?: addPin(bmp.copy(Bitmap.Config.ARGB_8888, false), shownPos ?: pos, 0.5f, 0.5f, 5f)?.also { it.isVisible = false; placePin(it) }
         if (meViewIcon != iconKey) {
             meViewIcon = iconKey
             meView?.let { iv ->
@@ -716,7 +772,7 @@ class CarMapView(private val context: Context) {
                 if (iv.layoutParams.width != px) {
                     iv.layoutParams = iv.layoutParams.apply { width = px; height = px }
                 }
-                iv.setImageBitmap(myVehicle(img))
+                iv.setImageBitmap(bmp.copy(Bitmap.Config.ARGB_8888, false))
             }
         }
         // Ícone em pé (o mapa gira com o piloto).

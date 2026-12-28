@@ -155,6 +155,22 @@ Future<Uint8List> bikeBadgePng(BikeProfile bike) async {
   return bytes!.buffer.asUint8List();
 }
 
+/// [bikeBadgePng] conferida, para a tela do carro: o desenho é refeito do
+/// zero (sem o que ficou na memória de vídeo) e, se sair estragado, devolve
+/// null para tentar de novo.
+Future<Uint8List?> carBadgePng(BikeProfile bike) async {
+  clearVehicleSprites();
+  final png = await bikeBadgePng(bike);
+  final codec = await ui.instantiateImageCodec(png);
+  final img = (await codec.getNextFrame()).image;
+  final raw = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final bad = raw == null ||
+      brokenBadge(raw.buffer.asUint8List(), img.width, img.height);
+  img.dispose();
+  if (bad) debugPrint('Veículo do carro saiu estragado: refazendo');
+  return bad ? null : png;
+}
+
 /// Círculo com a foto do veículo; sem foto, o veículo "3D" do tipo na cor
 /// escolhida (ou, no tipo que ainda não tem desenho, o ícone num círculo).
 Future<void> _paintBadge(Canvas c, Offset center, BikeProfile bike, bool isMe,

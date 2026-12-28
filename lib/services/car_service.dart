@@ -25,6 +25,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import '../widgets/bike_marker.dart';
 import '../logic/route_window.dart';
+import 'keep_trying.dart';
+import '../models/bike.dart';
 import 'profile_service.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -295,10 +297,22 @@ class CarService {
     _ch.invokeMethod('carLayout', MapSource.carLayout).catchError((_) {});
   }
 
-  Future<void> _sendVehicle() async {
-    try {
-      vehicleImage(await bikeBadgePng(await ProfileService.load()));
-    } catch (_) {}
+  Future<void> _sendVehicle() async => sendVehicle(await ProfileService.load());
+
+  BikeProfile? _vehicle;
+
+  /// Desenho do veículo para o carro, tentando até sair certo.
+  void sendVehicle(BikeProfile bike) {
+    _vehicle = bike;
+    unawaited(keepTrying('Veículo no carro', () async {
+      final b = _vehicle;
+      if (b == null || !connected.value) return true;
+      final png = await carBadgePng(b);
+      if (png == null) return false;
+      if (!identical(b, _vehicle)) return false; // trocou no meio: refaz
+      vehicleImage(png);
+      return true;
+    }, first: const Duration(seconds: 2)));
   }
 
   /// Visão escolhida no celular vale no carro: 0 mapa, 1 nas saídas, 2 sempre.

@@ -198,6 +198,12 @@ class NavScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         CarState.lng = snap?.get(1) ?: loc.longitude
         if (loc.hasBearing() && loc.speed > 1.5f) CarState.bearing = loc.bearing.toDouble()
         CarState.speedKmh = (loc.speed * 3.6f).toInt()
+        // 28/12 (foto do Ricardo: 45 em vermelho numa via de 60): sem os
+        // dados do celular, o vermelho e a placa ficavam os últimos que ele
+        // mandou. O vermelho segue a velocidade de agora; a placa some
+        // depois de 15 s (já pode ser outra via).
+        if (System.currentTimeMillis() - CarState.lastDartUpdate > 15000) CarState.limitKmh = 0
+        CarState.speedOver = CarState.limitKmh > 0 && CarState.speedKmh > CarState.limitKmh
         CarState.hasPosition = true
         CarState.changed()
     }

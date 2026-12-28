@@ -8919,7 +8919,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final sig = _myBike.cacheKey;
     if (sig == _carBikeSig) return;
     _carBikeSig = sig;
-    bikeBadgePng(_myBike).then(CarService.instance.vehicleImage).catchError((_) {});
+    CarService.instance.sendVehicle(_myBike);
   }
 
   /// Pins da tela do carro: radares (1 fixo, 2 média, 3 sinal) e postos

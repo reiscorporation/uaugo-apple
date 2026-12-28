@@ -53,6 +53,32 @@ int screenDir(double heading, double mapBearing) =>
 final Map<String, ui.Image> _cache = {};
 final Map<String, Future<(Uint8List, Uint8List, int, int)>> _raw = {};
 
+/// Joga fora os desenhos guardados (ficam na memória de vídeo): o próximo
+/// uso refaz tudo a partir do arquivo do app.
+void clearVehicleSprites() {
+  _cache.clear();
+  _raw.clear();
+}
+
+/// A imagem saiu estragada? 28/12 (foto do Ricardo): depois de trocar entre
+/// 3D, mapa e tela dividida, a memória de vídeo devolveu pontos embaralhados
+/// no lugar do carro. Um veículo ou foto muda entre "vazio" e "cheio" poucas
+/// vezes por linha; a imagem estragada, dezenas. Vazia também não serve.
+bool brokenBadge(Uint8List rgba, int w, int h) {
+  if (w <= 0 || h <= 0 || rgba.length < w * h * 4) return true;
+  var changes = 0, solid = 0;
+  for (var y = 0; y < h; y++) {
+    var before = false;
+    for (var x = 0; x < w; x++) {
+      final on = rgba[(y * w + x) * 4 + 3] >= 128;
+      if (on) solid++;
+      if (on != before) changes++;
+      before = on;
+    }
+  }
+  return solid < w * h * 0.03 || changes / h > 12;
+}
+
 Future<(Uint8List, int, int)> _decode(String asset) async {
   final data = await rootBundle.load(asset);
   final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());

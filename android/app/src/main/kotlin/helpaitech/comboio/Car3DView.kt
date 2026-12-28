@@ -32,6 +32,9 @@ class Car3DView(context: Context) {
     /** Cena pronta para aparecer (até lá o mapa continua visível). */
     var onShown: (() -> Unit)? = null
 
+    /** A cena caiu: quem criou precisa liberar e voltar ao mapa. */
+    var onGone: (() -> Unit)? = null
+
     /** Noite pelo carro, não pelo celular (exigência da Play, 11/11). */
     var dark = false
         set(v) {
@@ -65,6 +68,15 @@ class Car3DView(context: Context) {
         view.setBackgroundColor(Color.rgb(5, 8, 15))
         view.settings.javaScriptEnabled = true
         view.settings.allowFileAccess = true
+        // 28/12: a página 3D caiu (falta de memória de vídeo): volta ao mapa.
+        // Sem isto o Android fecha o app inteiro.
+        view.webViewClient = object : android.webkit.WebViewClient() {
+            override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
+                android.util.Log.w("UauGoCar", "Cena 3D caiu (crash=${d.didCrash()}): volta ao mapa")
+                view.post { onGone?.invoke() }
+                return true
+            }
+        }
         view.addJavascriptInterface(object {
             @JavascriptInterface
             fun postMessage(m: String) {
@@ -149,8 +161,16 @@ class Car3DView(context: Context) {
         view.evaluateJavascript("sim3d.layout({l:$left,r:$right,b:$bottom,t:$top,mr:$mr,mt:$mt})", null)
     }
 
+    /** Solta da tela na hora; a página só é destruída depois que a tela já
+     *  desenhou sem ela (destruir ainda presa estragava as imagens guardadas
+     *  na memória de vídeo: o veículo virava pontos embaralhados, 28/12). */
     fun destroy() {
         CarState.sim3dSink = null
-        view.destroy()
+        ready = false
+        onShown = null; onMap = null; onGone = null
+        runCatching { view.onPause() }
+        runCatching { (view.parent as? android.view.ViewGroup)?.removeView(view) }
+        android.os.Handler(android.os.Looper.getMainLooper())
+            .postDelayed({ runCatching { view.destroy() } }, 250)
     }
 }
