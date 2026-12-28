@@ -43,7 +43,17 @@ class CarOverlay(private val ctx: Context) {
     private fun box(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
     private fun tv(size: Float, color: Int, bold: Boolean = true) = TextView(ctx).apply {
         textSize = size; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD)
+        // 28/12 (foto do Ricardo: placa "0", era um "40" sem o 4). Os números
+        // ficavam prontos na memória de vídeo e um deles se estragou, como o
+        // desenho do carro. Assim cada texto é desenhado pelo processador, por
+        // inteiro, a cada mudança.
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        texts.add(this)
     }
+    private val texts = ArrayList<TextView>()
+
+    /** Desenha de novo os textos à vista (cópia nova na memória de vídeo). */
+    fun redrawTexts() { for (t in texts) if (t.isShown) t.invalidate() }
 
     val root = FrameLayout(ctx)
     private val turnIcon = ImageView(ctx)

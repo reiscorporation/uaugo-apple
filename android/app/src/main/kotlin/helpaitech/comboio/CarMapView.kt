@@ -388,6 +388,7 @@ class CarMapView(private val context: Context) {
         override fun run() {
             if (map == null) return
             redrawIcons(false)
+            overlay?.redrawTexts()
             ticker.postDelayed(this, 20_000)
         }
     }
