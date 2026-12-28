@@ -94,6 +94,7 @@ class RouteEngineService {
     bool shortest = false,
     bool alternatives = false,
     List<(double, double)> avoid = const [],
+    double? heading,
   }) async {
     // 02/12: sem o teste de 2 s antes da rota. Ele valia quando o Google era
     // a reserva; com o motor como única fonte, uma rede lenta deixava o app
@@ -127,6 +128,7 @@ class RouteEngineService {
               // app conta com isso; "through" juntava tudo num trecho só e a
               // rota com parada falhava), sem fazer retorno no ponto.
               'type': i == 0 || i == points.length - 1 ? 'break' : 'break_through',
+              if (i == 0) ...startSide(heading),
             }
         ],
         'costing': costing,
@@ -177,6 +179,15 @@ class RouteEngineService {
       return null;
     }
   }
+
+  /// 28/12 (trevo de Jundiaí): sentido em que o veículo anda, para a rota
+  /// começar na pista dele. Sem isso o motor pegava a via mais próxima, que
+  /// em pista dupla podia ser a do sentido oposto, e mandava voltar. O rumo
+  /// só vale com o raio: sozinho o motor continua na via mais próxima.
+  static Map<String, dynamic> startSide(double? heading) =>
+      heading == null || !heading.isFinite || heading < 0
+          ? const {}
+          : {'heading': heading.round() % 360, 'heading_tolerance': 60, 'radius': 40};
 
   /// Resposta do motor (servidor ou celular) no formato do app.
   static RouteResult? _result(Map<String, dynamic> j, bool alternatives) {

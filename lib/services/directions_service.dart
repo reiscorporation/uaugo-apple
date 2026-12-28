@@ -137,6 +137,7 @@ class DirectionsService {
     bool avoidTolls = false,
     bool avoidHighways = false,
     bool alternatives = false,
+    double? heading,
   }) async {
     if (points.length < 2) return null;
     // Opções de rota: só de um ponto a outro (o Google não dá alternativas
@@ -165,12 +166,14 @@ class DirectionsService {
           avoidHighways: avoidHighways,
           risks: riskPts,
           avoid: avoid,
-          alternatives: true);
+          alternatives: true,
+          heading: heading);
     }
     for (var i = 0; i < points.length - 1; i += _maxWaypoints + 1) {
       final end = (i + _maxWaypoints + 1).clamp(0, points.length - 1);
       final part = await _request(points.sublist(i, end + 1),
-          avoidTolls: avoidTolls, avoidHighways: avoidHighways, risks: riskPts, avoid: avoid);
+          avoidTolls: avoidTolls, avoidHighways: avoidHighways, risks: riskPts, avoid: avoid,
+          heading: i == 0 ? heading : null);
       if (part == null) return null;
       legs.addAll(part.legs);
       steps.addAll(part.legSteps);
@@ -204,6 +207,7 @@ class DirectionsService {
     List<(double, double)> risks = const [],
     List<(double, double)> avoid = const [],
     bool alternatives = false,
+    double? heading,
   }) async {
     final prefs0 = AppSettings.instance.route.value;
     // Mesma rota pedida há pouco (ex.: abriu a prévia de novo): usa a
@@ -221,6 +225,8 @@ class DirectionsService {
       skipEngine,
       risks.length,
       avoid.length,
+      // Mesmo lugar em outro sentido = outra rota (passos de 45 graus).
+      heading == null ? '' : (heading / 45).round() % 8,
       I18n.lang.value, // manobras faladas no idioma do app
       alternatives,
     ].join('|');
@@ -234,7 +240,8 @@ class DirectionsService {
         avoidHighways: avoidHighways,
         risks: risks,
         avoid: avoid,
-        alternatives: alternatives);
+        alternatives: alternatives,
+        heading: heading);
     if (r != null) {
       _cache[key] = (DateTime.now(), r);
       if (_cache.length > 30) _cache.remove(_cache.keys.first);
@@ -256,6 +263,7 @@ class DirectionsService {
     List<(double, double)> risks = const [],
     List<(double, double)> avoid = const [],
     bool alternatives = false,
+    double? heading,
   }) async {
     // 02/12: com o motor próprio, só ele (nada do Google, nem de reserva).
     // Se o desvio das áreas de risco não achar caminho, tenta sem o desvio.
@@ -267,7 +275,8 @@ class DirectionsService {
           avoidFerries: prefs.avoidFerries,
           shortest: prefs.preference == RoutePreference.shortest,
           alternatives: alternatives,
-          avoid: avoidAreasFor(points, av));
+          avoid: avoidAreasFor(points, av),
+          heading: heading);
       var r = await go(avoid);
       if (r == null && avoid.isNotEmpty) r = await go(const []);
       if (r == null) return null;
@@ -284,7 +293,8 @@ class DirectionsService {
           avoidFerries: prefs.avoidFerries,
           shortest: prefs.preference == RoutePreference.shortest,
           alternatives: alternatives,
-          avoid: avoidAreasFor(points, avoid));
+          avoid: avoidAreasFor(points, avoid),
+          heading: heading);
       if (r != null) {
         if (risks.isEmpty) return r;
         return RouteResult(r.polyline, r.legs, r.legSteps,

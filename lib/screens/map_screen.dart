@@ -3454,7 +3454,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // (servidor: 18 recálculos seguidos na Anhanguera, 12/11).
     final (oLat, oLng) = _aheadOfMe(p);
     final nt = await TripService.reroute(trip,
-        lat: oLat, lng: oLng, nextStopIndex: next);
+        lat: oLat, lng: oLng, nextStopIndex: next, heading: _movingHeading(p));
     if (!mounted) return;
     _rerouteTimes.add(DateTime.now());
     _rerouteGraceUntil = DateTime.now().add(const Duration(seconds: 5));
@@ -3490,6 +3490,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final dLng = d * sin(h) / (111320 * cos(p.latitude * pi / 180));
     return (p.latitude + dLat, p.longitude + dLng);
   }
+
+  /// Rumo do veículo, só em movimento (parado, o rumo do GPS não vale).
+  static double? _movingHeading(Position p) =>
+      p.speed < 3 || p.heading < 0 ? null : p.heading;
 
   /// O último recálculo falhou (sem internet).
   bool _rerouteOffline = false;
@@ -3560,7 +3564,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       next++;
     }
     final nt = await TripService.reroute(trip,
-        lat: p.latitude, lng: p.longitude, nextStopIndex: next);
+        lat: p.latitude, lng: p.longitude, nextStopIndex: next,
+        heading: _movingHeading(p));
     if (!mounted || nt == null || _rerouting) return;
 
     final remainingM = _leftOn(w, p);
@@ -3746,7 +3751,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_isCaptain && !_backFromHelp) {
       _voice.recalcChime();
       final ok = await _svc.rerouteFromCaptain(_code, exp.plan, p.latitude,
-          p.longitude, remaining, _stops.sublist(1, next));
+          p.longitude, remaining, _stops.sublist(1, next),
+          heading: _movingHeading(p));
       if (!mounted) return;
       setState(() => _rerouting = false);
       if (!ok) _lastReroute = DateTime.fromMillisecondsSinceEpoch(0);
@@ -3761,6 +3767,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       ],
       avoidTolls: exp.plan.avoidTolls,
       avoidHighways: exp.plan.avoidHighways,
+      heading: _movingHeading(p),
     );
     if (!mounted) return;
     setState(() => _rerouting = false);
@@ -7697,6 +7704,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       avoidTolls: trip.plan.avoidTolls,
       avoidHighways: trip.plan.avoidHighways,
       vias: TripService.viasAhead(trip, p.latitude, p.longitude),
+      heading: _movingHeading(p),
     );
     if (!mounted) return;
     setState(() => _rerouting = false);
@@ -7825,6 +7833,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       avoidTolls: trip.plan.avoidTolls,
       avoidHighways: trip.plan.avoidHighways,
       vias: TripService.viasAhead(trip, p.latitude, p.longitude),
+      heading: _movingHeading(p),
     );
     if (!mounted) return;
     setState(() => _rerouting = false);

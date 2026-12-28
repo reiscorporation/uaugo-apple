@@ -39,16 +39,19 @@ class TripService {
     bool avoidHighways = false,
     bool alternatives = false,
     List<(double, double)> vias = const [],
+    double? heading,
   }) async {
     if (points.length < 2) return null;
     if (vias.isNotEmpty) {
-      return _buildWithVias(title, points, vias, avoidTolls, avoidHighways);
+      return _buildWithVias(title, points, vias, avoidTolls, avoidHighways,
+          heading: heading);
     }
     final r = await DirectionsService.detailedRoute(
       [for (final p in points) LatLng(p.lat, p.lng)],
       avoidTolls: avoidTolls,
       avoidHighways: avoidHighways,
       alternatives: alternatives,
+      heading: heading,
     );
     if (r == null || r.legs.length != points.length - 1) return null;
     return _fromRoute(r, title, points, avoidTolls, avoidHighways, [
@@ -84,12 +87,14 @@ class TripService {
   /// Rota passando pelos pontos de passagem: pede ao serviço com eles no
   /// meio e junta os trechos de volta entre as paradas de verdade.
   static Future<Trip?> _buildWithVias(String title, List<TripPoint> points,
-      List<(double, double)> vias, bool avoidTolls, bool avoidHighways) async {
+      List<(double, double)> vias, bool avoidTolls, bool avoidHighways,
+      {double? heading}) async {
     final merged = mergeVias(points, vias);
     final r = await DirectionsService.detailedRoute(
       [for (final (p, _) in merged) LatLng(p.lat, p.lng)],
       avoidTolls: avoidTolls,
       avoidHighways: avoidHighways,
+      heading: heading,
     );
     if (r == null || r.legs.length != merged.length - 1) return null;
     final legs = <RouteLeg>[];
@@ -277,6 +282,7 @@ class TripService {
     required double lat,
     required double lng,
     required int nextStopIndex,
+    double? heading,
   }) async {
     final rest = trip.stops.skip(nextStopIndex.clamp(1, trip.stops.length - 1));
     if (await OfflineRouteService.shouldUse()) {
@@ -293,6 +299,7 @@ class TripService {
       avoidTolls: trip.plan.avoidTolls,
       avoidHighways: trip.plan.avoidHighways,
       vias: viasAhead(trip, lat, lng),
+      heading: heading,
     );
   }
 }

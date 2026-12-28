@@ -312,12 +312,14 @@ class ExpeditionService {
   /// dele e seguir pelas paradas que faltam ([remaining]); vale para todos.
   /// As paradas já passadas ([passed]) perdem as manobras antigas.
   Future<bool> rerouteFromCaptain(String code, TripPlan plan, double lat,
-      double lng, List<Stop> remaining, List<Stop> passed) async {
+      double lng, List<Stop> remaining, List<Stop> passed,
+      {double? heading}) async {
     if (remaining.isEmpty) return false;
     final r = await DirectionsService.detailedRoute(
       [LatLng(lat, lng), ...remaining.map((s) => LatLng(s.lat, s.lng))],
       avoidTolls: plan.avoidTolls,
       avoidHighways: plan.avoidHighways,
+      heading: heading,
     );
     if (r == null || r.legs.length != remaining.length) return false;
     final batch = _db.batch();
