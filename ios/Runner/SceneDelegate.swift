@@ -2860,9 +2860,70 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     }
   }
 
+  /// 28/12 (Ricardo: "o 3D ficou travando no CarPlay"): a página manda um
+  /// sinal de vida a cada 2 s. No celular o app já a refazia quando calava;
+  /// aqui ninguém olhava e a imagem ficava parada. Conta as conferências
+  /// (3 s cada) sem sinal, e não o tempo: com o app suspenso, não conta.
+  private var webWatch: Timer?
+  private var webQuiet = 0
+  private var webStarted = false
+  private var webTries = 0
+
+  private func watchWeb() {
+    webWatch?.invalidate()
+    webQuiet = 0
+    webStarted = false
+    webWatch = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+      guard let self = self, self.web != nil else { return }
+      // Outro app na tela do carro: o iOS para a página de propósito.
+      let on = (self.view.window as? CPWindow)?.templateApplicationScene?.activationState
+      // (ou uma lista do CarPlay cobrindo o 3D)
+      if self.covered { self.webQuiet = 0; return }
+      if let s = on, s != .foregroundActive { self.webQuiet = 0; return }
+      self.webQuiet += 1
+      // Pronta: 9 s calada. Carregando: 12 s na 1ª vez e 36 s depois, para
+      // não refazer sem parar num iPhone lento.
+      let limit = self.webStarted ? 3 : (self.webTries == 0 ? 4 : 12)
+      if self.webQuiet >= limit {
+        if !self.webStarted { self.webTries += 1 }
+        self.rebuild3d()
+      }
+    }
+  }
+
+  /// Refaz a página do 3D; o estado (rota, vias, posição) é reenviado quando
+  /// ela avisa que está pronta.
+  fileprivate func rebuild3d() {
+    guard web != nil else { return }
+    let dark = appDarkFor3d
+    set3d(false, dark: dark)
+    set3d(true, dark: dark)
+  }
+
+  /// Comandos esperando a página terminar o anterior: do mesmo tipo fica só
+  /// o último. Antes todos entravam na fila e, com a página lenta, a cena
+  /// ficava cada vez mais atrasada.
+  private var webQueue: [(key: String, js: String)] = []
+  private var webBusy = false
+
+  private func pump3d() {
+    guard !webBusy, webReady, let w = web, !webQueue.isEmpty else { return }
+    let next = webQueue.removeFirst()
+    webBusy = true
+    w.evaluateJavaScript(next.js) { [weak self, weak w] _, _ in
+      guard let self = self, let w = w, w === self.web else { return }
+      self.webBusy = false
+      self.pump3d()
+    }
+  }
+
   func set3d(_ on: Bool, dark: Bool) {
     if on == (web != nil) { return }
+    webQueue.removeAll()
+    webBusy = false
     if !on {
+      webWatch?.invalidate()
+      webWatch = nil
       web?.configuration.userContentController.removeScriptMessageHandler(forName: "Sim3D")
       web?.removeFromSuperview()
       web = nil
@@ -2894,6 +2955,8 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
     w.isUserInteractionEnabled = false
     web = w
     webReady = false
+    w.navigationDelegate = webGuard
+    watchWeb()
     layout3d()
     appDarkFor3d = dark
     let dir = Bundle.main.bundleURL.appendingPathComponent("Frameworks/App.framework/flutter_assets/assets/sim3d")
@@ -2905,12 +2968,22 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
   private var appDarkFor3d = false
 
   func run3d(_ js: String) {
-    guard webReady, let w = web, !js.hasPrefix("sim3d.setDark") else { return }
-    w.evaluateJavaScript(js, completionHandler: nil)
+    guard webReady, web != nil, !js.hasPrefix("sim3d.setDark") else { return }
+    let key = js.components(separatedBy: "(").first ?? js
+    // Sai o antigo e o novo entra no fim: a ordem entre os tipos continua a
+    // de chegada (rota antes da posição nela).
+    webQueue.removeAll { $0.key == key }
+    webQueue.append((key, js))
+    pump3d()
   }
+
+  private lazy var webGuard = Sim3DGuard(self)
 
   fileprivate func on3dMessage(_ m: String) {
     guard let w = web else { return }
+    webQuiet = 0
+    webStarted = true
+    webTries = 0
     if m == "ready" {
       webReady = true
       w.evaluateJavaScript("sim3d.setDark(\(appDarkFor3d || traitCollection.userInterfaceStyle == .dark))",
@@ -3160,6 +3233,16 @@ final class CarPlayMapViewController: UIViewController, MLNMapViewDelegate {
 /// Rótulo com folga interna.
 /// Recebe as mensagens da página 3D sem prender a tela (WKUserContentController
 /// segura o handler com referência forte).
+/// O iOS pode encerrar o processo da página (memória): refaz na hora, em vez
+/// de deixar a última imagem parada.
+final class Sim3DGuard: NSObject, WKNavigationDelegate {
+  weak var owner: CarPlayMapViewController?
+  init(_ o: CarPlayMapViewController) { owner = o }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    DispatchQueue.main.async { [weak self] in self?.owner?.rebuild3d() }
+  }
+}
+
 final class Sim3DHandler: NSObject, WKScriptMessageHandler {
   weak var owner: CarPlayMapViewController?
   init(_ o: CarPlayMapViewController) { owner = o }

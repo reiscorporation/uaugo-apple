@@ -215,7 +215,10 @@ class DirectionsService {
     final key = [
       for (var i = 0; i < points.length; i++)
         i == 0
-            ? '${points[i].latitude.toStringAsFixed(3)},${points[i].longitude.toStringAsFixed(3)}'
+            // Andando (com rumo): posição exata. Com ~100 m de folga o
+            // recálculo devolvia a rota da pista do lado (Marginal, 28/12).
+            ? '${points[i].latitude.toStringAsFixed(heading == null ? 3 : 5)},'
+                '${points[i].longitude.toStringAsFixed(heading == null ? 3 : 5)}'
             : _fmt(points[i]),
       avoidTolls,
       avoidHighways,

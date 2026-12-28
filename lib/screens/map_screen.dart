@@ -72,6 +72,7 @@ import '../widgets/emoji_marker.dart';
 import '../widgets/compass_button.dart';
 import '../widgets/speedometer.dart';
 import '../logic/itinerary.dart' show formatDistance, formatDuration, formatTime;
+import '../logic/lane_watch.dart';
 import '../logic/navigation.dart';
 import '../logic/radars.dart';
 import '../logic/pois.dart';
@@ -3394,6 +3395,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
       _offRouteCount = 0;
       if (p.accuracy <= 25) _startChecked = true;
+      if (_checkLane(p, proj, w)) return;
       _checkBackOnExpeditionRoute(p);
       if (_offRoute && d < 40) {
         _offRoute = false;
@@ -3420,9 +3422,35 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (speech != null) say(speech);
   }
 
+  /// Pista ao lado da rota (expressa x central x local).
+  final _lane = LaneWatch();
+
+  /// Andando na pista vizinha: refaz a rota a partir dela (28/12, Marginal).
+  /// Em expedição a rota é do grupo: só o limite muda, a rota não.
+  bool _checkLane(
+      Position p, ({double along, double offset, double bearing}) pr, RouteWalker? w) {
+    if (w == null) return false;
+    final from = _lane.update(
+      lat: p.latitude,
+      lng: p.longitude,
+      heading: p.heading,
+      speed: p.speed,
+      accuracy: p.accuracy,
+      routeOffset: pr.offset,
+      roads: pr.offset < LaneWatch.minOffset
+          ? const []
+          : ViasService.instance.roadsAt(p.latitude, p.longitude, tieM: 0),
+      offRoute: (la, lo) => w.offsetNear(la, lo, pr.along),
+      now: DateTime.now(),
+    );
+    if (from == null || _isExpedition || _trip == null || _helpTarget != null) return false;
+    _reroute(p, from: from);
+    return true;
+  }
+
   /// Saiu da rota navegando sozinho: calcula uma nova até os pontos que
   /// faltam na hora (e de novo, se preciso, a cada 10 s no máximo).
-  Future<void> _reroute(Position p) async {
+  Future<void> _reroute(Position p, {LaneStart? from}) async {
     final trip = _trip;
     if (trip == null || _rerouting) return;
     // Em ciclo (6 recálculos em 1 min): espera 30 s em vez de insistir a
@@ -3452,9 +3480,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // retorno na hora); o app via a rota nova na direção contrária, achava
     // que saiu dela de novo e recalculava a cada 5 s sem sair do lugar
     // (servidor: 18 recálculos seguidos na Anhanguera, 12/11).
-    final (oLat, oLng) = _aheadOfMe(p);
+    // Na pista vizinha: sai exatamente dela (o ponto já vem na via).
+    final (oLat, oLng) = from == null ? _aheadOfMe(p) : (from.lat, from.lng);
+    RouteEngineService.exactStart = from == null ? null : (from.lat, from.lng);
     final nt = await TripService.reroute(trip,
-        lat: oLat, lng: oLng, nextStopIndex: next, heading: _movingHeading(p));
+        lat: oLat, lng: oLng, nextStopIndex: next, heading: from?.bearing ?? _movingHeading(p));
     if (!mounted) return;
     _rerouteTimes.add(DateTime.now());
     _rerouteGraceUntil = DateTime.now().add(const Duration(seconds: 5));
@@ -4848,7 +4878,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final kmh = _speedMs * 3.6;
     // Em cima da rota: só vale o limite de pontos da rota (não a marginal).
     final w = _walker, pr = _proj;
-    final onRoute = w != null && pr != null && pr.offset < 40;
+    // Na pista vizinha (28/12: 50 da pista do lado na expressa de 90) vale a
+    // via mais perto do veículo, não a da rota.
+    final onRoute = w != null && pr != null && pr.offset < 40 &&
+        !(_navigating && _sim == null && _lane.onNeighbor);
     // Na rota: o limite vem do PERFIL da rota (saídas e alças curtas são
     // ignoradas); fora dela (ou sem perfil), do ponto mais próximo.
     final prof = onRoute ? _routeLimitProfile(w, pr.along) : null;

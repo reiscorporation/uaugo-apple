@@ -128,7 +128,9 @@ class RouteEngineService {
               // app conta com isso; "through" juntava tudo num trecho só e a
               // rota com parada falhava), sem fazer retorno no ponto.
               'type': i == 0 || i == points.length - 1 ? 'break' : 'break_through',
-              if (i == 0) ...startSide(heading),
+              if (i == 0)
+                ...startSide(heading,
+                    exact: exactStart == (points[0].latitude, points[0].longitude)),
             }
         ],
         'costing': costing,
@@ -184,10 +186,14 @@ class RouteEngineService {
   /// começar na pista dele. Sem isso o motor pegava a via mais próxima, que
   /// em pista dupla podia ser a do sentido oposto, e mandava voltar. O rumo
   /// só vale com o raio: sozinho o motor continua na via mais próxima.
-  static Map<String, dynamic> startSide(double? heading) =>
+  static Map<String, dynamic> startSide(double? heading, {bool exact = false}) =>
       heading == null || !heading.isFinite || heading < 0
           ? const {}
-          : {'heading': heading.round() % 360, 'heading_tolerance': 60, 'radius': 40};
+          : {'heading': heading.round() % 360, 'heading_tolerance': 60, 'radius': exact ? 5 : 40};
+
+  /// Saída que já está em cima da via certa (pista expressa/central, 28/12):
+  /// o motor só pode usar essa via, não as que passam a até 40 m.
+  static (double, double)? exactStart;
 
   /// Resposta do motor (servidor ou celular) no formato do app.
   static RouteResult? _result(Map<String, dynamic> j, bool alternatives) {

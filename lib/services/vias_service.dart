@@ -138,6 +138,10 @@ class ViasService {
     return _Index(vias, cells);
   }
 
+  /// Só para os testes: usa um pacote sem baixar.
+  @visibleForTesting
+  void putForTest(String uf, Uint8List gz) => _loaded[uf] = _parse(gz);
+
   /// Trechos das vias que passam a até [nearM] do ponto: [spanM] para cada
   /// lado, com um ponto a cada ~40 m. Vazio se não houver pacote da região.
   /// 20/12 (radar da alça de acesso avisado na rodovia): fica só a via MAIS
