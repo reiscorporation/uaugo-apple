@@ -36,6 +36,18 @@
       "indexes": []
     },
     {
+      "collectionGroup": "liveTrips",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "companionInvites",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "hazards",
       "fieldPath": "expiresAt",
       "ttl": true,

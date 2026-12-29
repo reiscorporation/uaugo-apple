@@ -1061,6 +1061,12 @@ class CarSettingsScreen(ctx: CarContext) : Screen(ctx) {
                 .setOnClickListener { sendToApp(carContext, "summary") }
                 .build())
         }
+        // 29/12 (Ricardo): compartilhar a viagem pelo carro. O app responde com
+        // a lista (acompanhar ao vivo, viajar junto) e depois as pessoas.
+        list.addItem(Row.Builder().setTitle(tx("📤 Share trip", "📤 Compartilhar viagem", "📤 Compartir viaje"))
+            .setBrowsable(true)
+            .setOnClickListener { sendToApp(carContext, "share") }
+            .build())
         for ((idx, sec) in CarState.cfg.withIndex()) {
             list.addItem(Row.Builder().setTitle(sec.title)
                 .setBrowsable(true)
@@ -1213,6 +1219,7 @@ class FoundScreen(ctx: CarContext, private val q: CarState.Found) : Screen(ctx) 
                 if (sendToApp(carContext, "${q.pick}:$i")) {
                     CarToast.makeText(carContext,
                         if (q.pick == "searchpick" && i == 0) tx("Adding stop…", "Incluindo a parada…", "Agregando la parada…")
+                        else if (q.pick == "sharepick") tx("One moment…", "Um momento…", "Un momento…")
                         else if ((q.pick == "arrivepick" || q.pick == "foundpick") && CarState.nav != null) tx("One moment…", "Um momento…", "Un momento…")
                         else tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…"),
                         CarToast.LENGTH_SHORT).show()

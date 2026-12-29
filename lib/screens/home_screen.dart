@@ -40,6 +40,8 @@ import '../services/user_service.dart';
 import '../services/voice_service.dart';
 import '../services/analytics_service.dart';
 import '../services/minimized_trip.dart';
+import '../services/live_trip.dart';
+import 'share_trip_screen.dart';
 import '../models/trip.dart';
 import '../services/car_service.dart';
 import '../services/planned_trips_service.dart';
@@ -88,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
     PlannedTripsService.instance.load();
     SharedPlaceService.instance.pending.addListener(_onShared);
     CarService.instance.joinRequest.addListener(_onCarJoin);
+    LiveTrip.closeOrphan().catchError((_) {});
     // 28/11 (Play, Android Auto): "Navegue até X" com o app fechado chega
     // antes desta tela existir; o aviso já estava guardado e se perdia.
     WidgetsBinding.instance.addPostFrameCallback((_) => _sharedOnStart());
@@ -305,6 +308,13 @@ class _HomeScreenState extends State<HomeScreen> {
       await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => ClubScreen(
               userName: _nameCtrl.text.trim(), initialCode: club)));
+      return;
+    }
+    // Convite para acompanhar as viagens de alguém.
+    final companion = companionCodeFromLink(raw);
+    if (companion != null) {
+      await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ShareTripScreen(inviteCode: companion)));
       return;
     }
     // Rota com paradas vinda do botão "Navegar" do site da comunidade.

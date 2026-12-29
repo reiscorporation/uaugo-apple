@@ -1088,6 +1088,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       b.action("summary")
       done()
     }
+    // 29/12 (Ricardo): compartilhar a viagem (o app manda as opções).
+    let share = CPListItem(text: tx("📤 Share trip", "📤 Compartilhar viagem", "📤 Compartir viaje"),
+                           detailText: nil)
+    share.handler = { [weak self] _, done in
+      self?.ic?.popTemplate(animated: false, completion: cpDone)
+      b.action("share")
+      done()
+    }
     // 08/12 (Ricardo): cancelar uma parada (o app mostra a lista das que faltam).
     let cancelStop = CPListItem(text: tx("❌ Cancel a stop", "❌ Cancelar parada", "❌ Cancelar parada"),
                                 detailText: nil)
@@ -1109,7 +1117,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       self?.showVehicleSize()
       done()
     }
-    var items = [sum, cancelStop, exit, north, size, settings]
+    var items = [sum, share, cancelStop, exit, north, size, settings]
     // 08/12: expedição: minimapa liga/desliga e os pilotos do grupo (no
     // CarPlay o toque no minimapa não chega ao app; os nomes ficam aqui).
     if b.groupOn {

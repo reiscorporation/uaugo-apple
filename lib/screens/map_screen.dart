@@ -112,6 +112,11 @@ import '../widgets/vehicle_sprite.dart';
 import '../services/directions_service.dart';
 import '../services/route_engine_service.dart';
 import '../services/minimized_trip.dart';
+import '../services/live_trip.dart';
+import '../services/companion_service.dart';
+import '../logic/trip_remaining.dart';
+import '../widgets/share_pending_sheet.dart';
+import 'share_trip_screen.dart';
 import '../services/vias_service.dart';
 import '../services/mini_map_service.dart';
 import '../services/usage_service.dart';
@@ -182,6 +187,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool get _keepGpsInBackground =>
       _sim == null &&
       (LiveSos.active.value != null ||
+          LiveTrip.active.value != null ||
           (_isExpedition && AppSettings.instance.backgroundShare.value) ||
           // 01/12: com o Android Auto, mesmo sem rota (o mapa do carro segue).
           CarService.instance.connected.value);
@@ -244,6 +250,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       economical: false,
       notificationText: LiveSos.active.value != null
           ? tr('SOS: compartilhando sua localização em tempo real')
+          : LiveTrip.active.value != null
+              ? tr('Viagem compartilhada: quem tem o link vê sua posição')
           : tr('Compartilhando sua localização com o comboio'),
     ).listen((p) {
       _appGpsAt = DateTime.now();
@@ -270,6 +278,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (mounted && _sim == null && !_inBackground) _startGps();
   }
 
+  /// A viagem ao vivo ligou/desligou: o GPS e o ícone do cartão da chegada.
+  void _onLiveTrip() {
+    _onLiveSos();
+    if (mounted) setState(() {});
+  }
+
   /// Fora da tela, o GPS precisa seguir: no iPhone o que já está ligado
   /// continua (o iOS não deixa religar com o app fora da tela); no Android
   /// liga no serviço.
@@ -292,7 +306,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _checkIdleInBackground(Position p) {
     // Com o carro conectado o GPS nunca desliga (parado no trânsito com o
     // celular bloqueado, o CarPlay/Android Auto ficava sem posição).
-    if (!_inBackground || LiveSos.active.value != null || CarService.instance.connected.value) {
+    if (!_inBackground || LiveSos.active.value != null || LiveTrip.active.value != null ||
+        CarService.instance.connected.value) {
       _idleSince = null;
       return;
     }
@@ -346,6 +361,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     _syncBackgroundWork();
     if (!_inBackground && wasBackground) {
+      _showPending();
       // Sem GPS em segundo plano, a última leitura ficou velha: o 3D não
       // continua "fora da rota" por causa dela (voltava sem a rota, 08/11).
       _off3d = false;
@@ -639,6 +655,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     super.initState();
     OfflineMap.active.addListener(_onOfflineMap);
     LiveSos.active.addListener(_onLiveSos);
+    LiveTrip.active.addListener(_onLiveTrip);
+    CompanionService.instance.load().then((_) {
+      if (!AuthService.isAnonymous) CompanionService.instance.refresh().catchError((_) {});
+    });
+    CompanionService.instance.pending.addListener(_showPending);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showPending());
     if (AppSettings.instance.mediaControls.value) MediaService.instance.start();
     if (_isExpedition) {
       _listenExpedition();
@@ -876,6 +898,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (widget.simulate && MinimizedTrip.trip.value == null) ActiveTrip.clear();
     _clearSimSaved();
     LiveSos.active.removeListener(_onLiveSos);
+    LiveTrip.active.removeListener(_onLiveTrip);
+    CompanionService.instance.pending.removeListener(_showPending);
+    LiveTrip.mapClosed();
     OfflineMap.active.removeListener(_onOfflineMap);
     _onlineTimer?.cancel();
     // 01/12: o teste de internet para com o mapa fechado; o último "sem
@@ -1111,6 +1136,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Altitude estranha sozinha não descarta (alguns GPS erram só ela).
     if (_sim == null && (p.accuracy > 5000 || (p.altitude > 9000 && p.accuracy > 100))) return;
     if (_sim == null) LiveSos.push(p);
+    if (_sim == null) LiveTrip.push(p, _liveInfo);
     // Leitura ruim com o veículo parado (local coberto): a posição anda
     // sozinha e inventa velocidade. Mantém o último lugar e mostra 0.
     if (_sim == null && _me != null &&
@@ -5570,6 +5596,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Sai (ou encerra, [choice] = 'end') sem perguntar: grava a viagem,
   /// para de ouvir o grupo e tira o piloto da expedição.
   Future<void> _leaveNow(String choice) async {
+    LiveTrip.stop();
     await _saveRecord();
     for (final s in _subs) {
       await s.cancel();
@@ -9331,6 +9358,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           pick: 'stopcancel');
       return;
     }
+    // Compartilhar a viagem (29/12): cada toque roda a opção daquela linha.
+    if (a.startsWith('sharepick:')) {
+      final i = int.tryParse(a.substring(10)) ?? -1;
+      final opts = _shareOpts;
+      _shareOpts = const [];
+      if (i >= 0 && i < opts.length) await opts[i]();
+      return;
+    }
     if (a.startsWith('stopcancel:')) {
       final i = int.tryParse(a.substring(11)) ?? -1;
       final l = _cancellableStops();
@@ -9684,6 +9719,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _editRoadSpeed();
       case 'summary':
         _sendSummaryToCar();
+      case 'share':
+        await _shareTrip(car: true);
       case final x when x.startsWith('tollpick:'):
         _carTollPick?.complete(int.tryParse(x.substring(9)));
         _carTollPick = null;
@@ -9728,6 +9765,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // encerra; antes só dizia "Nenhuma navegação em andamento".
         _carPaused = false;
         _askingResume = false;
+        LiveTrip.stop();
         // Para já (voz, narração e tela do carro), mesmo com o celular
         // bloqueado: antes só encerrava ao desbloquear o celular.
         setState(() {
@@ -9966,6 +10004,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           force: true);
       return;
     }
+    LiveTrip.stop(arrived: true);
     if (_isExpedition) {
       _voice.alert(tr('Você chegou ao destino: {0}. Navegação encerrada.', [spokenPlace(s.name)]));
       _snack(tr('🏁 Chegada! A navegação foi encerrada; você continua no comboio.'));
@@ -10046,6 +10085,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       ),
     );
     if (ok != true || !mounted) return;
+    LiveTrip.stop();
     if (_helpTarget != null) _endHelp();
     await _voice.stop();
     await _fixPendingTolls();
@@ -10665,6 +10705,231 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// 06/12: o resumo da viagem também na tela do carro ("…" > Resumo).
+  // -------------------------------------------- compartilhar a viagem (29/12)
+
+  /// O que cada linha da lista aberta no carro faz.
+  List<Future<void> Function()> _shareOpts = const [];
+  bool _sharing = false;
+
+  LiveInfo _liveInfo() {
+    final d = _stops.length > 1 && !_arrivedAtDestination ? _stops.last : null;
+    final w = _walker, p = _me;
+    final going = d != null && w != null && p != null;
+    return (
+      dest: d?.name ?? '',
+      lat: d?.lat,
+      lng: d?.lng,
+      eta: !going
+          ? null
+          : DateTime.now().add(Duration(
+              seconds: (_leftOn(w, p) / max(_etaSpeed ?? _trip?.averageSpeed ?? 16.7, 1)).round())),
+    );
+  }
+
+  void _sayShare(bool car, String text) =>
+      car ? CarService.instance.toast(text) : _snack(text);
+
+  /// Lista de opções: na tela do carro ou no celular. [nested]: vem logo
+  /// depois de outra lista do carro (espera ela fechar).
+  Future<void> _shareList(bool car, String title,
+      List<({String name, String info, Future<void> Function() run})> l,
+      {bool nested = false}) async {
+    if (car) {
+      if (nested) await Future<void>.delayed(const Duration(milliseconds: 800));
+      if (!mounted) return;
+      _shareOpts = [for (final o in l) o.run];
+      CarService.instance.found(title, [for (final o in l) (name: o.name, info: o.info)],
+          pick: 'sharepick');
+      return;
+    }
+    final run = await showSafeSheet<Future<void> Function()>(
+      context: context,
+      builder: (ctx) => Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(title: Text(title, style: Theme.of(ctx).textTheme.titleLarge)),
+        for (final o in l)
+          ListTile(
+            title: Text(o.name),
+            subtitle: o.info.isEmpty ? null : Text(o.info),
+            onTap: () => Navigator.pop(ctx, o.run),
+          ),
+      ]),
+    );
+    if (run != null && mounted) await run();
+  }
+
+  /// "Compartilhar viagem": acompanhar ao vivo (link) ou viajar junto (código).
+  Future<void> _shareTrip({bool car = false}) async {
+    if (_sim != null || widget.simulate) {
+      _sayShare(car, tr('Na simulação nada é enviado.'));
+      return;
+    }
+    final on = LiveTrip.active.value != null;
+    await _shareList(car, tr('Compartilhar viagem'), [
+      if (on)
+        (
+          name: '⏹ ${tr('Parar de compartilhar')}',
+          info: tr('O link deixa de mostrar onde você está'),
+          run: () async {
+            LiveTrip.stop();
+            _sayShare(car, tr('Compartilhamento encerrado.'));
+          }
+        ),
+      (
+        name: '👀 ${on ? tr('Avisar mais alguém') : tr('Acompanhar ao vivo')}',
+        info: tr('Veem você no mapa até chegar'),
+        run: () => _shareTo(car, live: true)
+      ),
+      if (_isExpedition || _trip != null)
+        (
+          name: '👥 ${tr('Viajar junto')}',
+          info: _isExpedition
+              ? tr('Código: {0}', [_code])
+              : tr('Sua viagem vira um comboio com código'),
+          run: () => _shareTo(car, live: false)
+        ),
+      if (!car)
+        (
+          name: '⚙️ ${tr('Quem recebe')}',
+          info: tr('Cadastrar pessoas e telefones'),
+          run: () async {
+            await Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const ShareTripScreen()));
+          }
+        ),
+    ]);
+  }
+
+  /// Para quem: uma pessoa cadastrada só (ou nenhuma) vai direto.
+  Future<void> _shareTo(bool car, {required bool live}) async {
+    final c = CompanionService.instance;
+    // A conta anônima não avisa pelo UauGo; os telefones valem para todos.
+    final people = AuthService.isAnonymous ? const <Companion>[] : c.people.value;
+    final phones = c.phones.value;
+    Future<void> go(List<Companion> a, List<PhoneContact> b) => _shareNow(car, live, a, b);
+    if (people.length + phones.length <= 1) return go(people, phones);
+    final each = [
+      for (final p in people)
+        (name: p.name, info: tr('Aviso no UauGo'), run: () => go([p], const [])),
+      for (final p in phones)
+        (name: p.name, info: tr('Mensagem pronta no celular'), run: () => go(const [], [p])),
+    ];
+    await _shareList(
+        car,
+        tr('Para quem?'),
+        [
+          (
+            name: tr('Todos'),
+            info: [for (final e in each) e.name].join(', '),
+            run: () => go(people, phones)
+          ),
+          // A tela do carro mostra 6 linhas.
+          ...car ? each.take(5) : each,
+        ],
+        nested: true);
+  }
+
+  Future<void> _shareNow(
+      bool car, bool live, List<Companion> people, List<PhoneContact> phones) async {
+    if (_sharing) return; // toque repetido
+    _sharing = true;
+    try {
+      final name = widget.userName == tr('Você') ? '' : widget.userName;
+      final String id, text;
+      if (live) {
+        final p = _me;
+        if (p == null) {
+          _sayShare(car, tr('Esperando o GPS. Tente de novo em instantes.'));
+          return;
+        }
+        final info = _liveInfo();
+        final t = await LiveTrip.start(widget.uid, name, p, info);
+        if (t == null) {
+          _sayShare(car, tr('Não consegui compartilhar. Confira a internet e tente de novo.'));
+          return;
+        }
+        id = t;
+        text = info.dest.isEmpty
+            ? tr('Acompanhe minha viagem ao vivo no UauGo: {0}', [LiveTrip.link(t)])
+            : tr('Estou indo para {0}. Acompanhe ao vivo no UauGo: {1}',
+                [info.dest, LiveTrip.link(t)]);
+      } else {
+        if (AuthService.isAnonymous || name.isEmpty) {
+          _sayShare(car, tr('Para viajar junto, entre com sua conta e seu nome no celular (parado).'));
+          return;
+        }
+        final c = _isExpedition ? _code : await _createConvoy(name);
+        if (c == null) {
+          _sayShare(car, tr('Não foi possível criar o código. Confira a internet e tente de novo.'));
+          return;
+        }
+        id = c;
+        text = tr('Viaje junto comigo no UauGo. Em "Entrar com código", digite: {0}', [c]);
+      }
+      final r = await CompanionService.instance.notify(live ? 'live' : 'join', id, people);
+      // Ninguém avisado: a mensagem fica pronta no celular, sempre.
+      final onPhone = phones.isNotEmpty || r.sent.isEmpty;
+      final msg = onPhone ? (text: text, to: phones) : null;
+      final opens = !live && !_isExpedition; // este mapa vai fechar
+      if (msg != null && !opens) CompanionService.instance.pending.value = msg;
+      final say = [
+        if (r.sent.isNotEmpty) tr('Avisei: {0}.', [r.sent.join(', ')]),
+        if (r.failed.isNotEmpty) tr('Não consegui avisar: {0}.', [r.failed.join(', ')]),
+        if (car && onPhone) tr('Mensagem pronta no celular.'),
+      ].join(' ');
+      if (say.isNotEmpty) _sayShare(car, say);
+      if (live) return;
+      if (car) {
+        // O código na tela do carro, para ditar a quem vai junto.
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        CarService.instance.summary(tr('Código da viagem'),
+            [(label: tr('Código'), value: id.split('').join(' '))], const []);
+      } else {
+        _snack(tr('Código da viagem: {0}', [id]));
+      }
+      if (opens) await _openConvoy(id, msg);
+    } finally {
+      _sharing = false;
+    }
+  }
+
+  /// A viagem de agora vira comboio (sem as paradas já visitadas).
+  Future<String?> _createConvoy(String name) async {
+    final t = _trip;
+    if (t == null) return null;
+    try {
+      return await ExpeditionService.instance
+          .createFromTrip(
+              trip: withoutVisited(t, _stopArrived), uid: widget.uid, userName: name)
+          .timeout(const Duration(seconds: 25));
+    } catch (e) {
+      debugPrint('Viajar junto: $e');
+      return null;
+    }
+  }
+
+  /// Troca este mapa pelo do comboio, pelo mesmo caminho de quem entra pela
+  /// tela do carro (a inicial abre e já começa a navegar).
+  /// [msg]: aparece no mapa novo (neste, fecharia junto).
+  Future<void> _openConvoy(String code, PendingShare? msg) async {
+    await _voice.stop().timeout(const Duration(seconds: 2), onTimeout: () {}).catchError((_) {});
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r == ModalRoute.of(context));
+    Navigator.of(context).pop();
+    Future.delayed(const Duration(milliseconds: 700), () {
+      if (msg != null) CompanionService.instance.pending.value = msg;
+      CarService.instance.joinRequest.value = code;
+    });
+  }
+
+  /// Mensagem pronta: aparece com o celular na mão (na frente e desbloqueado).
+  void _showPending() {
+    final c = CompanionService.instance;
+    final s = c.pending.value;
+    if (s == null || !mounted || _inBackground || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    c.pending.value = null;
+    showPendingShare(context, s);
+  }
+
   void _sendSummaryToCar() {
     final t = _tripSummary();
     if (t == null) {
@@ -10700,6 +10965,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             if (x.sep) const Divider(height: 1),
             row(x.icon, x.label, x.value),
           ],
+          if (_sim == null && !widget.simulate)
+            ListTile(
+              leading: Icon(Icons.share_location,
+                  color: LiveTrip.active.value == null ? null : Colors.deepOrange),
+              title: Text(LiveTrip.active.value == null
+                  ? tr('Compartilhar viagem')
+                  : tr('Compartilhando ao vivo')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(ctx);
+                _shareTrip();
+              },
+            ),
           // Turismo, hospedagem e postos no destino (08/11).
           if (_stops.isNotEmpty)
             ListTile(
@@ -10900,6 +11178,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     _editBike();
                   case 'code':
                     _copyCode();
+                  case 'share':
+                    _shareTrip();
                   default:
                     _leave();
                 }
@@ -10917,6 +11197,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     value: 'code',
                     child: ListTile(
                         leading: const Icon(Icons.share), title: Text(tr('Copiar código')))),
+                PopupMenuItem(
+                    value: 'share',
+                    child: ListTile(
+                        leading: const Icon(Icons.share_location),
+                        title: Text(tr('Compartilhar viagem')))),
                 PopupMenuItem(
                     value: 'leave',
                     child: ListTile(
@@ -11323,6 +11608,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 child: FittedBox(
                     fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: body),
               ),
+              // Alguém está vendo esta viagem: sempre à vista (29/12).
+              if (LiveTrip.active.value != null)
+                Icon(Icons.share_location,
+                    color: Colors.deepOrange, semanticLabel: tr('Compartilhando ao vivo')),
             ]),
           ),
         ),

@@ -85,6 +85,8 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="uaugo" android:host="clube"/>
+                <!-- Convite para acompanhar viagens: uaugo://acompanhar?c=… -->
+                <data android:scheme="uaugo" android:host="acompanhar"/>
                 <!-- Rota com paradas do botão "Navegar" do site: uaugo://rota?p=… -->
                 <data android:scheme="uaugo" android:host="rota"/>
             </intent-filter>

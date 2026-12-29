@@ -84,6 +84,9 @@ class CarService {
   /// CarPlay). A tela inicial ouve e entra, como o botão do celular.
   final joinRequest = ValueNotifier<String?>(null);
 
+  /// O mapa está aberto (é ele quem ouve os botões do carro).
+  bool get mapOpen => _actions.hasListener;
+
   /// Código de expedição digitado na busca do carro ("ABCD2345"): mesmas
   /// letras e números que o app usa (sem I, O, 0 e 1), 6 ou 8 caracteres.
   static String? expeditionCode(String text) {
@@ -817,6 +820,7 @@ class CarService {
       toast(tr('Entrando no comboio…'));
       return;
     }
+    if (a == 'share') return toast(tr('Comece a dirigir ou trace uma rota para compartilhar.'));
     // Destino pedido ao Assistente/Gemini no carro: a tela inicial traça a
     // rota e inicia sozinha.
     if (a.startsWith('navigate:')) {

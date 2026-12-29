@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../l10n/i18n.dart';
+import 'car_service.dart';
 
 /// - Expedições: cada uma é um "tópico" (push de SOS e novas paradas).
 /// - Clube: push direto para o aparelho do membro (token salvo em
@@ -76,10 +77,45 @@ class NotificationService {
     }
   }
 
+  /// Viagem compartilhada (functions/share.js): acompanhar ou entrar junto.
+  static void _showTrip(RemoteMessage m) {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+    final url = Uri.tryParse('${m.data['url'] ?? ''}');
+    final code = CarService.expeditionCode('${m.data['code'] ?? ''}');
+    final live = m.data['type'] == 'trip_live';
+    // Só o site do UauGo abre daqui.
+    final ok = live ? url?.scheme == 'https' && url?.host == 'helpaitechcomboio.web.app' : code != null;
+    showDialog(
+      context: ctx,
+      builder: (c) => AlertDialog(
+        icon: Icon(live ? Icons.share_location : Icons.group_add, size: 40),
+        title: Text(m.notification?.title ?? tr('Compartilhar viagem')),
+        content: Text(m.notification?.body ?? ''),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Agora não'))),
+          if (ok)
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(c);
+                if (live) {
+                  launchUrl(url!, mode: LaunchMode.externalApplication);
+                } else {
+                  CarService.instance.joinRequest.value = code;
+                }
+              },
+              child: Text(live ? tr('Acompanhar') : tr('Entrar')),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// Mostra pedidos do clube com atalhos: ir até lá, WhatsApp, ligar.
   static void _show(RemoteMessage m) {
     final d = m.data;
     final type = (d['type'] ?? '') as String;
+    if (type == 'trip_live' || type == 'trip_join') return _showTrip(m);
     if (!type.startsWith('club_')) return;
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;

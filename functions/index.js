@@ -9,6 +9,7 @@
  * - createClub, createClubInvite, joinClub, setClubAdmin ... clube oficial:
  *                              administradores pelo código de ativação da
  *                              HelpAITech, convites de uso único (clubs.js)
+ * - companion*, shareTripNotify, tripLive ... compartilhar a viagem (share.js)
  * - deleteMyData ............. exclusão de dados (LGPD)
  * - directions, places ....... rotas e busca de lugares (chave do Google só aqui;
  *                              functions/maps.js, limite diário por usuário)
@@ -39,6 +40,7 @@ const { buildTurismo, buildCombustivel } = require("./turismo");
 const maps = require("./maps");
 const clubs = require("./clubs");
 const gold = require("./gold");
+const share = require("./share");
 
 initializeApp();
 const db = getFirestore();
@@ -449,6 +451,7 @@ exports.deleteMyData = onCall(callOpts, async (req) => {
   const g = await db.doc(`gold/${uid}`).get();
   if (g.exists && g.data().auto === true) await g.ref.delete();
 
+  await share.deleteShareData(uid);
   await getStorage().bucket().deleteFiles({ prefix: `bikes/${uid}/` });
   await db.doc(`users/${uid}`).delete();
   await getAuth().deleteUser(uid);
@@ -1076,6 +1079,22 @@ exports.sosLive = onHttpRequest({ region, invoker: "public", maxInstances: 5 }, 
     updatedAt: d.updatedAt.toMillis(),
     active: d.active === true && d.expiresAt.toMillis() > Date.now(),
   });
+});
+
+// ===================== Compartilhar a viagem (share.js) =====================
+
+exports.companionInvite = onCall(callOpts, (req) => share.companionInvite(accountUid(req), req.data));
+exports.companionAccept = onCall(callOpts, (req) => share.companionAccept(accountUid(req), req.data));
+exports.companionList = onCall(callOpts, (req) => share.companionList(accountUid(req)));
+exports.companionRemove = onCall(callOpts, (req) => share.companionRemove(accountUid(req), req.data));
+exports.shareTripNotify = onCall(callOpts, (req) => share.shareTripNotify(accountUid(req), req.data, sendPush));
+
+/** Link "acompanhar ao vivo" (public/viagem.html lê por /api/viagem). */
+exports.tripLive = onHttpRequest({ region, invoker: "public", maxInstances: 5 }, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const d = await share.readLiveTrip(String(req.query.t || ""));
+  if (d) res.json(d);
+  else res.status(404).json({ error: "link inválido ou vencido" });
 });
 
 exports.tollPrices = onHttpRequest({ region, invoker: "public", timeoutSeconds: 300, memory: "512MiB" }, async (req, res) => {

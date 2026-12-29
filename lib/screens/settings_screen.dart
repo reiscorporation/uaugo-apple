@@ -30,6 +30,7 @@ import 'login_screen.dart';
 import 'offline_screen.dart';
 import 'terms_screen.dart';
 import '../l10n/i18n.dart';
+import 'share_trip_screen.dart';
 import '../services/media_service.dart';
 
 /// Conta: entrar (se anônima) ou ver a conta, confirmar o e-mail e sair.
@@ -469,6 +470,14 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _editEmergency(ctx, c),
               ),
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.share_location),
+            title: Text(tr('Compartilhar viagem')),
+            subtitle: Text(tr('Quem recebe o aviso ou a mensagem quando você viaja')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const ShareTripScreen())),
           ),
           section(tr('Conta')),
           const _AccountTile(),

@@ -450,8 +450,11 @@ describe("speedReports / speedFixes", () => {
     await asAdmin("platformAdmins/adm", { on: true });
     await assertSucceeds(setDoc(doc(user("adm"), "speedReports/v_1_2_3/reports/adm"), rep({ kind: "v" })));
   });
-  it("usuário comum não grava", () =>
-    assertFails(setDoc(doc(user("comum"), "speedReports/r_x/reports/comum"), rep())));
+  it("usuário comum: responde sobre radar, mas não corrige via nem pedágio", async () => {
+    await assertSucceeds(setDoc(doc(user("comum"), "speedReports/r_x/reports/comum"), rep()));
+    await assertFails(setDoc(doc(user("comum"), "speedReports/v_x/reports/comum"), rep({ kind: "v" })));
+    await assertFails(setDoc(doc(user("comum"), "speedReports/t_x/reports/comum"), rep({ kind: "t" })));
+  });
   it("radar não existe (0) só vale para radar", async () => {
     await asAdmin("gold/gina", { since: serverTimestamp() });
     await assertSucceeds(setDoc(doc(user("gina"), "speedReports/r_z/reports/gina"), rep({ kmh: 0 })));
@@ -495,5 +498,37 @@ describe("liveSos", () => {
     await assertFails(updateDoc(doc(anon(), "liveSos/" + T), { expiresAt: inHours(2.5), updatedAt: serverTimestamp() }));
     const bob = env.authenticatedContext("bob").firestore();
     await assertFails(updateDoc(doc(bob, "liveSos/" + T), { lat: 0, updatedAt: serverTimestamp() }));
+  });
+});
+
+describe("liveTrips (compartilhar viagem)", () => {
+  const T = "b".repeat(32);
+  const base = () => ({ uid: "bob", name: "Bob", lat: -21, lng: -47, dest: "Santos", destLat: -23.9, destLng: -46.3,
+    eta: inHours(3), active: true, updatedAt: serverTimestamp(), expiresAt: inHours(24) });
+  const ref = (d) => doc(d, "liveTrips/" + T);
+  it("cria a própria, não em nome de outro nem acima de 25 h", async () => {
+    await assertFails(setDoc(ref(db("alice")), base()));
+    await assertFails(setDoc(ref(db("bob")), { ...base(), expiresAt: inHours(26) }));
+    await assertFails(setDoc(ref(db("bob")), { ...base(), extra: 1 }));
+    await assertSucceeds(setDoc(ref(db("bob")), base()));
+  });
+  it("ninguém lê direto, nem o dono", async () => {
+    await setDoc(ref(db("bob")), base());
+    await assertFails(getDoc(ref(db("bob"))));
+    await assertFails(getDocs(collection(db("alice"), "liveTrips")));
+  });
+  it("só o dono atualiza, e encerrada não volta", async () => {
+    await setDoc(ref(db("bob")), base());
+    const u = (x) => ({ ...x, updatedAt: serverTimestamp() });
+    await assertSucceeds(updateDoc(ref(db("bob")), u({ lat: -22, eta: null })));
+    await assertFails(updateDoc(ref(db("alice")), u({ lat: 0 })));
+    await assertFails(updateDoc(ref(db("bob")), u({ expiresAt: inHours(20) })));
+    await assertSucceeds(updateDoc(ref(db("bob")), u({ active: false, arrived: true })));
+    await assertFails(updateDoc(ref(db("bob")), u({ active: true })));
+  });
+  it("acompanhantes e convites só pelo servidor", async () => {
+    await assertFails(getDoc(doc(db("bob"), "companions/bob/people/alice")));
+    await assertFails(setDoc(doc(db("bob"), "companions/alice/people/bob"), { name: "Bob" }));
+    await assertFails(getDoc(doc(db("bob"), "companionInvites/ABCD2345")));
   });
 });

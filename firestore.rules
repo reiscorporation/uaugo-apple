@@ -319,6 +319,34 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Viagem compartilhada ao vivo (29/12): como o SOS, quem tem o
+    // link lê pela função tripLive, nunca direto. Vale no máximo 24 h.
+    function validLiveTrip(d) {
+      return str(d.name, 60) && isLat(d.lat) && isLng(d.lng)
+        && optStr(d, 'dest', 120)
+        && (!('destLat' in d) || isLat(d.destLat)) && (!('destLng' in d) || isLng(d.destLng))
+        && (!('eta' in d) || d.eta == null || d.eta is timestamp)
+        && (!('arrived' in d) || d.arrived is bool)
+        && d.active is bool && d.updatedAt == request.time;
+    }
+    match /liveTrips/{token} {
+      allow read: if false;
+      allow create: if signedIn() && token.matches('^[0-9a-f]{32}$')
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'lat', 'lng', 'dest',
+          'destLat', 'destLng', 'eta', 'active', 'updatedAt', 'expiresAt'])
+        && request.resource.data.uid == request.auth.uid
+        && validLiveTrip(request.resource.data)
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt < request.time + duration.value(25, 'h');
+      // Encerrada não volta: quem tem o link antigo não vê a próxima viagem.
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && resource.data.active == true
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['lat', 'lng', 'dest', 'destLat', 'destLng', 'eta', 'active', 'arrived', 'updatedAt'])
+        && validLiveTrip(request.resource.data);
+      allow delete: if false;
+    }
+
     match /hazards/{hazardId} {
       function voteRef() {
         return /databases/$(database)/documents/hazards/$(hazardId)/votes/$(request.auth.uid);

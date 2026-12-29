@@ -340,5 +340,6 @@ async function setClubAdmin(uid, data) {
 
 module.exports = {
   createClub, createClubInvite, joinClub, setClubAdmin, adminsOf, normalize, randomCode, ALPHABET,
+  checkTries, countFailedTry,
   adminCreateClub, adminActivationCode, adminMemberInvite, adminListClubs,
 };

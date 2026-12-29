@@ -22,6 +22,15 @@ String? clubCodeFromLink(String raw) {
   return code.length == 8 || code.length == 12 ? code : null;
 }
 
+/// Convite para acompanhar viagens ("uaugo://acompanhar?c=CODIGO" ou a página
+/// do convite); null se não for.
+String? companionCodeFromLink(String raw) {
+  final m = RegExp(r'^(uaugo://acompanhar|https://helpaitechcomboio\.web\.app/acompanhar)\?c=([A-Za-z0-9-]{8,9})$')
+      .firstMatch(raw.trim());
+  final code = m?.group(2)!.toUpperCase().replaceAll('-', '');
+  return code?.length == 8 ? code : null;
+}
+
 /// Um ponto da rota recebida pelo link da comunidade.
 class RoutePoint {
   final double lat;

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Viagem ao vivo — UauGo</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1b2d; color: #fff; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 14px 16px; background: #0f1b2d; border-bottom: 3px solid #ff7a1a; }
+  h1 { margin: 0; font-size: 20px; line-height: 1.25; }
+  #eta { margin: 6px 0 0; font-size: 18px; font-weight: 700; color: #ff9a4d; }
+  #status { margin: 4px 0 0; font-size: 14px; color: #c3d0e2; }
+  #map { flex: 1; width: 100%; background: #1b2a41; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Viagem ao vivo</h1>
+  <p id="eta" hidden></p>
+  <p id="status" role="status">Buscando a localização...</p>
+</header>
+<div id="map"></div>
+<script>
+  // Lê a posição a cada 15 s pela função tripLive (lib/services/live_trip.dart).
+  const token = new URLSearchParams(location.search).get('t') || '';
+  const $ = (id) => document.getElementById(id);
+  const map = L.map('map').setView([-15.8, -47.9], 4);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  const dot = (p, cor) => L.circleMarker(p, { radius: 11, color: '#fff', weight: 3, fillColor: cor, fillOpacity: 1 });
+  const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  let timer, pin, flag;
+  function end(text) {
+    clearInterval(timer);
+    $('eta').hidden = true;
+    $('status').textContent = text;
+    if (pin) pin.remove();
+    pin = null;
+  }
+  async function load() {
+    try {
+      const r = await fetch('/api/viagem?t=' + encodeURIComponent(token), { cache: 'no-store' });
+      if (r.status === 404) return end('Este link não vale mais.');
+      if (!r.ok) throw new Error();
+      const d = await r.json(), quem = d.name || 'Um amigo';
+      if (!d.active) {
+        $('title').textContent = 'Viagem de ' + quem;
+        return end(d.arrived ? '🏁 Chegou ao destino.' : 'O compartilhamento foi encerrado.');
+      }
+      $('title').textContent = quem + (d.dest ? ' está indo para ' + d.dest : ' está na estrada');
+      $('eta').hidden = !d.eta;
+      if (d.eta) $('eta').textContent = 'Chegada prevista: ' + hora(d.eta);
+      const min = Math.floor((Date.now() - d.updatedAt) / 60000);
+      $('status').textContent = min >= 2
+        ? 'Sem atualização há ' + min + ' min (pode estar sem internet). Última posição às ' + hora(d.updatedAt) + '.'
+        : 'Ao vivo. Atualizada às ' + hora(d.updatedAt) + '.';
+      const p = [d.lat, d.lng];
+      if (d.destLat != null && d.destLng != null) {
+        const q = [d.destLat, d.destLng];
+        if (flag) flag.setLatLng(q); else flag = dot(q, '#1e8e3e').addTo(map).bindTooltip('Destino');
+      }
+      if (pin) { pin.setLatLng(p); if (!map.getBounds().contains(p)) map.panTo(p); }
+      else { pin = dot(p, '#ff7a1a').addTo(map); map.setView(p, 14); }
+    } catch (_) {
+      $('status').textContent = 'Sem conexão. Tentando de novo...';
+    }
+  }
+  load();
+  timer = setInterval(load, 15000);
+</script>
+</body>
+</html>
