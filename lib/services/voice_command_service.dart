@@ -76,6 +76,11 @@ class VoiceCommandService {
   /// bloqueia o teclado, e sem os comandos ligados não havia como falar.
   bool get carTapListens => canListen;
 
+  /// Microfone do CARRO no Android Auto: desligado até ser testado com fala
+  /// de verdade (31/12: ele abre, mas ainda não se confirmou que entende).
+  /// Desligado, "Falar" ouve pelo celular.
+  static const _carMicReady = false;
+
   /// Ligado pelo piloto (fica salvo no celular).
   final enabled = ValueNotifier<bool>(false);
 
@@ -295,7 +300,7 @@ class VoiceCommandService {
       return await _method.invokeMethod<String>('listenDestination', {
         'language': I18n.ttsLang,
         'helmet': helmetMic.value,
-        'car': carMic,
+        'car': _carMicReady && carMic,
       });
     } on PlatformException catch (e) {
       debugPrint('Frase livre por voz: $e');
@@ -356,7 +361,7 @@ class VoiceCommandService {
       final text = await _method.invokeMethod<String>('listenDestination', {
         'language': I18n.ttsLang,
         'helmet': helmetMic.value,
-        'car': true,
+        'car': _carMicReady,
       });
       return text == null ? null : cleanDestination(text);
     } on PlatformException catch (e) {
