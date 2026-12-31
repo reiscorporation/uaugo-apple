@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../logic/address_abbrev.dart';
 import '../logic/find_places.dart';
+import '../logic/spoken_place.dart' show spokenQueries;
 import '../l10n/i18n.dart';
 import '../logic/address_street.dart';
 import '../logic/offline_coverage.dart' show offlineStateName;
@@ -240,6 +241,16 @@ class PlacesService {
       return sortByDistance(out);
     }
     return _search(text, nearLat, nearLng);
+  }
+
+  /// Destino falado (Gemini, Assistente, Siri): encurta até achar.
+  Future<List<PlaceSuggestion>> searchSpoken(String text,
+      {double? nearLat, double? nearLng}) async {
+    for (final q in spokenQueries(text)) {
+      final r = await search(q, nearLat: nearLat, nearLng: nearLng);
+      if (r.isNotEmpty) return r;
+    }
+    return const [];
   }
 
   Future<List<PlaceSuggestion>> _search(

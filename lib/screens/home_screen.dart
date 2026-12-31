@@ -19,6 +19,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../brand.dart';
 import '../logic/spoken_place.dart';
 import '../logic/shared_place.dart';
+import '../logic/coverage.dart';
 import '../services/app_icon_service.dart';
 import '../services/app_version.dart';
 import '../services/places_service.dart';
@@ -240,6 +241,10 @@ class _HomeScreenState extends State<HomeScreen> {
     // destino, mas a tela inicial ainda não estava na frente (animação de
     // saída) e o pedido era recusado ("Termine o que está aberto..."). Espera
     // até 4 s a tela ficar livre antes de recusar.
+    // "Navegue até X" do Assistente que chegou pelo celular: como o do carro.
+    if (SharedPlaceService.instance.pending.value!.startsWith(assistantPrefix)) {
+      SharedPlaceService.instance.fromVoice = true;
+    }
     if (SharedPlaceService.instance.fromVoice) _goal++;
     if (_sharedWaiting) return;
     if (SharedPlaceService.instance.fromVoice) {
@@ -333,7 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _busy = false);
     if (place == null) {
       _snack(tr('Não consegui entender o endereço recebido'));
-      if (byVoice) CarService.instance.toast(tr('Destino não encontrado. Tente dizer o endereço de outro jeito'));
+      if (byVoice) CarService.instance.notice(tr('Destino não encontrado. Tente dizer o endereço de outro jeito'));
       return;
     }
     await _whereTo(shared: place, byVoice: byVoice || assistant);
@@ -673,11 +678,16 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     if (uid != null && me == null) {
+      // Pedido no carro: com uma posição de até 30 min não segura a resposta
+      // 10 s; a rota se refaz sozinha quando o GPS chegar (31/12).
+      final old = LocationService.last ?? await Geolocator.getLastKnownPosition();
+      final quick = byVoice && CarService.instance.connected.value && old != null &&
+          old.accuracy <= 100 && DateTime.now().difference(old.timestamp).inMinutes < 30;
       try {
         me = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
+            locationSettings: LocationSettings(
                 accuracy: LocationAccuracy.best,
-                timeLimit: Duration(seconds: 10)));
+                timeLimit: Duration(seconds: quick ? 4 : 10)));
       } catch (_) {
         me = await Geolocator.getLastKnownPosition() ?? LocationService.last;
       }
@@ -699,10 +709,19 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     if (mounted) setState(() => _busy = false);
-    if (uid == null || !mounted) return;
+    if (uid == null || !mounted) {
+      if (byVoice && mounted && goal == _goal) {
+        await _carPlaces(shared, null, tr('Para traçar a rota, o UauGo precisa da localização e da internet.'));
+      }
+      return;
+    }
     if (me == null) {
       _snack(tr('Não foi possível obter sua posição pelo GPS'));
-      CarService.instance.toast(tr('Não foi possível obter sua posição pelo GPS'));
+      if (byVoice) {
+        if (goal == _goal) await _carPlaces(shared, null, tr('Não foi possível obter sua posição pelo GPS'));
+      } else {
+        CarService.instance.toast(tr('Não foi possível obter sua posição pelo GPS'));
+      }
       return;
     }
     // Texto recebido: com um só resultado na busca vai direto para a rota;
@@ -718,7 +737,16 @@ class _HomeScreenState extends State<HomeScreen> {
     if (byVoice && single == null && shared != null && !shared.hasCoords &&
         CarService.instance.connected.value) {
       final msg = tr('Não encontrei {0}.', [shared.query ?? '']);
-      CarService.instance.toast(msg);
+      CarService.instance.notice(msg);
+      VoiceService.instance.reply(msg);
+      return;
+    }
+    // 31/12 (Play, "Navigate to X"): fora da área do mapa não há rota; o
+    // carro mostra os lugares achados em vez de só um aviso que some.
+    if (byVoice && single != null && CarService.instance.connected.value &&
+        !(inRouteCoverage(me.latitude, me.longitude) && inRouteCoverage(single.lat, single.lng))) {
+      final msg = tr('O UauGo traça rotas só na América do Sul. Escolha a saída e o destino na América do Sul.');
+      await _carPlaces(shared, me, msg);
       VoiceService.instance.reply(msg);
       return;
     }
@@ -1012,9 +1040,31 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Lugar da busca por [q]: o único resultado ou, com [best], o que tem
   /// o nome dito, perto daqui (pickSpoken). Null se não houver.
+  /// Destino pedido no carro que não pode virar rota ([why]): mostra no carro
+  /// os lugares achados; sem nenhum, o motivo, até tocar em OK.
+  Future<void> _carPlaces(SharedPlace? shared, Position? me, String why) async {
+    final car = CarService.instance;
+    if (!car.connected.value) return;
+    final q = shared == null || shared.hasCoords ? null : shared.query;
+    if (q != null) {
+      final list = await PlacesService()
+          .searchSpoken(q, nearLat: me?.latitude, nearLng: me?.longitude)
+          .timeout(const Duration(seconds: 8), onTimeout: () => const []);
+      if (!mounted) return;
+      if (list.isNotEmpty) {
+        car.showPlaces(q, list);
+        car.toast(why);
+        return;
+      }
+    }
+    car.notice(why);
+  }
+
   Future<PickedPlace?> _matchFor(String q, Position me, {bool best = false}) async {
     final places = PlacesService();
-    final r = await places.search(q, nearLat: me.latitude, nearLng: me.longitude);
+    final r = best
+        ? await places.searchSpoken(q, nearLat: me.latitude, nearLng: me.longitude)
+        : await places.search(q, nearLat: me.latitude, nearLng: me.longitude);
     if (r.isEmpty || (r.length > 1 && !best)) return null;
     final d = await places.details(
         r[pickSpoken(q, [for (final s in r) (title: s.title, meters: s.meters)])]);

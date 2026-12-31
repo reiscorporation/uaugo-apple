@@ -371,8 +371,12 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
   /// Rota pronta: fala o destino e conta 5 s para iniciar.
   void _startCountdown(Trip t) {
     final min = (t.durationS / 60).round();
-    VoiceService.instance.reply(tr('Rota para {0}: {1}. Iniciando.', [widget.title, min < 60 ? tr('{0} minutos', [min]) : tr('{0} horas e {1} minutos', [min ~/ 60, min % 60])]));
-    setState(() => _countdown = 5);
+    final text = tr('Rota para {0}: {1}. Iniciando.', [widget.title, min < 60 ? tr('{0} minutos', [min]) : tr('{0} horas e {1} minutos', [min ~/ 60, min % 60])]);
+    VoiceService.instance.reply(text);
+    // No carro a contagem não aparece: inicia logo (31/12).
+    final car = CarService.instance;
+    if (car.connected.value) car.toast(text);
+    setState(() => _countdown = car.connected.value ? 1 : 5);
     _autoTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return timer.cancel();
       final c = (_countdown ?? 1) - 1;
@@ -458,7 +462,9 @@ class _TripPreviewSheetState extends State<TripPreviewSheet> {
   /// Sem rota: avisa também na tela do carro (e fala, se o destino veio
   /// por voz), para o motorista não ficar sem resposta.
   void _tellCar(String text) {
-    if (CarService.instance.connected.value) CarService.instance.toast(text);
+    final car = CarService.instance;
+    // Pedido no carro (voz, busca): o aviso fica na tela até tocar em OK.
+    if (car.connected.value) widget.autoStart ? car.notice(text) : car.toast(text);
     if (widget.autoStart) VoiceService.instance.reply(text);
   }
 

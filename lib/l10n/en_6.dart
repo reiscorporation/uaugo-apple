@@ -53,7 +53,7 @@ const en6 = <String, String>{
   'Ouvindo… fale o lugar': 'Listening… say the place',
   'Falar': 'Speak',
   'Ouvindo… o que você procura?': 'Listening… what are you looking for?',
-  'Não ouvi. Escolha na lista ou toque na lupa de novo.': 'I did not hear you. Pick from the list or tap the magnifier again.',
+  'Não ouvi. Toque em Falar para tentar de novo.': 'I did not hear you. Tap Speak to try again.',
   '📵 Sem internet: siga a rota azul. O mapa volta com a conexão.': '📵 No internet: follow the blue route. The map returns with the connection.',
   'O servidor não confirmou o app. Atualize o UauGo e o Google Play Services (ou o iPhone) e tente de novo. (código: {0})': 'The server could not verify the app. Update UauGo and Google Play Services (or the iPhone) and try again. (code: {0})',
   'Limite diário de buscas atingido. Tente amanhã.': 'Daily search limit reached. Try again tomorrow.',
@@ -217,7 +217,6 @@ const en6 = <String, String>{
   'Sem rota no momento.': 'No route right now.',
   'Ouvindo… para onde?': 'Listening… where to?',
   'Para onde? Fale o destino': 'Where to? Say the destination',
-  'Não ouvi. Digite o destino.': 'I did not hear you. Type the destination.',
   'Nenhuma parada para cancelar': 'No stop to cancel',
   'Cancelar qual parada?': 'Cancel which stop?',
   'Nenhum outro piloto com localização ainda': 'No other rider with a location yet',
@@ -347,4 +346,6 @@ const en6 = <String, String>{
   'Convite vencido. Peça outro.': 'Invitation expired. Ask for another one.',
   'Este convite já foi usado. Peça outro.': 'This invitation was already used. Ask for another one.',
   'Este convite é seu: mande para quem vai acompanhar você.': 'This invitation is yours: send it to whoever will follow you.',
+  'Falta concluir a configuração inicial do UauGo (termos e autorizações). Faça isso com o carro parado.': 'UauGo setup is not finished (terms and permissions). Do it while parked.',
+  'Para traçar a rota, o UauGo precisa da localização e da internet.': 'To set the route, UauGo needs your location and the internet.',
 };

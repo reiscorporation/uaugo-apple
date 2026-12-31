@@ -65,6 +65,19 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:scheme="google.navigation"/>
             </intent-filter>
+            <!-- "Navegue até X" do Assistente/Gemini. O Android Auto procura
+                 esta declaração na ACTIVITY (31/12, regra NF-6 da Play): só no
+                 serviço do carro ele não acha o UauGo. -->
+            <intent-filter>
+                <action android:name="androidx.car.app.action.NAVIGATE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="geo"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.NAVIGATE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="geo"/>
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>

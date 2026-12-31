@@ -43,6 +43,8 @@ import '../logic/costs.dart' show formatMoney, totalOf, tripEnergy;
 import '../logic/tolls.dart';
 import '../logic/rodizio.dart';
 import '../services/toll_service.dart';
+import '../logic/shared_place.dart' show isAddStop;
+import '../logic/spoken_place.dart';
 import '../services/places_service.dart';
 import '../services/car_service.dart';
 import '../services/car_settings.dart';
@@ -2360,17 +2362,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _carVoiceCancelled = false;
 
   /// Lupa do carro: ouve o que procurar e segue como "UauGo, procurar".
-  Future<void> _findByVoiceFromCar() async {
+  Future<void> _findByVoiceFromCar({bool tapped = false}) async {
     final car = CarService.instance;
     if (!VoiceCommandService.canListen || _carVoiceBusy) return;
     _carVoiceBusy = true;
     _carVoiceCancelled = false;
     try {
       car.toast(tr('Ouvindo… o que você procura?'));
-      final said = await _voiceCmd.listenFree(tr('O que você procura? Fale agora'));
+      final said = await _voiceCmd.listenFree(tr('O que você procura? Fale agora'), carMic: tapped);
       if (!mounted || _carVoiceCancelled) return;
       if (said == null || said.trim().isEmpty) {
-        car.toast(tr('Não ouvi. Escolha na lista ou toque na lupa de novo.'));
+        car.notHeard();
         return;
       }
       car.closeAlerts();
@@ -2396,10 +2398,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _carVoiceCancelled = false;
     try {
       car.toast(tr('Ouvindo… para onde?'));
-      final said = await _voiceCmd.listenFree(tr('Para onde? Fale o destino'));
+      final said = await _voiceCmd.listenFree(tr('Para onde? Fale o destino'), carMic: true);
       if (!mounted || _carVoiceCancelled) return;
       if (said == null || said.trim().isEmpty) {
-        car.toast(tr('Não ouvi. Digite o destino.'));
+        car.notHeard();
         return;
       }
       car.voiceSearch(said.trim());
@@ -2409,7 +2411,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   /// Lista de alertas do carro: o celular ouve e marca (a lista fecha).
-  Future<void> _alertByVoiceFromCar() async {
+  Future<void> _alertByVoiceFromCar({bool tapped = false}) async {
     final car = CarService.instance;
     if (!VoiceCommandService.canListen) return;
     if (_carVoiceBusy) return;
@@ -2417,7 +2419,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _carVoiceCancelled = false;
     try {
       car.toast(tr('Ouvindo… fale o alerta'));
-      final said = await _voiceCmd.listenAlert(tr('Fale o alerta: óleo, polícia, buraco...'));
+      final said = await _voiceCmd.listenAlert(
+          tr('Fale o alerta: óleo, polícia, buraco...'), carMic: tapped);
       // Tocou num alerta da lista ou voltou: não fala nada.
       if (!mounted || _carVoiceCancelled) return;
       final t = alertFromSpeech(said);
@@ -7607,7 +7610,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     String? text;
     if (cat == null) {
       // Fora da lista ("procurar pizzaria"...): ouve o pedido livre.
-      final said = heard ?? await _voiceCmd.listenFree(tr('O que você procura? Fale agora'));
+      final said = heard ??
+          await _voiceCmd.listenFree(tr('O que você procura? Fale agora'), carMic: true);
       if (!mounted) return;
       if (said == null || said.trim().isEmpty) {
         _voice.reply(tr('Não entendi. Diga, por exemplo: {0}, procurar posto.', [voiceWakeDisplay]));
@@ -7839,6 +7843,31 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// caminho; o destino continua o mesmo.
   Future<void> _carStopAt(String arg) async {
     final car = CarService.instance;
+  /// "Adicione uma parada em X" pedido ao Assistente/Gemini.
+  Future<void> _assistantStop(String geo) async {
+    final car = CarService.instance;
+    final me = _me!;
+    final p = await SharedPlaceService.instance.resolve(geo);
+    var (lat, lng, name) = (p?.lat, p?.lng, p?.label);
+    final q = p?.query;
+    if (p != null && !p.hasCoords && q != null) {
+      final places = PlacesService();
+      final r = await places.searchSpoken(q, nearLat: me.latitude, nearLng: me.longitude);
+      final d = r.isEmpty
+          ? null
+          : await places.details(
+              r[pickSpoken(q, [for (final s in r) (title: s.title, meters: s.meters)])]);
+      (lat, lng, name) = (d?.lat, d?.lng, d?.name);
+    }
+    if (!mounted) return;
+    if (lat == null || lng == null) {
+      car.notice(tr('Não encontrei {0}.', [q ?? '']));
+      return;
+    }
+    _carStopType = StopType.waypoint;
+    await _carStopAt('$lat,$lng|${name ?? tr('Parada')}');
+  }
+
     final i = arg.indexOf('|');
     final ll = (i < 0 ? arg : arg.substring(0, i)).split(',');
     final name = i < 0 ? tr('Parada') : arg.substring(i + 1);
@@ -9474,7 +9503,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       await _voice.stop();
       CarService.instance.clearNavigation();
       if (!mounted) return;
+    if (a.startsWith('navigate:') && _navigating && isAddStop(a) &&
+        _trip != null && _me != null) {
+      return _assistantStop(a.substring(9));
+    }
       Navigator.of(context).pop();
+      CarService.instance.toast(tr('Buscando o destino…'));
       // Depois de fechar a tela (a inicial só aceita quando está na frente).
       final geo = a.substring(9);
       Future.delayed(const Duration(milliseconds: 700), () {
@@ -9577,12 +9611,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // Lupa do carro (26/11): com os comandos de voz ligados, já ouve o que
       // procurar (posto, farmácia...) e responde falando, como "UauGo,
       // procurar posto". Na simulação / sem conta: só a lista.
-      case 'findvoice:auto':
-        if (_sim == null && !AuthService.isAnonymous && _voiceCmd.carTapListens) {
-          await _findByVoiceFromCar();
+      case 'findvoice' || 'findvoice:auto':
+        if (_sim == null && _voiceCmd.carTapListens &&
+            (a == 'findvoice' || !AuthService.isAnonymous)) {
+          await _findByVoiceFromCar(tapped: a == 'findvoice');
         }
       // Busca de destino do carro (07/12): já ouve para onde ir.
-      case 'destvoice:auto':
+      case 'destvoice' || 'destvoice:auto':
         if (_voiceCmd.carTapListens) await _destByVoiceFromCar();
       // Lista de alertas do carro fechada ou alerta tocado: para de ouvir.
       case 'hazard:voicecancel':
@@ -9597,7 +9632,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // como a tela de alertas do celular, e marca o que entendeu.
       case 'hazard:voice' || 'hazard:voice:auto'
           when _sim == null && !AuthService.isAnonymous:
-        await _alertByVoiceFromCar();
+        await _alertByVoiceFromCar(tapped: a == 'hazard:voice');
       // Alertas do carro: sem conta ou na simulação nada é enviado (avisa
       // em vez de dizer "enviado").
       case 'radar' || 'hazard' when _sim != null:

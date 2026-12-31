@@ -71,8 +71,10 @@ class VoiceCommandService {
 
   /// 14/12 (Ricardo: no iPhone/CarPlay a voz é só pelo toque na lupa, na
   /// busca e no alerta). O toque na tela do carro já ouve: no iPhone sempre
-  /// (lá não há "UauGo, ..." contínuo); no Android com os comandos ligados.
-  bool get carTapListens => (!kIsWeb && Platform.isIOS) || enabled.value;
+  /// (lá não há "UauGo, ..." contínuo).
+  /// 31/12 (Ricardo): no Android também sempre. Andando, o Android Auto
+  /// bloqueia o teclado, e sem os comandos ligados não havia como falar.
+  bool get carTapListens => canListen;
 
   /// Ligado pelo piloto (fica salvo no celular).
   final enabled = ValueNotifier<bool>(false);
@@ -238,7 +240,12 @@ class VoiceCommandService {
   Future<bool> _askMic() async {
     lastDenied = false;
     try {
-      final ok = await _method.invokeMethod<bool>('requestMic') ?? false;
+      var ask = _method.invokeMethod<bool>('requestMic');
+      // Dirigindo ninguém responde à janela no celular: não espera para sempre.
+      if (CarService.instance.connected.value) {
+        ask = ask.timeout(const Duration(seconds: 20), onTimeout: () => false);
+      }
+      final ok = await ask ?? false;
       lastDenied = !ok;
       return ok;
     } catch (_) {
@@ -262,7 +269,10 @@ class VoiceCommandService {
   /// Ouve uma frase livre (destino ou "o que você procura?") logo após um
   /// bipe, dentro do app. O Vosk solta o microfone durante a escuta e volta
   /// depois. Devolve o texto falado, ou null se nada foi entendido.
-  Future<String?> listenFree(String prompt) async {
+  ///
+  /// [carMic]: no Android Auto ouve pelo microfone do carro. O carro mostra
+  /// a escuta por cima da tela, então as listas que abrem ouvindo não usam.
+  Future<String?> listenFree(String prompt, {bool carMic = false}) async {
     if (!await _askMic()) return null;
     destPrompt.value = prompt;
     final wasListening = _listening;
@@ -285,6 +295,7 @@ class VoiceCommandService {
       return await _method.invokeMethod<String>('listenDestination', {
         'language': I18n.ttsLang,
         'helmet': helmetMic.value,
+        'car': carMic,
       });
     } on PlatformException catch (e) {
       debugPrint('Frase livre por voz: $e');
@@ -305,7 +316,7 @@ class VoiceCommandService {
   /// comunicador ligado, ouve por ele. Os comandos "UauGo" pausam enquanto
   /// isso (um microfone por vez) e voltam depois. null = não ouviu nada,
   /// sem permissão ou aparelho sem reconhecimento (ex.: iPhone, por ora).
-  Future<String?> listenAlert(String prompt) async {
+  Future<String?> listenAlert(String prompt, {bool carMic = false}) async {
     if (!canListen) return null;
     try {
       final mic = await _method.invokeMethod<bool>('requestMic') ?? false;
@@ -313,7 +324,7 @@ class VoiceCommandService {
     } catch (_) {
       return null;
     }
-    return listenFree(prompt);
+    return listenFree(prompt, carMic: carMic);
   }
 
   /// Ouve o destino (frase livre) logo após um bipe, dentro do app. O Vosk
@@ -345,6 +356,7 @@ class VoiceCommandService {
       final text = await _method.invokeMethod<String>('listenDestination', {
         'language': I18n.ttsLang,
         'helmet': helmetMic.value,
+        'car': true,
       });
       return text == null ? null : cleanDestination(text);
     } on PlatformException catch (e) {

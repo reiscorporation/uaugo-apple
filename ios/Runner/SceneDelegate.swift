@@ -1342,7 +1342,15 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
       }
       return it
     }
-    var sections = [CPListSection(items: [dest])]
+    // 31/12 (Ricardo): andando o teclado trava; falar está sempre à mão.
+    let speak = CPListItem(text: tx("🎤 Speak", "🎤 Falar", "🎤 Hablar"),
+                           detailText: tx("A place, gas station, restaurant…", "Um lugar, posto, restaurante…",
+                                          "Un lugar, gasolinera, restaurante…"))
+    speak.handler = { _, done in
+      CarBridgeIOS.shared.action("findvoice")
+      done()
+    }
+    var sections = [CPListSection(items: [speak, dest])]
     if !saved.isEmpty {
       sections.append(CPListSection(items: saved, header: tx("Saved places", "Locais salvos", "Lugares guardados"),
                                     sectionIndexTitle: nil))
@@ -1435,6 +1443,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     return it
   }
 
+  /// "🎤 Falar" na tela do teclado (31/12): ouve de novo.
+  private func speakItem() -> CPListItem {
+    let it = CPListItem(text: tx("🎤 Speak the destination", "🎤 Falar o destino", "🎤 Decir el destino"),
+                        detailText: nil)
+    it.userInfo = "speak"
+    return it
+  }
+
   /// Entrega a resposta pendente (só uma por vez: o CarPlay espera cada uma).
   private func finishLive(_ items: [CPListItem]) {
     liveTimer?.invalidate()
@@ -1449,7 +1465,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     let t = searchText.trimmingCharacters(in: .whitespaces)
     lastSearchText = t
     if liveCompletion != nil { finishLive(liveQuery.isEmpty ? [] : [searchItem(liveQuery)]) }
-    guard t.count >= 3 else { return completionHandler([]) }
+    guard t.count >= 3 else { return completionHandler([speakItem()]) }
     liveCompletion = completionHandler
     liveQuery = t
     // Espera parar de digitar; sem resposta em 20 s, fica o "Buscar: ...".
@@ -1478,7 +1494,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
   func searchTemplate(_ searchTemplate: CPSearchTemplate, selectedResult item: CPListItem,
                       completionHandler: @escaping () -> Void) {
     if let t = item.userInfo as? String {
-      if t.hasPrefix("place:") {
+      if t == "speak" {
+        CarBridgeIOS.shared.action("destvoice")
+      } else if t.hasPrefix("place:") {
         CarBridgeIOS.shared.action(t)
         toast(tx("Calculating route…", "Calculando a rota…", "Calculando la ruta…"))
         backToMap()

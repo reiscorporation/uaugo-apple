@@ -9,6 +9,33 @@
 
 import 'alert_intent.dart' show normalizeSpoken;
 
+/// Tentativas de busca para um destino do Gemini/Assistente, que manda nome e
+/// endereço juntos ("Catedral ..., Rua ..., S/N - Centro, Ribeirão Preto - SP,
+/// Brasil"). O servidor recusa mais de 120 letras (31/12): primeiro o texto
+/// até onde cabe, depois nome + cidade, por fim só o nome.
+List<String> spokenQueries(String query, {int max = 120}) {
+  final parts = [
+    for (final p in query.split(',')) if (p.trim().isNotEmpty) p.trim(),
+  ];
+  if (parts.isEmpty) return const [];
+  String cut(Iterable<String> l) {
+    var s = '';
+    for (final p in l) {
+      final next = s.isEmpty ? p : '$s, $p';
+      if (next.length > max) break;
+      s = next;
+    }
+    return s.isEmpty ? l.first.substring(0, max).trim() : s;
+  }
+
+  final city = parts.skip(1).where((p) => RegExp(r' - [A-Z]{2}$').hasMatch(p)).lastOrNull;
+  return {
+    cut(parts),
+    if (city != null) cut([parts.first, city]),
+    cut([parts.first]),
+  }.toList();
+}
+
 String _compact(String s) => normalizeSpoken(s).replaceAll(' ', '');
 
 /// Posição em [places] do lugar pedido em [query]. O mais perto que contém o

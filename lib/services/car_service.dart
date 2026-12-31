@@ -20,6 +20,8 @@ import '../logic/open_status.dart';
 import 'dart:typed_data';
 import 'dart:async';
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
@@ -45,6 +47,7 @@ import 'osm_hours_service.dart';
 import 'recent_places_service.dart';
 import 'saved_places_service.dart';
 import 'shared_place_service.dart';
+import '../screens/terms_screen.dart';
 import 'user_service.dart';
 import 'location_service.dart';
 import 'minimized_trip.dart';
@@ -695,26 +698,44 @@ class CarService {
   void toast(String text) =>
       _ch.invokeMethod('toast', text).catchError((_) => null);
 
+  /// Aviso que FICA na tela do carro até tocar em OK. O [toast] some em
+  /// segundos: a Play reprovou ("Navigate to X" sem resposta, 31/12).
+  void notice(String text) {
+    if (!Platform.isAndroid) return toast(text); // CarPlay: aviso curto
+    ask('UauGo', text, yes: 'notice:ok', no: '', yesLabel: 'OK');
+  }
+
+  /// Destino pedido ao Assistente que não dá para iniciar sozinho: mostra os
+  /// lugares achados no carro; o toque tenta a rota.
+  void showPlaces(String query, List<PlaceSuggestion> list) {
+    _voiceFound = list.take(6).toList();
+    found(tr('Encontrei: {0}', [query]),
+        [for (final s in _voiceFound) (name: s.title, info: s.subtitle)]);
+  }
+
+  /// Não ouviu: sem permissão do microfone, diz o que fazer; senão, lembra
+  /// do botão Falar (31/12).
+  void notHeard() => VoiceCommandService.instance.lastDenied
+      ? notice(VoiceCommandService.deniedMessage)
+      : toast(tr('Não ouvi. Toque em Falar para tentar de novo.'));
+
   bool _voiceBusy = false;
   bool _voiceCancelled = false;
   List<PlaceSuggestion> _voiceFound = const [];
 
   /// Lupa do carro sem o mapa aberto (sem rota): ouve o que procurar e
   /// mostra as opções no carro; o toque traça a rota (como a busca digitada).
-  Future<void> _findByVoiceNoMap() async {
+  Future<void> _findByVoiceNoMap({bool tapped = false}) async {
     final v = VoiceCommandService.instance;
-    if (!VoiceCommandService.canListen || _voiceBusy || !v.carTapListens ||
-        AuthService.isAnonymous) {
-      return;
-    }
+    if (_voiceBusy || !v.carTapListens) return;
     _voiceBusy = true;
     _voiceCancelled = false;
     try {
       toast(tr('Ouvindo… o que você procura?'));
-      final said = await v.listenFree(tr('O que você procura? Fale agora'));
+      final said = await v.listenFree(tr('O que você procura? Fale agora'), carMic: tapped);
       if (_voiceCancelled) return;
       if (said == null || said.trim().isEmpty) {
-        toast(tr('Não ouvi. Escolha na lista ou toque na lupa de novo.'));
+        notHeard();
         return;
       }
       final text = cleanFindQuery(said);
@@ -765,10 +786,10 @@ class CarService {
     _voiceCancelled = false;
     try {
       toast(tr('Ouvindo… para onde?'));
-      final said = await v.listenFree(tr('Para onde? Fale o destino'));
+      final said = await v.listenFree(tr('Para onde? Fale o destino'), carMic: true);
       if (_voiceCancelled) return;
       if (said == null || said.trim().isEmpty) {
-        toast(tr('Não ouvi. Digite o destino.'));
+        notHeard();
         return;
       }
       voiceSearch(said.trim());
@@ -779,7 +800,7 @@ class CarService {
 
   /// Lista de alertas do carro sem o mapa aberto: ouve e marca o alerta na
   /// posição atual (como o toque num alerta da lista).
-  Future<void> _alertByVoiceNoMap() async {
+  Future<void> _alertByVoiceNoMap({bool tapped = false}) async {
     final v = VoiceCommandService.instance;
     if (!VoiceCommandService.canListen || _voiceBusy) return;
     // 08/12 (Play): sem conta não pede para mexer no celular dirigindo.
@@ -788,7 +809,7 @@ class CarService {
     _voiceCancelled = false;
     try {
       toast(tr('Ouvindo… fale o alerta'));
-      final said = await v.listenAlert(tr('Fale o alerta: óleo, polícia, buraco...'));
+      final said = await v.listenAlert(tr('Fale o alerta: óleo, polícia, buraco...'), carMic: tapped);
       if (_voiceCancelled) return;
       final t = alertFromSpeech(said);
       if (t == null) {
@@ -808,6 +829,7 @@ class CarService {
   /// Radar/Perigo marcam o alerta na posição atual; Encerrar não tem o que
   /// encerrar.
   Future<void> _handleWithoutMap(String a) async {
+    if (a == 'notice:ok') return;
     // 09/12: configurações do carro (⚙) também sem o mapa aberto.
     if (a.startsWith('cfg:')) {
       final parts = a.split(':');
@@ -830,20 +852,29 @@ class CarService {
       toast(tr('Buscando o destino…'));
       // 28/11 (Play): primeira vez no celular (termos/autorizações ainda não
       // aceitos) a tela inicial não abre e o pedido ficava sem resposta.
-      Future<void>.delayed(const Duration(seconds: 8), () {
-        if (SharedPlaceService.instance.pending.value == geo) {
-          toast(tr('Não foi possível iniciar a rota agora. Tente de novo em instantes.'));
-        }
+      Future<void>.delayed(const Duration(seconds: 8), () async {
+        if (SharedPlaceService.instance.pending.value != geo) return;
+        final ready = await TermsService.accepted() &&
+            ((await UserService.loadConsents())?.isValid ?? false);
+        if (SharedPlaceService.instance.pending.value != geo) return;
+        notice(ready
+            ? tr('Não foi possível iniciar a rota agora. Tente de novo em instantes.')
+            : tr('Falta concluir a configuração inicial do UauGo (termos e autorizações). Faça isso com o carro parado.'));
       });
       return;
     }
     // 01/12: sem rota (mapa fechado) a lupa e a lista de alertas também
     // ouvem, como com o mapa (antes não abriam o microfone/comunicador).
-    if (a == 'findvoice:auto') return _findByVoiceNoMap();
-    if (a == 'hazard:voice:auto' || a == 'hazard:voice') return _alertByVoiceNoMap();
+    if (a == 'findvoice:auto' && AuthService.isAnonymous) return;
+    if (a == 'findvoice' || a == 'findvoice:auto') {
+      return _findByVoiceNoMap(tapped: a == 'findvoice');
+    }
+    if (a == 'hazard:voice:auto' || a == 'hazard:voice') {
+      return _alertByVoiceNoMap(tapped: a == 'hazard:voice');
+    }
     // 14/12 (Ricardo: a busca de endereço por voz no CarPlay não fazia nada
     // sem rota): sem o mapa aberto o destino falado também é ouvido.
-    if (a == 'destvoice:auto') return _destByVoiceNoMap();
+    if (a == 'destvoice' || a == 'destvoice:auto') return _destByVoiceNoMap();
     if (a == 'hazard:voicecancel') {
       if (_voiceBusy) {
         _voiceCancelled = true;

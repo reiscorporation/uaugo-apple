@@ -131,6 +131,8 @@ object CarState {
     @Volatile var searching = false
     /** Tela de busca aberta no carro (atualiza ao chegar o resultado). */
     @Volatile var onSearchResults: (() -> Unit)? = null
+    /** Destino falado: a tela de busca aberta procura esse texto. */
+    @Volatile var onVoiceSearch: ((String) -> Unit)? = null
     /** Pedidos do carro que chegaram antes de o app (Dart) estar pronto. */
     val pending = java.util.concurrent.ConcurrentLinkedQueue<String>()
     @Volatile var dartReady = false
@@ -384,6 +386,10 @@ class CarBridge(messenger: BinaryMessenger, private val ctx: android.content.Con
                     }
                     CarState.searching = false
                     CarState.onSearchResults?.invoke()
+                    result.success(null)
+                }
+                "voiceSearch" -> {
+                    (call.arguments as? String)?.let { CarState.onVoiceSearch?.invoke(it) }
                     result.success(null)
                 }
                 "destinations" -> {

@@ -76,6 +76,12 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
     private var destResult: MethodChannel.Result? = null
     /** A frase livre está usando o microfone do comunicador. */
     private var destHelmet = false
+    /** Esta frase pode usar o microfone do carro (toque em "Falar"). */
+    private var destCar = false
+    /** O microfone do carro não captou fala da última vez: a próxima frase
+     *  usa o do celular (e, se esse também não ouvir, volta ao do carro). */
+    private var carMicDeaf = false
+    private var carMicPeak = 0
 
     init {
         channel.setMethodCallHandler(this)
@@ -117,7 +123,8 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
             }
             "listenDestination" -> listenDestination(
                 call.argument<String>("language") ?: "pt-BR",
-                call.argument<Boolean>("helmet") ?: false, result)
+                call.argument<Boolean>("helmet") ?: false,
+                call.argument<Boolean>("car") ?: false, result)
             "micState" -> result.success(micState())
             "beep" -> {
                 beep()
@@ -345,13 +352,14 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
      * português, usa o do Google (internet). Bipe ao começar; o texto parcial
      * vai para o Dart ("destPartial") e o final volta em [result].
      */
-    private fun listenDestination(language: String, helmet: Boolean, result: MethodChannel.Result) {
+    private fun listenDestination(language: String, helmet: Boolean, car: Boolean, result: MethodChannel.Result) {
         destResult?.success(null)
         destResult = result
         // Comunicador do capacete (23/11): a frase livre (destino, alerta)
         // também é ouvida pelo microfone dele, sem apertar nada. Vai na fila
         // da thread principal, depois do "desligar" do Vosk.
         destHelmet = helmet
+        destCar = car
         val onDevice = Build.VERSION.SDK_INT >= 31 &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
         main.post {
@@ -382,17 +390,45 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
         // 13+, ouve pelo microfone do carro; se o reconhecedor não aceitar
         // esse áudio, tenta de novo pelo microfone do celular.
         if (CarState.connected) carFocus(true)
-        val carMic = if (!phoneMic && !destHelmet) openCarMic() else null
+        val carMic = if (!phoneMic && !destHelmet && destCar && !carMicDeaf) openCarMic() else null
         val usingCarMic = carMic != null
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        var partial: String? = null
+        var partialAt = startedAt
+        // 31/12: pelo áudio do carro o reconhecedor não percebe sozinho que a
+        // pessoa terminou (ou nem falou) e ficava ouvindo para sempre.
+        if (usingCarMic) main.postDelayed(object : Runnable {
+            override fun run() {
+                if (dest !== r) return
+                val now = android.os.SystemClock.elapsedRealtime()
+                val done = if (partial != null) now - partialAt > 1800 || now - startedAt > 15000
+                    else now - startedAt > 8000
+                if (!done) {
+                    main.postDelayed(this, 300)
+                    return
+                }
+                android.util.Log.i("UauGoVoz", "microfone do carro: fim (nível $carMicPeak, ouviu=${partial != null})")
+                if (partial == null) carMicDeaf = true
+                stopCarMic()
+                runCatching { r.stopListening() }
+                main.postDelayed({ if (dest === r) finishDestination(partial) }, 2000)
+            }
+        }, 300)
         r.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 beep()
                 channel.invokeMethod("destListening", if (onDevice) "device" else "cloud")
             }
             override fun onPartialResults(b: Bundle?) {
-                first(b)?.let { channel.invokeMethod("destPartial", it) }
+                first(b)?.takeIf { it.isNotBlank() }?.let {
+                    if (it != partial) {
+                        partial = it
+                        partialAt = android.os.SystemClock.elapsedRealtime()
+                    }
+                    channel.invokeMethod("destPartial", it)
+                }
             }
-            override fun onResults(b: Bundle?) = finishDestination(first(b))
+            override fun onResults(b: Bundle?) = finishDestination(first(b)?.takeIf { it.isNotBlank() } ?: partial)
             override fun onError(error: Int) {
                 // Sem fala ou sem entender: termina. Outro erro no aparelho
                 // (ex.: português não baixado): tenta o do Google uma vez.
@@ -401,7 +437,11 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
                 android.util.Log.i("UauGoVoz", "frase livre erro=$error carro=$usingCarMic")
                 if (usingCarMic && !noSpeech) startDestination(language, onDevice, phoneMic = true)
                 else if (onDevice && !noSpeech) startDestination(language, false, phoneMic)
-                else finishDestination(null)
+                else {
+                    // O do celular também não ouviu: a próxima tenta o do carro.
+                    if (!usingCarMic) carMicDeaf = false
+                    finishDestination(partial)
+                }
             }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
@@ -448,6 +488,7 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
             rec.startRecording()
             carRecord = rec
             carMicOn = true
+            carMicPeak = 0
             val out = android.os.ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
             Thread({
                 val buf = ByteArray(androidx.car.app.media.CarAudioRecord.AUDIO_CONTENT_BUFFER_SIZE)
@@ -455,6 +496,10 @@ class VoiceCommands(ctx: Context, messenger: BinaryMessenger) :
                     while (carMicOn) {
                         val n = rec.read(buf, 0, buf.size)
                         if (n < 0) break
+                        for (i in 0 until n - 1 step 2) {
+                            val v = kotlin.math.abs((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF))
+                            if (v > carMicPeak) carMicPeak = v
+                        }
                         if (n > 0) out.write(buf, 0, n)
                     }
                 } catch (_: Exception) {

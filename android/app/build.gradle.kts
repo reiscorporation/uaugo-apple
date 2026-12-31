@@ -92,6 +92,8 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.75")
     // Modo carro (Android Auto): UauGoCarAppService.kt.
     implementation("androidx.car.app:app:1.4.0")
+    // 31/12: sem ele o microfone do carro (CarAudioRecord) nunca abria.
+    implementation("androidx.car.app:app-projected:1.4.0")
     // Mapa do Google (ainda usado em telas do celular).
     implementation("com.google.android.gms:play-services-maps:20.0.0")
     // Mapa próprio na tela do carro (CarMapView.kt, 08/12): o MESMO MapLibre

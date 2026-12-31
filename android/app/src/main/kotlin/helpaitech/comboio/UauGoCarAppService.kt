@@ -105,7 +105,17 @@ class UauGoSession : Session() {
     }
 
     // Já aberto no carro e o motorista pede outro destino ao Assistente.
-    override fun onNewIntent(intent: Intent) = handleNavigate(intent)
+    override fun onNewIntent(intent: Intent) {
+        // 31/12: uma pergunta ou lista aberta ("Continuar a rota?") ficava por
+        // cima da rota nova; o pedido novo volta para o mapa.
+        if (intent.action == CarContext.ACTION_NAVIGATE) {
+            CarState.pendingAsk = null
+            runCatching {
+                carContext.getCarService(androidx.car.app.ScreenManager::class.java).popToRoot()
+            }
+        }
+        handleNavigate(intent)
+    }
 
     // Dia/noite do carro mudou: a tela refaz o modelo e troca o estilo do mapa.
     override fun onCarConfigurationChanged(newConfiguration: android.content.res.Configuration) {
@@ -728,7 +738,33 @@ class MapRenderer {
     }
 }
 
-/** Lista de alertas na tela do carro (aberta pelo botão ⚠). */
+/** Falar no lugar de digitar (31/12, Ricardo: andando, o carro bloqueia o
+ *  teclado e nem sempre havia microfone). Sem a permissão, o toque pede (a
+ *  janela abre no celular); [auto] (tela abrindo) não pede nada. */
+fun carListen(ctx: CarContext, action: String, auto: Boolean = false) {
+    val mic = android.Manifest.permission.RECORD_AUDIO
+    fun go() {
+        val sink = CarState.actionSink
+        if (sink != null) sink(action)
+        else if (!auto) CarToast.makeText(ctx, carStartingMsg(ctx), CarToast.LENGTH_LONG).show()
+    }
+    if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, mic) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED) return go()
+    if (auto) return
+    CarToast.makeText(ctx, tx("Allow the microphone on your phone", "Permita o microfone no celular",
+        "Permite el micrófono en el celular"), CarToast.LENGTH_LONG).show()
+    runCatching { ctx.requestPermissions(listOf(mic)) { ok, _ -> if (mic in ok) go() } }
+}
+
+/** Botão "🎤 Falar" no alto da tela: sempre visível, também andando. */
+fun speakStrip(ctx: CarContext, action: String): ActionStrip = ActionStrip.Builder()
+    .addAction(Action.Builder()
+        .setIcon(CarIcon.Builder(IconCompat.createWithResource(ctx, R.drawable.car_mic)).build())
+        .setTitle(tx("Speak", "Falar", "Hablar"))
+        .setOnClickListener { carListen(ctx, action) }
+        .build())
+    .build()
+
 /** Busca de destino novo no carro: o app (Dart) procura e devolve a lista. */
 class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
     private var query = ""
@@ -736,6 +772,33 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
     init {
         CarState.searchResults = emptyList()
         CarState.onSearchResults = { invalidate() }
+        CarState.onVoiceSearch = { submit(it) }
+        // A lupa podia estar ouvindo: solta o microfone e já ouve o destino.
+        CarState.actionSink?.invoke("hazard:voicecancel")
+        carListen(carContext, "destvoice:auto", auto = true)
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                CarState.actionSink?.invoke("hazard:voicecancel")
+                CarState.onVoiceSearch = null
+            }
+        })
+    }
+
+    /** Texto digitado ou falado: o app (Dart) procura. */
+    private fun submit(text: String) {
+        val t = text.trim()
+        if (t.length < 3) return
+        query = t
+        CarState.searching = true
+        CarState.searchResults = emptyList()
+        invalidate()
+        val sink = CarState.actionSink
+        if (sink == null) {
+            CarState.searching = false
+            CarToast.makeText(carContext, carStartingMsg(carContext), CarToast.LENGTH_LONG).show()
+        } else {
+            sink("search:$t")
+        }
     }
 
     override fun onGetTemplate(): Template {
@@ -745,7 +808,7 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
             list.setNoItemsMessage(when {
                 CarState.searching -> tx("Searching…", "Buscando…")
                 query.isNotEmpty() -> tx("Nothing found", "Nada encontrado")
-                else -> tx("Type a place or coordinates (lat, lng)", "Digite um lugar ou coordenadas (lat, lng)", "Escribe un lugar o coordenadas (lat, lng)")
+                else -> tx("Say the place, or tap Speak. When parked you can also type", "Fale o lugar ou toque em Falar. Parado, também dá para digitar", "Di el lugar o toca Hablar. Detenido, también puedes escribir")
             })
         }
         for ((id, name, addr) in res.take(6)) {
@@ -773,26 +836,15 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
         return SearchTemplate.Builder(object : SearchTemplate.SearchCallback {
             override fun onSearchTextChanged(searchText: String) {}
             override fun onSearchSubmitted(searchText: String) {
-                val t = searchText.trim()
-                if (t.length < 3) return
-                query = t
-                CarState.searching = true
-                CarState.searchResults = emptyList()
-                invalidate()
-                val sink = CarState.actionSink
-                if (sink == null) {
-                    CarState.searching = false
-                    CarToast.makeText(carContext,
-                        carStartingMsg(carContext),
-                        CarToast.LENGTH_LONG).show()
-                } else {
-                    sink("search:$t")
-                }
+                CarState.actionSink?.invoke("hazard:voicecancel")
+                submit(searchText)
             }
         })
             .setHeaderAction(Action.BACK)
-            .setSearchHint(tx("Place or coordinates", "Lugar ou coordenadas", "Lugar o coordenadas"))
-            .setShowKeyboardByDefault(true)
+            .setSearchHint(query.ifEmpty { tx("Place or coordinates", "Lugar ou coordenadas", "Lugar o coordenadas") })
+            // O teclado abre ao tocar na caixa; por cima, ele escondia o "Falar".
+            .setShowKeyboardByDefault(false)
+            .setActionStrip(speakStrip(carContext, "destvoice"))
             .setItemList(list.build())
             .setLoading(false)
             .build()
@@ -802,9 +854,9 @@ class SearchPlaceScreen(ctx: CarContext) : Screen(ctx) {
 /** Destinos para escolher no carro (casa, salvos, recentes). */
 class DestinationsScreen(ctx: CarContext) : Screen(ctx) {
     init {
-        // 26/11: com os comandos de voz ligados (o celular decide), a lupa já
-        // abre ouvindo o que procurar, como a lista de alertas.
-        CarState.actionSink?.invoke("findvoice:auto")
+        // 26/11: a lupa já abre ouvindo o que procurar, como a lista de
+        // alertas (31/12: sempre, não só com os comandos "UauGo" ligados).
+        carListen(carContext, "findvoice:auto", auto = true)
         CarState.closeAlertsSink = {
             if (screenManager.top === this) screenManager.pop()
         }
@@ -869,6 +921,7 @@ class DestinationsScreen(ctx: CarContext) : Screen(ctx) {
         return ListTemplate.Builder()
             .setTitle(tx("Go to", "Destinos"))
             .setHeaderAction(Action.BACK)
+            .setActionStrip(speakStrip(carContext, "findvoice"))
             .setSingleList(list.build())
             .build()
     }
@@ -1199,10 +1252,13 @@ class AskScreen(ctx: CarContext, private val q: CarState.Ask) : Screen(ctx) {
                 .setFlags(Action.FLAG_PRIMARY)
                 .setOnClickListener { answer(q.yes) }
                 .build())
-            .addAction(Action.Builder()
-                .setTitle(q.noLabel ?: tx("No", "Não"))
-                .setOnClickListener { answer(q.no) }
-                .build())
+            .apply {
+                // Aviso (sem resposta "não"): um botão só.
+                if (q.no.isNotEmpty()) addAction(Action.Builder()
+                    .setTitle(q.noLabel ?: tx("No", "Não"))
+                    .setOnClickListener { answer(q.no) }
+                    .build())
+            }
             .build()
     }
 }
@@ -1406,7 +1462,7 @@ class AlertListScreen(ctx: CarContext) : Screen(ctx) {
     init {
         // 26/11: como no celular, a lista já abre com o microfone ouvindo
         // ("tem óleo na pista"); tocar num alerta ou voltar para a escuta.
-        CarState.actionSink?.invoke("hazard:voice:auto")
+        carListen(carContext, "hazard:voice:auto", auto = true)
         CarState.closeAlertsSink = {
             if (screenManager.top === this) screenManager.pop()
         }
@@ -1446,14 +1502,7 @@ class AlertListScreen(ctx: CarContext) : Screen(ctx) {
                 "Já abre ouvindo. Ex.: \"óleo na pista\". Toque para falar de novo",
                 "Ya abre escuchando. Ej.: \"aceite en la vía\". Toca para hablar de nuevo"))
             .setOnClickListener {
-                val sink = CarState.actionSink
-                if (sink == null) {
-                    CarToast.makeText(carContext,
-                        carStartingMsg(carContext),
-                        CarToast.LENGTH_SHORT).show()
-                } else {
-                    sink("hazard:voice")
-                }
+                carListen(carContext, "hazard:voice")
             }
             .build())
         if (CarState.hazards.any { it.mine }) {

@@ -2,6 +2,18 @@ import 'package:comboio/logic/shared_place.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('pedidos do Assistente/Gemini (formatos do Google)', () {
+    expect(parseSharedPlace('geo:0,0?q=Googleplex')!.query, 'Googleplex');
+    final a = parseSharedPlace('assistente:geo:0,0?q=1600+Amphitheatre+parkway&mode=d&intent=navigation')!;
+    expect(a.query, '1600 Amphitheatre parkway');
+    final b = parseSharedPlace('geo:1.1,2.2?q=Starbucks+on+Main+Street&mode=d')!;
+    expect((b.lat, b.lng, b.label), (1.1, 2.2, 'Starbucks on Main Street'));
+    expect(parseSharedPlace('geo:1.1,2.2?mode=d&intent=navigation')!.hasCoords, isTrue);
+    expect(isAddStop('geo:0,0?q=posto&intent=add_a_stop'), isTrue);
+    expect(isAddStop('navigate:geo:0,0?q=posto&intent=navigation'), isFalse);
+    expect(isAddStop('geo:1.1,2.2'), isFalse);
+  });
+
   test('geo com coordenada', () {
     final p = parseSharedPlace('geo:-25.4284,-49.2733')!;
     expect(p.lat, -25.4284);

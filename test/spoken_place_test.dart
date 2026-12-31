@@ -2,6 +2,17 @@ import 'package:comboio/logic/spoken_place.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('pedido do Gemini com nome e endereço (mais de 120 letras)', () {
+    final l = spokenQueries('Catedral Metropolitana de Ribeirão Preto São Sebastião, '
+        'Rua Florêncio de Abreu, S/N - Centro, Ribeirão Preto - SP, Brasil');
+    expect(l.every((q) => q.length <= 120), isTrue);
+    expect(l[1], 'Catedral Metropolitana de Ribeirão Preto São Sebastião, Ribeirão Preto - SP');
+    expect(l.last, 'Catedral Metropolitana de Ribeirão Preto São Sebastião');
+    expect(spokenQueries('Googleplex'), ['Googleplex']);
+    expect(spokenQueries('a' * 300).single.length, 120);
+    expect(spokenQueries('  '), isEmpty);
+  });
+
   String pick(String q, List<(String, int?)> l) =>
       l[pickSpoken(q, [for (final (t, m) in l) (title: t, meters: m)])].$1;
 

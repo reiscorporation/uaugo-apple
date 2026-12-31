@@ -216,11 +216,25 @@ bool _isShortLink(Uri u) {
       (h == 'goo.gl' && u.path.startsWith('/maps'));
 }
 
+/// Marca do pedido "navegue até X" do Assistente/Gemini recebido na tela do
+/// celular (SharedPlace.kt).
+const assistantPrefix = 'assistente:';
+
+/// O pedido do Assistente é para incluir parada na rota atual
+/// ("geo:0,0?q=...&intent=add_a_stop"), e não trocar o destino?
+bool isAddStop(String geo) {
+  final q = geo.indexOf('?');
+  return q >= 0 && _params(geo.substring(q + 1))['intent'] == 'add_a_stop';
+}
+
 /// Entende o texto/link recebido. Nulo se não reconhecer nenhum lugar.
 SharedPlace? parseSharedPlace(String raw) {
   final text = raw.trim();
   if (text.isEmpty) return null;
   final lower = text.toLowerCase();
+  if (lower.startsWith(assistantPrefix)) {
+    return parseSharedPlace(text.substring(assistantPrefix.length));
+  }
   if (lower.startsWith('geo:')) return _parseGeo(text);
   if (lower.startsWith('google.navigation:')) {
     return _textOrCoords(_params(text.substring(18))['q']);
