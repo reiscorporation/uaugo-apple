@@ -2097,7 +2097,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     if (pts.isEmpty) return;
     final raw = await WeatherService.rainAt(pts, cfg: cfg);
-    if (!mounted || raw == null || raw.length != pts.length) return;
+    if (!mounted) return;
+    if (raw == null || raw.length != pts.length) {
+      // Falhou (sem sinal na estrada): tenta de novo no próximo minuto, em
+      // vez de esperar o intervalo todo calado (31/12).
+      debugPrint('Chuva: consulta falhou, nova tentativa em 1 min');
+      _lastRainCheck = DateTime.fromMillisecondsSinceEpoch(0);
+      return;
+    }
     // Nível de cada distância: o pior entre a linha e os lados.
     final levels = List.filled(group.last + 1, RainLevel.none);
     for (var k = 0; k < raw.length; k++) {
@@ -2105,17 +2112,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     final prevHere = _rainHereLevel;
     _rainHereLevel = levels.first;
-    final a = rainToAlert(levels);
+    final a = pickRainAlert(levels,
+        prevHere: prevHere,
+        paused: DateTime.now().difference(_lastRainAlert) <
+            Duration(minutes: cfg.pauseMin),
+        lastLevel: _lastRainAlertLevel,
+        warnHere: cfg.warnHere);
     if (a == null) return;
     final (lvl, i) = a;
-    if (i == 0) {
-      // Já avisou desta chuva (ou o servidor desligou o aviso na região).
-      if (!cfg.warnHere || lvl.index <= prevHere.index) return;
-    } else if (DateTime.now().difference(_lastRainAlert) <
-            Duration(minutes: cfg.pauseMin) &&
-        lvl.index <= _lastRainAlertLevel.index) {
-      return;
-    }
     _lastRainAlert = DateTime.now();
     _lastRainAlertLevel = lvl;
     if (i == 0) {
@@ -4914,7 +4918,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Na rota: o limite vem do PERFIL da rota (saídas e alças curtas são
     // ignoradas); fora dela (ou sem perfil), do ponto mais próximo.
     final prof = onRoute ? _routeLimitProfile(w, pr.along) : null;
-    final mapFound = prof?.at(pr!.along) ??
+    final mapFound = prof?.at(pr!.along, kmh: kmh) ??
         _speedSvc.lookup(p.latitude, p.longitude, _bearing, _speedMs,
             routeOffset:
                 onRoute ? (la, lo) => w.offsetNear(la, lo, pr.along) : null,

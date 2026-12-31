@@ -195,7 +195,9 @@ class RouteLimitProfile {
       List<double> exits = const []})
       : _exits = exits,
         _v = _smooth(raw, (minRun / step).ceil(), (minRunBigDrop / step).ceil(),
-            start, step, exits);
+            start, step, exits) {
+    _findLead((minRunBigDrop / step).ceil());
+  }
 
   /// Quanto depois da saída o limite novo ainda pode começar (m).
   static const exitReach = 300.0;
@@ -215,11 +217,36 @@ class RouteLimitProfile {
 
   double get end => start + step * (_v.length - 1);
 
+  /// Trecho curto e bem mais baixo logo no COMEÇO do perfil (até esta
+  /// amostra), seguido de rodovia: não há "antes" para o filtro comparar.
+  int _leadEnd = -1;
+  RoadLimit? _leadNext;
+
+  void _findLead(int bigLen) {
+    if (_v.isEmpty) return;
+    final first = _v.first;
+    if (first == null || first.firm) return;
+    var j = 0;
+    while (j + 1 < _v.length && _v[j + 1] == first) {
+      j++;
+    }
+    final next = j + 1 < _v.length ? _v[j + 1] : null;
+    if (next == null || next.firm || j + 1 >= bigLen || !isSideDrop(next, first)) return;
+    if (_exits.any((e) => e >= start - exitLength && e <= start + step * j)) return;
+    _leadEnd = j;
+    _leadNext = next;
+  }
+
   /// Limite em [along] (m pela rota); null fora do perfil ou sem dado.
-  RoadLimit? at(double along) {
+  /// [kmh]: velocidade do piloto. Rota começando em cima de marcações de
+  /// alça (Anhanguera em Louveira, 28/12: 40 a 89 km/h numa via de 100): se
+  /// ele já anda bem acima, está na rodovia, e vale o limite dela.
+  RoadLimit? at(double along, {double kmh = 0}) {
     final i = ((along - start) / step).round();
     if (i < 0 || i >= _v.length) return null;
-    return _v[i];
+    final v = _v[i];
+    if (i <= _leadEnd && v != null && kmh > v.kmh + 30) return _leadNext;
+    return v;
   }
 
   static List<RoadLimit?> _smooth(List<RoadLimit?> raw, int minLen, int bigLen,

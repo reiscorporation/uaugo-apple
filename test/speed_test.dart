@@ -265,4 +265,29 @@ void main() {
           isNull);
     });
   });
+
+  group('Rota começando em cima de alça (Anhanguera em Louveira, 28/12)', () {
+    List<RoadLimit?> raw(int first, int n, int next) => [
+          for (var i = 0; i < n; i++) RoadLimit(first, false),
+          for (var i = 0; i < 80; i++) RoadLimit(next, false),
+        ];
+    test('a 89 km/h, 40 no começo da rota não vale: é a rodovia de 100', () {
+      final p = RouteLimitProfile(0, 50, raw(40, 13, 100));
+      expect(p.at(0, kmh: 89)?.kmh, 100);
+      expect(p.at(600, kmh: 89)?.kmh, 100);
+      expect(p.at(1000, kmh: 89)?.kmh, 100);
+    });
+    test('devagar na rua de 40 antes de entrar na rodovia: segue 40', () {
+      final p = RouteLimitProfile(0, 50, raw(40, 13, 100));
+      expect(p.at(300, kmh: 45)?.kmh, 40);
+    });
+    test('trecho longo, cidade e saída da rota continuam valendo', () {
+      expect(RouteLimitProfile(0, 50, raw(40, 30, 100)).at(300, kmh: 89)?.kmh, 40);
+      expect(RouteLimitProfile(0, 50, raw(40, 13, 60)).at(300, kmh: 89)?.kmh, 40);
+      expect(
+          RouteLimitProfile(0, 50, raw(40, 13, 100), exits: const [100])
+              .at(300, kmh: 89)?.kmh,
+          40);
+    });
+  });
 }

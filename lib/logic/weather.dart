@@ -153,6 +153,22 @@ RainLevel rainConsensus(int weatherCode, List<double> mmPer15minByModel,
   return null;
 }
 
+/// Decide o aviso desta consulta. [prevHere]: chuva onde o piloto estava na
+/// consulta anterior; [paused]: ainda na pausa do último aviso, que foi de
+/// nível [lastLevel]. Chuva à frente calada pela pausa não esconde mais a que
+/// começou AQUI (31/12: esse aviso se perdia).
+(RainLevel, int)? pickRainAlert(List<RainLevel> levels,
+    {required RainLevel prevHere,
+    required bool paused,
+    required RainLevel lastLevel,
+    bool warnHere = true}) {
+  final a = rainToAlert(levels);
+  if (a == null) return null;
+  if (a.$2 > 0 && !(paused && a.$1.index <= lastLevel.index)) return a;
+  final here = levels.first;
+  return warnHere && here.index > prevHere.index ? (here, 0) : null;
+}
+
 /// Nome do nível para mostrar e falar.
 String rainWord(RainLevel l) => switch (l) {
       RainLevel.storm => tr('Tempestade'),
