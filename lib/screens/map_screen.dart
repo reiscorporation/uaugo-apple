@@ -7839,10 +7839,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Tipo da parada da última busca do carro (posto, comida...).
   StopType _carStopType = StopType.waypoint;
 
-  /// Carro escolheu a parada ("lat,lng|nome"): entra como a próxima do
-  /// caminho; o destino continua o mesmo.
-  Future<void> _carStopAt(String arg) async {
-    final car = CarService.instance;
   /// "Adicione uma parada em X" pedido ao Assistente/Gemini.
   Future<void> _assistantStop(String geo) async {
     final car = CarService.instance;
@@ -7868,6 +7864,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     await _carStopAt('$lat,$lng|${name ?? tr('Parada')}');
   }
 
+  /// Carro escolheu a parada ("lat,lng|nome"): entra como a próxima do
+  /// caminho; o destino continua o mesmo.
+  Future<void> _carStopAt(String arg) async {
+    final car = CarService.instance;
     final i = arg.indexOf('|');
     final ll = (i < 0 ? arg : arg.substring(0, i)).split(',');
     final name = i < 0 ? tr('Parada') : arg.substring(i + 1);
@@ -9499,16 +9499,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       await _leaveAndThen(() => CarService.instance.joinRequest.value = code);
       return;
     }
-    if (a.startsWith('navigate:')) {
-      await _voice.stop();
-      CarService.instance.clearNavigation();
-      if (!mounted) return;
     if (a.startsWith('navigate:') && _navigating && isAddStop(a) &&
         _trip != null && _me != null) {
       return _assistantStop(a.substring(9));
     }
-      Navigator.of(context).pop();
+    if (a.startsWith('navigate:')) {
       CarService.instance.toast(tr('Buscando o destino…'));
+      await _voice.stop();
+      CarService.instance.clearNavigation();
+      if (!mounted) return;
+      Navigator.of(context).pop();
       // Depois de fechar a tela (a inicial só aceita quando está na frente).
       final geo = a.substring(9);
       Future.delayed(const Duration(milliseconds: 700), () {
